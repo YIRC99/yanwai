@@ -22,7 +22,7 @@ internal class ReplyTheme(private val context: Context) {
     val onAccent = palette.onAccent
     val border = palette.border
     val soft = palette.soft
-    val apricot = palette.apricot
+    val replySurface = palette.replySurface
     val error = palette.error
     val density = context.resources.displayMetrics.density
     fun dp(value: Int) = (value * density).toInt()

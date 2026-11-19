@@ -301,7 +301,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         val streamCard = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = theme.shape(theme.apricot, 12)
+            background = theme.shape(theme.replySurface, 12)
             visibility = View.GONE
             isClickable = true; isFocusable = true
         }
@@ -519,7 +519,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 val selected = composition.selectedPart == index
                 val row = LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)); minimumHeight = dp(48)
-                    background = theme.shape(if (selected) theme.apricot else theme.card, 12, if (selected) theme.accent else theme.border)
+                    background = theme.shape(if (selected) theme.replySurface else theme.card, 12, if (selected) theme.accent else theme.border)
                     addView(theme.label("候选 ${index + 1} / ${result.suggestion.parts.size}${if (selected) " · 已选" else " · 点选"}",
                         12f, if (selected) theme.accent else theme.muted, bold = selected))
                     addView(theme.label(text, 16f).apply { setPadding(0, dp(3), 0, 0) })

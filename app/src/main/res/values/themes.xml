@@ -15,7 +15,9 @@
         <item name="colorSurface">@color/panel_surface</item>
         <item name="colorOnSurface">@color/text_primary</item>
         <item name="colorOnSurfaceVariant">@color/text_secondary</item>
-        <item name="colorOutline">@color/outline_subtle</item>
+        <item name="colorOutline">@color/control_outline</item>
+        <item name="colorOutlineVariant">@color/outline_subtle</item>
+        <item name="colorSurfaceVariant">@color/status_neutral_bg</item>
         <item name="colorPrimaryContainer">@color/intent_surface</item>
         <item name="colorOnPrimaryContainer">@color/brand_primary</item>
         <item name="colorError">@color/status_error</item>

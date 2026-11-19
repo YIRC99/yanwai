@@ -66,7 +66,7 @@ internal class AnalysisCardText(private val theme: ReplyTheme, private val popup
                     val content = line.text.removePrefix(label).trimStart()
                     if (content.isNotEmpty()) text.append("\n").append(content)
                     if (popup) {
-                        text.style(HeadingBand(if (intent) theme.soft else theme.apricot, theme.dp(5).toFloat()), start, end)
+                        text.style(HeadingBand(if (intent) theme.soft else theme.replySurface, theme.dp(5).toFloat()), start, end)
                         text.style(LeadingMarginSpan.Standard(theme.dp(8)), start, end)
                     }
                 }

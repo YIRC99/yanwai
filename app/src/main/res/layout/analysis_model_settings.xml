@@ -5,7 +5,7 @@
     android:orientation="vertical">
     <LinearLayout
         style="@style/Yanwai.DetailSection"
-        android:backgroundTint="@color/reply_surface"
+        android:backgroundTint="@color/intent_surface"
         android:gravity="center_vertical"
         android:orientation="horizontal">
         <LinearLayout

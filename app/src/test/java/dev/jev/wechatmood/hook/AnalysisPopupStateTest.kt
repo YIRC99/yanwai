@@ -61,8 +61,8 @@ class AnalysisPopupStateTest {
         for (palette in listOf(HostPalette.light, HostPalette.night)) {
             val pairs = listOf(palette.ink to palette.card, palette.ink to palette.surface,
                 palette.muted to palette.surface, palette.muted to palette.card,
-                palette.accent to palette.soft, palette.accent to palette.apricot,
-                palette.warmInk to palette.apricot, palette.onAccent to palette.accent)
+                palette.accent to palette.soft, palette.accent to palette.replySurface,
+                palette.warmInk to palette.replySurface, palette.onAccent to palette.accent)
             for ((text, surface) in pairs) {
                 val foreground = luminance(text)
                 val background = luminance(surface)
