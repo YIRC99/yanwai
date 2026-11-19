@@ -9,16 +9,15 @@ import org.w3c.dom.Element
 /** Resource contracts: choices remain accessible, keys stay out of saved view state. */
 class SettingsLayoutTest {
     @Test fun analysisOptionsUsePlainModelNames() {
-        val source = File("src/main/java/dev/jev/wechatmood/ui/IntentSettingsUi.kt").readText()
-        assertFalse(source.contains("情绪与意图一起分析"))
-        assertTrue(source.contains("决策模型（JEV）"))
-        assertTrue(source.contains("智能模型（LLM）"))
+        val labels = elements("intent_settings").map { it.getAttribute("android:text") }
+        assertTrue("决策模型（JEV）" in labels)
+        assertTrue("智能模型（LLM）" in labels)
     }
 
     @Test fun replyPageOffersRoleManagementAndKeepsOnlyUsefulInstructions() {
         val nodes = elements("activity_main")
         assertFalse(nodes.any { it.getAttribute("android:text").contains("不需要额外开启许可") })
-        assertTrue(nodes.any { it.getAttribute("android:text").contains("在微信聊天中展开「＋」") })
+        assertTrue(nodes.any { it.getAttribute("android:id") == "@+id/replyHelp" })
         assertTrue(nodes.any { it.getAttribute("android:id") == "@+id/roleManager" })
     }
     @Test fun analysisPageDoesNotContainCredentialsOrConditionalModelForms() {
@@ -38,15 +37,17 @@ class SettingsLayoutTest {
         return (0 until nodes.length).map { nodes.item(it) as Element }
     }
 
-    @Test fun analysisChoicesUseNonEditableDropdowns() {
+    @Test fun analysisChoicesAreVisibleSingleSelectionPairs() {
         val nodes = elements("intent_settings")
-        assertFalse("Long radio lists should be replaced with dropdowns", nodes.any { it.tagName == "RadioGroup" })
         listOf("emotionSource", "configSource", "intentRoute").forEach { id ->
-            val field = nodes.single { it.getAttribute("android:id") == "@+id/$id" }
-            assertEquals("none", field.getAttribute("android:inputType"))
-            assertEquals("false", field.getAttribute("android:saveEnabled"))
-            assertEquals("56dp", field.getAttribute("android:minHeight"))
+            val group = nodes.single { it.getAttribute("android:id") == "@+id/$id" }
+            assertEquals("true", group.getAttribute("app:singleSelection"))
+            assertEquals("true", group.getAttribute("app:selectionRequired"))
+            val buttons = nodes.filter { it.parentNode == group }
+            assertEquals(2, buttons.size)
+            assertTrue(buttons.all { it.getAttribute("android:saveEnabled") == "false" })
         }
+        assertFalse(nodes.any { it.getAttribute("android:id") == "@+id/saveIntent" })
     }
 
     @Test fun modelTabsShareTheCredentialFieldsAndHideIdleListFeedback() {

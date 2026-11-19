@@ -13,8 +13,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.card.MaterialCardView
+import android.widget.ImageView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dev.jev.wechatmood.R
 import dev.jev.wechatmood.core.ModulePrefs
@@ -47,6 +46,13 @@ class ReplyRoleManagerUi(private val activity: AppCompatActivity, private val bi
         binding.addRole.setOnClickListener { edit(null) }
         binding.refreshRoles.setOnClickListener { onShown() }
         binding.searchRoles.doAfterTextChanged { render() }
+        binding.deleteRole.setOnClickListener {
+            val role = editing ?: return@setOnClickListener
+            MaterialAlertDialogBuilder(activity).setTitle("删除「${role.name}」？")
+                .setMessage(if (role.fromContact) "会清除该联系人的身份与背景。" else "从角色库移除，使用它的聊天需要重新选择角色。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("删除") { _, _ -> mutate { ReplyIdentityProvider.deleteRole(activity, role) } }.show()
+        }
         binding.cancelEdit.setOnClickListener { closeEditor() }
         binding.saveRole.setOnClickListener {
             val name = binding.roleName.text.toString().trim()
@@ -65,9 +71,14 @@ class ReplyRoleManagerUi(private val activity: AppCompatActivity, private val bi
             binding.roleProgress.visibility = View.VISIBLE
             try {
                 records = withContext(Dispatchers.IO) { ReplyIdentityProvider.roles(activity) }
+                binding.refreshRoles.visibility = View.GONE
                 render()
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { SettingsStatus.show(binding.roleStatus, "读取失败，点击刷新重试。", R.color.status_error) }
+            catch (_: Exception) {
+                binding.roleStatus.visibility = View.VISIBLE
+                binding.refreshRoles.visibility = View.VISIBLE
+                SettingsStatus.show(binding.roleStatus, "角色读取失败", R.color.status_error)
+            }
             finally { binding.roleProgress.visibility = View.GONE }
         }
     }
@@ -80,6 +91,7 @@ class ReplyRoleManagerUi(private val activity: AppCompatActivity, private val bi
         binding.roleBackground.setText(role?.background.orEmpty())
         binding.editorHint.text = if (role?.fromContact == true) "修改当前联系人的角色与背景，重新打开微信回复面板后使用。"
             else "这个角色有独立的背景。微信中选中它后，会使用这里的名称和背景；两边编辑会同步。"
+        binding.deleteRole.visibility = if (role == null) View.GONE else View.VISIBLE
         binding.editorCard.visibility = View.VISIBLE
         reveal(binding.editorCard)
         binding.roleName.requestFocus()
@@ -106,9 +118,11 @@ class ReplyRoleManagerUi(private val activity: AppCompatActivity, private val bi
                 }
                 closeEditor()
                 records = withContext(Dispatchers.IO) { ReplyIdentityProvider.roles(activity) }
+                binding.refreshRoles.visibility = View.GONE
                 render()
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
+                binding.roleStatus.visibility = View.VISIBLE
                 SettingsStatus.show(binding.roleStatus, when (e) {
                     is IllegalArgumentException, is IllegalStateException -> e.message ?: "操作失败，请刷新后重试。"
                     else -> "保存失败，请重试。"
@@ -118,7 +132,7 @@ class ReplyRoleManagerUi(private val activity: AppCompatActivity, private val bi
     }
     private fun setBusy(value: Boolean) {
         busy = value
-        listOf(binding.addRole, binding.saveRole, binding.cancelEdit, binding.roleName,
+        listOf(binding.addRole, binding.deleteRole, binding.saveRole, binding.cancelEdit, binding.roleName,
             binding.roleBackground, binding.refreshRoles, binding.searchRoles).forEach { it.isEnabled = !value }
         binding.roleProgress.visibility = if (value) View.VISIBLE else View.GONE
     }
@@ -126,11 +140,11 @@ class ReplyRoleManagerUi(private val activity: AppCompatActivity, private val bi
         binding.roleList.removeAllViews()
         val query = binding.searchRoles.text.toString().trim()
         val visible = records.filter { query.isEmpty() || it.name.contains(query, true) || it.background.contains(query, true) }
-        SettingsStatus.show(binding.roleStatus, when {
-            records.isEmpty() -> "还没有角色，点击上方添加。"
-            visible.isEmpty() -> "没有找到匹配的角色。"
-            else -> "共 ${visible.size} 个角色"
-        })
+        binding.searchLayout.visibility = if (records.isNotEmpty() || query.isNotEmpty()) View.VISIBLE else View.GONE
+        binding.roleStatus.visibility = if (visible.isEmpty()) View.VISIBLE else View.GONE
+        if (visible.isEmpty()) {
+            SettingsStatus.show(binding.roleStatus, if (query.isBlank()) "添加一个角色，保存对方的身份和背景。" else "没有找到匹配的角色。")
+        }
         listOf(false, true).forEach { fromContact ->
             val group = visible.filter { it.fromContact == fromContact }
             if (group.isNotEmpty()) {
@@ -143,31 +157,36 @@ class ReplyRoleManagerUi(private val activity: AppCompatActivity, private val bi
         }
     }
     private fun addRow(role: ReplyRole) {
-        val card = MaterialCardView(activity).apply {
-            radius = dp(16).toFloat(); cardElevation = 0f
-            setCardBackgroundColor(ContextCompat.getColor(activity, R.color.panel_surface))
-            strokeWidth = dp(1); strokeColor = ContextCompat.getColor(activity, R.color.outline_subtle)
-        }
         val content = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(6))
+            orientation = LinearLayout.VERTICAL
+            addView(label(role.name, 16f, R.color.text_primary))
+            addView(label(role.background.ifBlank { "添加背景" }, 14f, R.color.text_secondary).apply {
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(0, dp(4), 0, 0)
+            })
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         }
-        content.addView(label(role.name, 17f, R.color.text_primary))
-        content.addView(label(role.background.ifBlank { "暂未填写背景" }, 13f, R.color.text_secondary).apply {
-            maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(0, dp(6), 0, dp(4))
-        })
-        val actions = LinearLayout(activity)
-        actions.addView(button("查看 / 编辑") { edit(role) }, LinearLayout.LayoutParams(0, -2, 1f))
-        actions.addView(button("删除") {
-            if (!busy) MaterialAlertDialogBuilder(activity).setTitle("删除这个角色？")
-                .setMessage(if (role.fromContact) "会清除该联系人的身份与背景。" else "从角色库移除；使用它的聊天需要重新选择角色。")
-                .setNegativeButton("取消", null).setPositiveButton("删除") { _, _ -> mutate { ReplyIdentityProvider.deleteRole(activity, role) } }.show()
-        }.apply { setTextColor(ContextCompat.getColor(activity, R.color.status_error)) }, LinearLayout.LayoutParams(-2, -2))
-        content.addView(actions); card.addView(content)
-        binding.roleList.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
-    }
-    private fun button(text: String, click: () -> Unit) = MaterialButton(activity, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
-        this.text = text; isAllCaps = false; minHeight = dp(48); setOnClickListener { if (!busy) click() }
+        val row = LinearLayout(activity).apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            minimumHeight = dp(64)
+            setPadding(0, dp(8), 0, dp(8))
+            val ripple = android.util.TypedValue()
+            context.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
+            setBackgroundResource(ripple.resourceId)
+            addView(content, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ImageView(activity).apply {
+                setImageResource(R.drawable.ic_chevron)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(24), dp(24)))
+            contentDescription = "编辑${role.name}，${role.background.ifBlank { "暂无背景" }}"
+            isFocusable = true
+            setOnClickListener { edit(role) }
+        }
+        binding.roleList.addView(row)
+        binding.roleList.addView(View(activity).apply {
+            setBackgroundColor(ContextCompat.getColor(activity, R.color.outline_subtle))
+        }, LinearLayout.LayoutParams(-1, dp(1)))
     }
     private fun label(text: String, size: Float, color: Int) = TextView(activity).apply {
         this.text = text; textSize = size; setTextColor(ContextCompat.getColor(activity, color)); isSaveEnabled = false

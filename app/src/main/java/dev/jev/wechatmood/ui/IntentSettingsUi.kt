@@ -14,7 +14,7 @@ import kotlinx.coroutines.*
 
 class IntentSettingsUi(private val activity: AppCompatActivity, private val binding: IntentSettingsBinding,
     private val modelBinding: AnalysisModelSettingsBinding,
-    private val scope: CoroutineScope, openUrl: (String) -> Unit, openReplySettings: () -> Unit, openModels: (Int) -> Unit,
+    private val scope: CoroutineScope, openUrl: (String) -> Unit, openModels: (Int) -> Unit,
     private val routeChanged: (EmotionSource) -> Unit) {
     private val fields = modelBinding.connection
     private val prefs = activity.getSharedPreferences(ModulePrefs.FILE_NAME, Context.MODE_PRIVATE)
@@ -33,26 +33,22 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
     init {
         fields.provider.setSimpleItems(ReplyProvider.entries.map { it.label }.toTypedArray())
         showProvider()
-        binding.emotionSource.setSimpleItems(arrayOf("决策模型（JEV）", "智能模型（LLM）"))
-        binding.configSource.setSimpleItems(arrayOf("独立分析模型", "复用回复模型"))
-        binding.intentRoute.setSimpleItems(arrayOf("决策模型（JEV）", "智能模型（LLM）"))
-        binding.emotionSource.setText(if (emotion.source == EmotionSource.LLM) "智能模型（LLM）" else "决策模型（JEV）", false)
-        binding.configSource.setText(if (emotion.reuseReply) "复用回复模型" else "独立分析模型", false)
-        binding.intentRoute.setText(if (route == IntentRoute.LLM) "智能模型（LLM）" else "决策模型（JEV）", false)
         showRoute()
-        status("已保存的分析方式", R.color.status_neutral)
         modelStatus(if (IntentSettings.load { prefs.getString(it, null) }.llm.isConfigured) "已保存 · 待检测" else "未配置", R.color.status_neutral)
-        binding.emotionSource.setOnItemClickListener { _, _, position, _ ->
-            emotion = emotion.copy(source = if (position == 1) EmotionSource.LLM else EmotionSource.JEV)
-            showRoute(); status("有未保存修改", R.color.status_warning)
+        binding.emotionSource.addOnButtonCheckedListener { _, id, checked ->
+            if (checked && !rendering) {
+                applyRoute(nextEmotion = emotion.copy(source = if (id == R.id.emotionLlm) EmotionSource.LLM else EmotionSource.JEV))
+            }
         }
-        binding.configSource.setOnItemClickListener { _, _, position, _ ->
-            emotion = emotion.copy(reuseReply = position == 1)
-            showRoute(); status("有未保存修改", R.color.status_warning)
+        binding.configSource.addOnButtonCheckedListener { _, id, checked ->
+            if (checked && !rendering) {
+                applyRoute(nextEmotion = emotion.copy(reuseReply = id == R.id.sharedModel))
+            }
         }
-        binding.intentRoute.setOnItemClickListener { _, _, position, _ ->
-            route = if (position == 1) IntentRoute.LLM else IntentRoute.JEV
-            showRoute(); status("有未保存修改", R.color.status_warning)
+        binding.intentRoute.addOnButtonCheckedListener { _, id, checked ->
+            if (checked && !rendering) {
+                applyRoute(nextRoute = if (id == R.id.intentLlm) IntentRoute.LLM else IntentRoute.JEV)
+            }
         }
         fields.provider.setOnItemClickListener { _, _, position, _ ->
             drafts[provider] = Draft(fields.endpoint.text.toString(), fields.apiKey.text.toString(), fields.model.text.toString())
@@ -72,16 +68,11 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
             fields.modelListStatus("文档参考模型，不代表账户可用；选择后请检测。", R.color.status_warning)
             fields.model.requestFocus(); fields.model.showDropDown()
         }
-        binding.saveIntent.setOnClickListener {
-            if (save()) {
-                android.widget.Toast.makeText(activity, "分析设置已保存", android.widget.Toast.LENGTH_SHORT).show()
-            }
-        }
         modelBinding.testSelected.setOnClickListener { test() }
-        binding.editReplyConfig.setOnClickListener { openReplySettings() }
         binding.openModelSettings.setOnClickListener {
             val tab = when {
                 emotion.source == EmotionSource.LLM && emotion.reuseReply -> R.id.modelReply
+                emotion.source == EmotionSource.JEV && ModulePrefs.analysisSettings()?.api?.isConfigured != true -> R.id.modelJev
                 emotion.source == EmotionSource.LLM || route == IntentRoute.LLM -> R.id.modelAnalysis
                 else -> R.id.modelJev
             }
@@ -91,13 +82,15 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
 
     private fun showRoute() {
         val pure = emotion.source == EmotionSource.LLM
+        rendering = true
+        binding.emotionSource.check(if (pure) R.id.emotionLlm else R.id.emotionJev)
+        binding.configSource.check(if (emotion.reuseReply) R.id.sharedModel else R.id.independentModel)
+        binding.intentRoute.check(if (route == IntentRoute.LLM) R.id.intentLlm else R.id.intentJev)
+        rendering = false
         binding.configSourceLayout.visibility = if (pure) View.VISIBLE else View.GONE
-        binding.reusedConfigPanel.visibility = if (pure && emotion.reuseReply) View.VISIBLE else View.GONE
-        renderSharedConfig()
         binding.intentRouteLayout.visibility = if (pure) View.GONE else View.VISIBLE
-        binding.routeHint.visibility = if (pure) View.GONE else View.VISIBLE
-        binding.emotionHint.text = if (pure) "判断文字表达的情绪，仅供参考。" else "给出情绪概率，仅供参考。"
-        binding.routeHint.text = if (route == IntentRoute.JEV) "从内置选项快速判断，只需要 JEV。" else "JEV 判断情绪，LLM 结合前文补充解读。"
+        binding.emotionHint.text = if (pure) "用文字解释这条消息的情绪。" else "查看这条消息中各类情绪的概率。"
+        renderSharedConfig()
         routeChanged(emotion.source)
     }
 
@@ -122,17 +115,22 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
         modelBinding.intentResult.visibility = View.GONE
     }
 
-    private fun save(): Boolean {
-        if (!SettingsProvider.save(activity) {
-            putString(IntentSettings.KEY_ROUTE, route.id)
-            putString(EmotionSettings.KEY_SOURCE, emotion.source.id)
-            putString(EmotionSettings.KEY_REUSE_REPLY, emotion.reuseReply.toString())
-        }) { status("保存失败，请重试", R.color.status_error); return false }
-        ModulePrefs.reload(force = true)
-        status("分析方式已保存", R.color.status_success)
-        renderSharedConfig()
-        routeChanged(emotion.source)
-        return true
+    private fun applyRoute(nextEmotion: EmotionSettings = emotion, nextRoute: IntentRoute = route) {
+        val saved = SettingsProvider.save(activity) {
+            putString(IntentSettings.KEY_ROUTE, nextRoute.id)
+            putString(EmotionSettings.KEY_SOURCE, nextEmotion.source.id)
+            putString(EmotionSettings.KEY_REUSE_REPLY, nextEmotion.reuseReply.toString())
+        }
+        if (saved) {
+            emotion = nextEmotion
+            route = nextRoute
+            ModulePrefs.reload(force = true)
+            binding.intentStatus.visibility = View.GONE
+        } else {
+            binding.intentStatus.visibility = View.VISIBLE
+            status("保存失败，请重新选择", R.color.status_error)
+        }
+        showRoute()
     }
 
     private fun saveModel(): ReplySettings? {
@@ -230,11 +228,14 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
             if (emotion.source == EmotionSource.JEV && saved?.api?.isConfigured != true) add("JEV")
             if (llmNeeded && llm?.isConfigured != true) add("LLM")
         }
-        binding.connectionSummary.text = if (missing.isEmpty()) "所需连接已配置，可进入模型页查看或检测。" else "还需配置：" + missing.joinToString("、")
+        binding.connectionSummary.text = when {
+            missing.isNotEmpty() -> "待配置 · " + missing.joinToString("、")
+            emotion.source == EmotionSource.LLM && emotion.reuseReply -> "使用回复模型 · ${shared.model}"
+            emotion.source == EmotionSource.LLM -> llm?.model
+            route == IntentRoute.LLM -> "JEV · ${llm?.model}"
+            else -> "JEV 已配置"
+        }
         binding.connectionSummary.setTextColor(androidx.core.content.ContextCompat.getColor(activity, if (missing.isEmpty()) R.color.text_secondary else R.color.status_warning))
-        SettingsStatus.show(binding.reusedConfigStatus,
-            if (shared.isConfigured) "当前复用：${shared.model}" else "回复模型尚未配置",
-            if (shared.isConfigured) R.color.status_neutral else R.color.status_warning)
     }
 
     private fun setBusy(value: Boolean) {

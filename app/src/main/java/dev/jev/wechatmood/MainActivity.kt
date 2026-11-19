@@ -134,9 +134,14 @@ class MainActivity : AppCompatActivity() {
         binding.inputProvider.setSimpleItems(JevProvider.entries.map { it.label }.toTypedArray())
         showProvider()
         intentSettingsUi = dev.jev.wechatmood.ui.IntentSettingsUi(this, binding.intentSettings,
-            binding.analysisModelSettings, uiScope, ::openHelp,
-            { openModels(R.id.modelReply) }, ::openModels) { renderOverview() }
+            binding.analysisModelSettings, uiScope, ::openHelp, ::openModels) { renderOverview() }
         binding.modelTabs.addOnButtonCheckedListener { _, id, checked -> if (checked) showModelTab(id) }
+        binding.replyHelp.setOnClickListener {
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("在微信里使用")
+                .setMessage("在微信聊天中展开「＋」，点「帮我回 · 找话题」。选择对方身份和参考条数，再点「生成回复」或「找找话题」。生成后可复制到输入框发送。")
+                .setPositiveButton("知道了", null).show()
+        }
         binding.openReplyModel.setOnClickListener { openModels(R.id.modelReply) }
         binding.openAllModels.setOnClickListener { openModels(R.id.modelJev) }
         binding.toolbar.setNavigationOnClickListener { backToHome.handleOnBackPressed() }
@@ -478,7 +483,9 @@ class MainActivity : AppCompatActivity() {
             ProbeState.UNTESTED -> R.color.status_neutral
         })
         val reply = ModulePrefs.replySettings()
-        SettingsStatus.show(binding.replySummary, if (reply.isConfigured) "当前模型：" + reply.model else "先连接回复模型", if (reply.isConfigured) R.color.status_neutral else R.color.status_warning)
+        binding.replySummary.text = if (reply.isConfigured) reply.model else "尚未连接 · 点此配置"
+        binding.replySummary.setTextColor(androidx.core.content.ContextCompat.getColor(this,
+            if (reply.isConfigured) R.color.text_secondary else R.color.status_warning))
         binding.buttonTestModel.text = when (probeState) {
             ProbeState.CHECKING -> "正在检测…"
             ProbeState.FAILED -> "连接失败 · 点击重试"

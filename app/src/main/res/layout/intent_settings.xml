@@ -1,29 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-    <com.google.android.material.card.MaterialCardView style="@style/Yanwai.SettingsCard">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
-    <TextView style="@style/Yanwai.Section" android:layout_marginTop="0dp" android:text="分析方式" />
-    <TextView android:id="@+id/intentStatus" style="@style/Yanwai.Badge" android:layout_marginTop="12dp" android:accessibilityLiveRegion="polite" />
-    <com.google.android.material.textfield.TextInputLayout android:id="@+id/emotionSourceLayout" style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:hint="情绪分析">
-        <com.google.android.material.textfield.MaterialAutoCompleteTextView android:id="@+id/emotionSource" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:inputType="none" android:saveEnabled="false" android:importantForAutofill="no" />
-    </com.google.android.material.textfield.TextInputLayout>
-    <TextView android:id="@+id/emotionHint" style="@style/Yanwai.Caption" android:layout_marginTop="8dp" />
-    <com.google.android.material.textfield.TextInputLayout android:id="@+id/configSourceLayout" style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:hint="LLM 配置来源">
-        <com.google.android.material.textfield.MaterialAutoCompleteTextView android:id="@+id/configSource" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:inputType="none" android:saveEnabled="false" android:importantForAutofill="no" />
-    </com.google.android.material.textfield.TextInputLayout>
-    <LinearLayout android:id="@+id/reusedConfigPanel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
-        <TextView android:id="@+id/reusedConfigStatus" style="@style/Yanwai.Badge" android:layout_marginTop="12dp" />
-        <com.google.android.material.button.MaterialButton android:id="@+id/editReplyConfig" style="@style/Yanwai.Button.Text" android:text="配置回复模型" />
+    <LinearLayout android:id="@+id/emotionSourceLayout" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <TextView style="@style/Yanwai.Section" android:textSize="18sp" android:layout_marginTop="16dp" android:text="情绪判断" />
+        <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/emotionSource" android:layout_width="match_parent" android:layout_height="wrap_content" android:saveEnabled="false" app:singleSelection="true" app:selectionRequired="true">
+            <com.google.android.material.button.MaterialButton android:id="@+id/emotionJev" style="@style/Yanwai.ModelTab" android:saveEnabled="false" android:text="决策模型（JEV）" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/emotionLlm" style="@style/Yanwai.ModelTab" android:saveEnabled="false" android:text="智能模型（LLM）" />
+        </com.google.android.material.button.MaterialButtonToggleGroup>
     </LinearLayout>
-    <com.google.android.material.textfield.TextInputLayout android:id="@+id/intentRouteLayout" style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:hint="意图解析">
-        <com.google.android.material.textfield.MaterialAutoCompleteTextView android:id="@+id/intentRoute" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:inputType="none" android:saveEnabled="false" android:importantForAutofill="no" />
-    </com.google.android.material.textfield.TextInputLayout>
-    <TextView android:id="@+id/routeHint" style="@style/Yanwai.Caption" android:layout_marginTop="8dp" />
-    <TextView style="@style/Yanwai.Caption" android:layout_marginTop="16dp" android:text="分析会将消息与相关前文发送给所选服务，仅供参考。" />
-    <com.google.android.material.button.MaterialButton android:id="@+id/saveIntent" style="@style/Yanwai.Button" android:layout_marginTop="16dp" android:text="保存分析方式" />
+    <TextView android:id="@+id/emotionHint" style="@style/Yanwai.Body" android:layout_marginTop="4dp" />
+    <LinearLayout android:id="@+id/intentRouteLayout" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <TextView style="@style/Yanwai.Section" android:textSize="18sp" android:layout_marginTop="16dp" android:text="意图解读" />
+        <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/intentRoute" android:layout_width="match_parent" android:layout_height="wrap_content" android:saveEnabled="false" app:singleSelection="true" app:selectionRequired="true">
+            <com.google.android.material.button.MaterialButton android:id="@+id/intentJev" style="@style/Yanwai.ModelTab" android:saveEnabled="false" android:text="内置判断" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/intentLlm" style="@style/Yanwai.ModelTab" android:saveEnabled="false" android:text="结合前文解读" />
+        </com.google.android.material.button.MaterialButtonToggleGroup>
     </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
-    <TextView style="@style/Yanwai.Section" android:text="模型连接" android:layout_marginTop="24dp" />
-    <TextView android:id="@+id/connectionSummary" style="@style/Yanwai.Body" android:text="JEV 与 LLM 可随时单独配置。" />
-    <com.google.android.material.button.MaterialButton android:id="@+id/openModelSettings" style="@style/Yanwai.Button.Outline" android:layout_marginTop="12dp" android:text="管理模型连接" app:icon="@drawable/ic_settings" />
+    <LinearLayout android:id="@+id/configSourceLayout" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+        <TextView style="@style/Yanwai.Section" android:textSize="18sp" android:layout_marginTop="16dp" android:text="使用哪个模型" />
+        <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/configSource" android:layout_width="match_parent" android:layout_height="wrap_content" android:saveEnabled="false" app:singleSelection="true" app:selectionRequired="true">
+            <com.google.android.material.button.MaterialButton android:id="@+id/independentModel" style="@style/Yanwai.ModelTab" android:saveEnabled="false" android:text="独立分析模型" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/sharedModel" style="@style/Yanwai.ModelTab" android:saveEnabled="false" android:text="复用回复模型" />
+        </com.google.android.material.button.MaterialButtonToggleGroup>
+    </LinearLayout>
+    <TextView android:id="@+id/intentStatus" style="@style/Yanwai.Caption" android:accessibilityLiveRegion="polite" android:visibility="gone" />
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="24dp" android:background="@color/outline_subtle" />
+    <LinearLayout android:id="@+id/openModelSettings" style="@style/Yanwai.Entry" android:minHeight="64dp" android:gravity="center_vertical" android:orientation="horizontal">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView style="@style/Yanwai.Body" android:textSize="16sp" android:textColor="@color/text_primary" android:fontFamily="sans-serif-medium" android:text="模型连接" />
+            <TextView android:id="@+id/connectionSummary" style="@style/Yanwai.Body" android:layout_marginTop="2dp" />
+        </LinearLayout>
+        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_chevron" android:importantForAccessibility="no" />
+    </LinearLayout>
+    <TextView style="@style/Yanwai.Caption" android:text="分析时会将消息和相关前文发送给所选服务。" />
 </LinearLayout>

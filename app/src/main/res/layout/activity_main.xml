@@ -58,19 +58,21 @@
             </LinearLayout>
             <LinearLayout android:id="@+id/emotionPanel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
                 <TextView style="@style/Yanwai.PageTitle" android:text="聊天分析" />
-                <TextView style="@style/Yanwai.Body" android:text="选择怎样理解聊天，连接在模型页统一管理。" />
                 <include android:id="@+id/intentSettings" layout="@layout/intent_settings" />
             </LinearLayout>
             <LinearLayout android:id="@+id/replyPanel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
-                <TextView style="@style/Yanwai.PageTitle" android:text="回复与话题" />
-                <com.google.android.material.card.MaterialCardView style="@style/Yanwai.SettingsCard">
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="20dp">
-                        <TextView style="@style/Yanwai.Section" android:layout_marginTop="0dp" android:text="在微信里使用" />
-                        <TextView style="@style/Yanwai.Body" android:text="在微信聊天中展开「＋」，点击「帮我回 · 找话题」。选择对方身份和参考条数，再点击生成。" />
-                        <TextView android:id="@+id/replySummary" style="@style/Yanwai.Badge" android:layout_marginTop="16dp" />
-                        <com.google.android.material.button.MaterialButton android:id="@+id/openReplyModel" style="@style/Yanwai.Button.Outline" android:layout_marginTop="12dp" android:text="配置回复模型" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView style="@style/Yanwai.PageTitle" android:layout_width="0dp" android:layout_weight="1" android:text="回复与话题" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/replyHelp" style="@style/Yanwai.Button.Text" android:layout_width="wrap_content" android:text="微信用法" />
+                </LinearLayout>
+                <LinearLayout android:id="@+id/openReplyModel" style="@style/Yanwai.Entry" android:minHeight="64dp" android:gravity="center_vertical" android:orientation="horizontal">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView style="@style/Yanwai.Body" android:textSize="16sp" android:textColor="@color/text_primary" android:fontFamily="sans-serif-medium" android:text="回复模型" />
+                        <TextView android:id="@+id/replySummary" style="@style/Yanwai.Body" android:layout_marginTop="2dp" />
                     </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
+                    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_chevron" android:importantForAccessibility="no" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/outline_subtle" />
                 <include android:id="@+id/roleManager" layout="@layout/role_manager" />
             </LinearLayout>
             <LinearLayout android:id="@+id/modelsPanel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
