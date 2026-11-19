@@ -9,7 +9,7 @@ import org.w3c.dom.Element
 /** Resource contracts: choices remain accessible, keys stay out of saved view state. */
 class SettingsLayoutTest {
     @Test fun analysisOptionsUsePlainModelNames() {
-        val labels = elements("intent_settings").map { it.getAttribute("android:text") }
+        val labels = elements("analysis_options").map { it.getAttribute("android:text") }
         assertTrue("决策模型（JEV）" in labels)
         assertTrue("智能模型（LLM）" in labels)
     }
@@ -25,7 +25,10 @@ class SettingsLayoutTest {
         assertFalse("Model credentials belong on a dedicated page", nodes.any {
             it.getAttribute("android:inputType") == "textPassword"
         })
-        assertTrue(nodes.any { it.getAttribute("android:id") == "@+id/openModelSettings" })
+        listOf("openModelSettings", "openOptions", "openDisplay").forEach { id ->
+            assertTrue("Missing detail entry $id", nodes.any { it.getAttribute("android:id") == "@+id/$id" })
+        }
+        assertFalse(nodes.any { it.tagName.endsWith("MaterialButtonToggleGroup") })
     }
 
     @Test fun manualReplyDoesNotRequireAnExtraPermissionSwitch() {
@@ -38,7 +41,7 @@ class SettingsLayoutTest {
     }
 
     @Test fun analysisChoicesAreVisibleSingleSelectionPairs() {
-        val nodes = elements("intent_settings")
+        val nodes = elements("analysis_options")
         listOf("emotionSource", "configSource", "intentRoute").forEach { id ->
             val group = nodes.single { it.getAttribute("android:id") == "@+id/$id" }
             assertEquals("true", group.getAttribute("app:singleSelection"))

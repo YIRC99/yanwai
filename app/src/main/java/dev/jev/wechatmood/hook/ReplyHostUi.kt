@@ -11,6 +11,7 @@ import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Typeface
 import android.text.InputFilter
 import android.text.InputType
 import android.text.Editable
@@ -198,7 +199,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(limit, View.MeasureSpec.AT_MOST))
             }
         }.apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(10))
+            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(9), dp(18), dp(12))
             background = theme.shape(theme.surface, 24); elevation = dp(12).toFloat(); isFocusableInTouchMode = true
         }
         body.addView(View(activity).apply { background = theme.shape(theme.border, 2) },
@@ -206,12 +207,21 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         val heading = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
         val title = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            addView(theme.label("帮我回", 18f, bold = true))
-            addView(theme.label("言外 ${BuildConfig.VERSION_NAME} · 狗头军师", 11f, theme.muted))
+            addView(theme.label("言外 · 微信助手   v${BuildConfig.VERSION_NAME}", 13f, theme.ink, bold = true).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setCompoundDrawablesRelative(HostChatMark(theme.ink, theme.surface, dp(26)), null, null, null)
+                compoundDrawablePadding = dp(7)
+            })
+            addView(theme.label("帮我回", 24f, bold = true).apply {
+                typeface = Typeface.create("serif", Typeface.BOLD)
+            })
         }
         heading.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
-        heading.addView(action("关闭", quiet = true) { window.dismiss() }, LinearLayout.LayoutParams(dp(56), dp(48)))
-        body.addView(heading)
+        heading.addView(action("×", quiet = true) { window.dismiss() }.apply {
+            textSize = 26f
+            contentDescription = "关闭回复面板"
+        }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { gravity = Gravity.TOP })
+        body.addView(heading, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         val progress = ReplyLoadingView(activity, theme)
         body.addView(progress, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         val scroll = ScrollView(activity).apply { isFillViewport = false; clipToPadding = false }
@@ -228,13 +238,13 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         results.addView(roleRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         var roleExpanded = composition.relationship == ReplyRelationship.OTHER && composition.customRelationship.isBlank()
         var instructionExpanded = false
-        val roleToggle = action("角色背景 ▾", quiet = true)
-        val instructionToggle = action("本次补充 ▾", quiet = true)
+        val roleToggle = action("角色背景 ▾")
+        val instructionToggle = action("本次补充 ▾")
         val disclosureRow = LinearLayout(activity)
         listOf(roleToggle, instructionToggle).forEachIndexed { index, toggle ->
             toggle.textSize = 12f; toggle.gravity = Gravity.START or Gravity.CENTER_VERTICAL
             toggle.maxLines = 2; toggle.ellipsize = android.text.TextUtils.TruncateAt.END
-            toggle.setPadding(dp(4), dp(4), dp(4), dp(4))
+            toggle.setPadding(dp(10), dp(4), dp(10), dp(4))
             disclosureRow.addView(toggle, LinearLayout.LayoutParams(0, -2, 1f).apply { if (index == 0) rightMargin = dp(8) })
         }
         results.addView(disclosureRow)
@@ -278,11 +288,9 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         val topicButton = action("找找话题")
         val shorter = action("更简短", quiet = true)
         val generationActions = LinearLayout(activity)
-        listOf(saveIdentityButton, generateButton, topicButton).forEachIndexed { index, button ->
-            button.textSize = 13f; button.setPadding(dp(4), dp(6), dp(4), dp(6))
-            // Let large system fonts wrap instead of clipping an action or shrinking the touch target.
-            generationActions.addView(button, LinearLayout.LayoutParams(0, -1, 1f).apply { if (index < 2) rightMargin = dp(6) })
-        }
+        results.addView(generateButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        generationActions.addView(saveIdentityButton, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) })
+        generationActions.addView(topicButton, LinearLayout.LayoutParams(0, -2, 1f))
         results.addView(generationActions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         val state = theme.label("", 12f, theme.muted).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -293,7 +301,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         val streamCard = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = theme.shape(theme.card, 12, theme.accent)
+            background = theme.shape(theme.apricot, 12)
             visibility = View.GONE
             isClickable = true; isFocusable = true
         }
@@ -378,7 +386,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             }
         }
         val footerActions = LinearLayout(activity).apply { setPadding(0, dp(10), 0, 0) }
-        footerActions.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+        footerActions.addView(copy, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) })
         footerActions.addView(fill, LinearLayout.LayoutParams(0, -2, 1f))
         body.addView(footerActions)
         val footerHint = theme.label("填入后可自由修改，发送永远由你点", 11f, theme.muted).apply {
@@ -511,8 +519,9 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 val selected = composition.selectedPart == index
                 val row = LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)); minimumHeight = dp(48)
-                    background = theme.shape(if (selected) theme.soft else theme.card, 12, if (selected) theme.accent else theme.border)
-                    addView(theme.label("候选 ${index + 1} / ${result.suggestion.parts.size}${if (selected) " · 已选" else " · 点选"}", 12f, theme.muted))
+                    background = theme.shape(if (selected) theme.apricot else theme.card, 12, if (selected) theme.accent else theme.border)
+                    addView(theme.label("候选 ${index + 1} / ${result.suggestion.parts.size}${if (selected) " · 已选" else " · 点选"}",
+                        12f, if (selected) theme.accent else theme.muted, bold = selected))
                     addView(theme.label(text, 16f).apply { setPadding(0, dp(3), 0, 0) })
                     isClickable = true; isFocusable = true
                     contentDescription = "第 ${index + 1} 个方案，共 ${result.suggestion.parts.size} 个${if (selected) "，已选" else ""}，$text"

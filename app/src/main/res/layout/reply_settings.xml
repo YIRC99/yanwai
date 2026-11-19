@@ -1,13 +1,58 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-        <TextView android:text="连接设置" style="@style/Yanwai.ModelHeading" />
-        <TextView android:id="@+id/replyStatus" style="@style/Yanwai.Badge" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+    <LinearLayout
+        style="@style/Yanwai.DetailSection"
+        android:backgroundTint="@color/reply_surface"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView style="@style/Yanwai.DetailHeading" android:text="回复模型" />
+            <TextView style="@style/Yanwai.Body" android:text="生成回复与话题建议。" />
+        </LinearLayout>
+        <ImageView
+            android:layout_width="62dp"
+            android:layout_height="54dp"
+            android:layout_marginStart="8dp"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            android:src="@drawable/art_reply" />
     </LinearLayout>
     <include android:id="@+id/connection" layout="@layout/model_connection_fields" />
-    <com.google.android.material.button.MaterialButton android:id="@+id/testReply" style="@style/Yanwai.Button" android:layout_marginTop="16dp" android:text="保存并检测" />
-    <com.google.android.material.button.MaterialButton android:id="@+id/saveReply" style="@style/Yanwai.Button.Text" android:text="仅保存" />
-    <com.google.android.material.progressindicator.LinearProgressIndicator android:id="@+id/progressReply" android:layout_width="match_parent" android:layout_height="4dp" android:indeterminate="true" android:visibility="gone" android:contentDescription="正在检测回复模型" />
-    <TextView android:id="@+id/replyResult" style="@style/Yanwai.Body" android:layout_marginTop="12dp" android:padding="16dp" android:background="@drawable/status_pill" android:visibility="gone" android:accessibilityLiveRegion="polite" android:textIsSelectable="true" />
-    <TextView android:text="检测使用示例，可能产生费用。实际生成时会发送相关聊天和背景。" style="@style/Yanwai.Caption" />
+    <TextView
+        android:id="@+id/replyStatus"
+        style="@style/Yanwai.Badge"
+        android:layout_marginTop="8dp" />
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/testReply"
+        style="@style/Yanwai.Button"
+        android:layout_marginTop="8dp"
+        android:text="保存并检测连接" />
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/saveReply"
+        style="@style/Yanwai.Button.Text"
+        android:text="仅保存" />
+    <com.google.android.material.progressindicator.LinearProgressIndicator
+        android:id="@+id/progressReply"
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:contentDescription="正在检测回复模型连接"
+        android:indeterminate="true"
+        android:visibility="gone" />
+    <TextView
+        android:id="@+id/replyResult"
+        style="@style/Yanwai.Body"
+        android:layout_marginTop="12dp"
+        android:accessibilityLiveRegion="polite"
+        android:background="@drawable/status_pill"
+        android:padding="16dp"
+        android:textIsSelectable="true"
+        android:visibility="gone" />
+    <TextView style="@style/Yanwai.Caption" android:layout_marginTop="8dp" android:text="检测使用示例，可能产生费用。实际生成时会发送相关聊天和背景。" />
 </LinearLayout>

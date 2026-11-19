@@ -14,35 +14,36 @@ import dev.jev.wechatmood.reply.*
 import kotlinx.coroutines.*
 
 class ReplySettingsUi(private val activity: AppCompatActivity, private val binding: ReplySettingsBinding,
+    private val draftState: ModelConnectionDraftState,
     private val scope: CoroutineScope, openUrl: (String) -> Unit) {
     private val fields = binding.connection
     private val prefs = activity.getSharedPreferences(ModulePrefs.FILE_NAME, Context.MODE_PRIVATE)
     private var checking = false
     private var rendering = false
-    private var provider = ReplyProvider.resolve(prefs.getString(ReplyProfiles.KEY_PROVIDER, null),
+    private fun savedProvider() = ReplyProvider.resolve(prefs.getString(ReplyProfiles.KEY_PROVIDER, null),
         prefs.getString(ReplySettings.KEY_ENDPOINT, "").orEmpty()).let {
         if (prefs.getString(ReplySettings.KEY_ENDPOINT, "").isNullOrBlank()) ReplyProvider.DEEPSEEK else it
     }
-    // Uncommitted inputs survive switching providers within this page, never cross to another provider.
-    private class Draft(val endpoint: String, val key: String, val model: String)
-    private val drafts = mutableMapOf<ReplyProvider, Draft>()
+    private var provider = draftState.provider(savedProvider())
+    private lateinit var savedProfile: ReplySettings
     private var modelOptions = emptyList<String>()
     init {
         fields.provider.setSimpleItems(ReplyProvider.entries.map { it.label }.toTypedArray())
         showProvider()
-        status(if (prefs.getString(ReplySettings.KEY_MODEL, "").isNullOrBlank()) "尚未配置" else "已保存 · 待检测", R.color.status_neutral)
+        showEditStatus()
         listOf(fields.endpoint, fields.apiKey, fields.model).forEach { input -> input.doAfterTextChanged {
             if (!checking && !rendering) {
-                markDirty()
+                draftState.edit(provider, fields.rawInput(), savedProfile)
+                showEditStatus()
                 if (input != fields.model) clearModels()
             }
         } }
         fields.provider.setOnItemClickListener { _, _, position, _ ->
             if (!checking) {
-                drafts[provider] = Draft(fields.endpoint.text.toString(), fields.apiKey.text.toString(), fields.model.text.toString())
                 provider = ReplyProvider.entries[position]
+                draftState.select(provider, savedProvider())
                 showProvider()
-                markDirty()
+                showEditStatus()
             }
         }
         fields.providerConsole.setOnClickListener { if (provider.consoleUrl.isNotBlank()) openUrl(provider.consoleUrl) }
@@ -65,10 +66,11 @@ class ReplySettingsUi(private val activity: AppCompatActivity, private val bindi
 
     private fun showProvider() {
         rendering = true
-        val draft = drafts[provider] ?: ReplyProfiles.load(provider) { prefs.getString(it, null) }.let { Draft(it.endpoint, it.apiKey, it.model) }
+        savedProfile = ReplyProfiles.load(provider) { prefs.getString(it, null) }
+        val draft = draftState.input(provider, savedProfile)
         fields.provider.setText(provider.label, false)
         fields.endpoint.setText(draft.endpoint)
-        fields.apiKey.setText(draft.key)
+        fields.apiKey.setText(draft.apiKey)
         fields.model.setText(draft.model, false)
         fields.endpointLayout.visibility = if (provider == ReplyProvider.CUSTOM) View.VISIBLE else View.GONE
         fields.providerConsole.visibility = if (provider.consoleUrl.isBlank()) View.GONE else View.VISIBLE
@@ -78,8 +80,9 @@ class ReplySettingsUi(private val activity: AppCompatActivity, private val bindi
         rendering = false
     }
 
-    private fun markDirty() {
-        status("有未保存修改", R.color.status_warning)
+    private fun showEditStatus() {
+        if (draftState.hasChanges(provider)) status("有未保存修改", R.color.status_warning)
+        else status(if (savedProfile.isConfigured) "已保存 · 待检测" else "尚未配置", R.color.status_neutral)
         binding.replyResult.visibility = View.GONE
     }
 
@@ -109,6 +112,8 @@ class ReplySettingsUi(private val activity: AppCompatActivity, private val bindi
             putBoolean(ReplySettings.KEY_CONSENT, true) // Compatibility with older running host processes.
         }
         if (!saved) { result("保存失败，请重试", true); return null }
+        draftState.saved(provider)
+        savedProfile = settings
         ModulePrefs.reload(force = true)
         status("已保存", R.color.status_neutral)
         return settings
@@ -174,7 +179,7 @@ class ReplySettingsUi(private val activity: AppCompatActivity, private val bindi
             R.color.status_success -> "连接成功 · 重新检测"
             R.color.status_error -> "连接失败 · 点击重试"
             R.color.status_info -> "正在检测…"
-            else -> "保存并检测"
+            else -> "保存并检测连接"
         }, color)
     }
     private fun result(text: String, error: Boolean = false) {

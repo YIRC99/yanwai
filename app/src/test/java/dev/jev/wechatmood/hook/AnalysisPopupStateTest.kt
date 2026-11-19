@@ -50,7 +50,7 @@ class AnalysisPopupStateTest {
         assertTrue(state.offer("a"))
     }
 
-    @Test fun `percentage foreground has high contrast against popup background`() {
+    @Test fun `host text remains legible on both day and night analysis and reply surfaces`() {
         fun luminance(color: Int): Double {
             fun channel(shift: Int): Double {
                 val v = ((color ushr shift) and 255) / 255.0
@@ -58,9 +58,17 @@ class AnalysisPopupStateTest {
             }
             return channel(16) * 0.2126 + channel(8) * 0.7152 + channel(0) * 0.0722
         }
-        val background = luminance(AnalysisPopupPalette.BACKGROUND)
-        for (color in listOf(AnalysisPopupPalette.FOREGROUND, AnalysisPopupPalette.LABEL)) {
-            assertTrue((background + 0.05) / (luminance(color) + 0.05) >= 4.5)
+        for (palette in listOf(HostPalette.light, HostPalette.night)) {
+            val pairs = listOf(palette.ink to palette.card, palette.ink to palette.surface,
+                palette.muted to palette.surface, palette.muted to palette.card,
+                palette.accent to palette.soft, palette.accent to palette.apricot,
+                palette.warmInk to palette.apricot, palette.onAccent to palette.accent)
+            for ((text, surface) in pairs) {
+                val foreground = luminance(text)
+                val background = luminance(surface)
+                val contrast = (maxOf(foreground, background) + 0.05) / (minOf(foreground, background) + 0.05)
+                assertTrue("Text contrast ratio $contrast", contrast >= 4.5)
+            }
         }
     }
 }

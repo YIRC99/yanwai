@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.WeChatMood" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Theme.YanwaiBase" parent="Theme.Material3.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:statusBarColor">@color/page_background</item>
+        <item name="android:navigationBarColor">@color/page_background</item>
         <item name="colorPrimary">@color/brand_primary</item>
         <item name="colorOnPrimary">@color/brand_on_primary</item>
-        <item name="colorSecondaryContainer">@color/status_success_bg</item>
+        <item name="colorSecondaryContainer">@color/intent_surface</item>
         <item name="colorOnSecondaryContainer">@color/brand_primary</item>
         <item name="colorSecondary">@color/brand_primary</item>
         <item name="colorOnSecondary">@color/brand_on_primary</item>
@@ -12,9 +16,10 @@
         <item name="colorOnSurface">@color/text_primary</item>
         <item name="colorOnSurfaceVariant">@color/text_secondary</item>
         <item name="colorOutline">@color/outline_subtle</item>
-        <item name="colorPrimaryContainer">@color/status_success_bg</item>
-        <item name="colorOnPrimaryContainer">@color/status_success</item>
+        <item name="colorPrimaryContainer">@color/intent_surface</item>
+        <item name="colorOnPrimaryContainer">@color/brand_primary</item>
         <item name="colorError">@color/status_error</item>
         <item name="colorErrorContainer">@color/status_error_bg</item>
     </style>
+    <style name="Theme.WeChatMood" parent="Theme.YanwaiBase" />
 </resources>

@@ -9,11 +9,16 @@ import kotlin.math.ceil
 import kotlin.math.max
 
 /** One atomic inline chip, so Android can wrap between emotions, never inside a ring. */
-class EmotionRingSpan(private val emotion: EmotionIndicator, private val density: Float) : ReplacementSpan() {
-    private fun labelPaint(paint: Paint) = Paint(paint).apply { textSize *= 0.8f; color = emotion.color }
-    private fun numberPaint(paint: Paint) = Paint(paint).apply { textSize *= 0.65f; color = paint.color }
-    private fun diameter(paint: Paint) = max(24f * density, numberPaint(paint).measureText("100%") + 6f * density)
-    private fun height(paint: Paint) = max(diameter(paint), paint.fontMetrics.descent - paint.fontMetrics.ascent) + 4f * density
+class EmotionRingSpan(private val emotion: EmotionIndicator, private val density: Float, private val track: Int) : ReplacementSpan() {
+    private fun labelPaint(paint: Paint) = Paint(paint).apply { textSize *= 0.88f; isFakeBoldText = true }
+    private fun numberPaint(paint: Paint) = Paint(paint).apply { textSize *= 0.75f }
+    private fun diameter(paint: Paint): Float {
+        val label = labelPaint(paint)
+        val number = numberPaint(paint)
+        val contentWidth = max(label.measureText(emotion.label), number.measureText(emotion.percent))
+        return max(44f * density, max(contentWidth, label.fontSpacing + number.fontSpacing) + 12f * density)
+    }
+    private fun height(paint: Paint) = diameter(paint) + 8f * density
 
     override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
         val height = height(paint)
@@ -23,7 +28,7 @@ class EmotionRingSpan(private val emotion: EmotionIndicator, private val density
             descent = ceil(center + height / 2f).toInt()
             top = ascent; bottom = descent; leading = 0
         }
-        return ceil(diameter(paint) + 3f * density + labelPaint(paint).measureText(emotion.label)).toInt()
+        return ceil(diameter(paint)).toInt()
     }
 
     override fun draw(canvas: Canvas, text: CharSequence, start: Int, end: Int, x: Float,
@@ -31,21 +36,22 @@ class EmotionRingSpan(private val emotion: EmotionIndicator, private val density
         val diameter = diameter(paint)
         val centerY = y + (paint.fontMetrics.ascent + paint.fontMetrics.descent) / 2f
         val centerX = x + diameter / 2f
-        val stroke = 2f * density
+        val stroke = 3f * density
         val rect = RectF(x + stroke / 2, centerY - diameter / 2 + stroke / 2,
             x + diameter - stroke / 2, centerY + diameter / 2 - stroke / 2)
         val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = stroke; color = 0x446E7B89
+            style = Paint.Style.STROKE; strokeWidth = stroke; color = track; strokeCap = Paint.Cap.ROUND
         }
         canvas.drawOval(rect, ring)
         ring.color = emotion.color
         // No animation: this is a model probability, not elapsed analysis progress.
         if (emotion.probability > 0) canvas.drawArc(rect, -90f, (emotion.probability * 360).toFloat(), false, ring)
-        val number = numberPaint(paint)
-        canvas.drawText(emotion.percent, centerX - number.measureText(emotion.percent) / 2,
-            centerY - (number.fontMetrics.ascent + number.fontMetrics.descent) / 2, number)
         val label = labelPaint(paint)
-        canvas.drawText(emotion.label, x + diameter + 3f * density,
-            centerY - (label.fontMetrics.ascent + label.fontMetrics.descent) / 2, label)
+        val number = numberPaint(paint)
+        val blockTop = centerY - (label.fontSpacing + number.fontSpacing) / 2
+        canvas.drawText(emotion.label, centerX - label.measureText(emotion.label) / 2,
+            blockTop - label.ascent(), label)
+        canvas.drawText(emotion.percent, centerX - number.measureText(emotion.percent) / 2,
+            blockTop + label.fontSpacing - number.ascent(), number)
     }
 }

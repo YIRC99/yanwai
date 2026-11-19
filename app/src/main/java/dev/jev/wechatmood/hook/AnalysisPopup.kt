@@ -3,7 +3,6 @@ package dev.jev.wechatmood.hook
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -12,7 +11,7 @@ import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
-import dev.jev.wechatmood.analysis.JevProtocol
+import dev.jev.wechatmood.BuildConfig
 import dev.jev.wechatmood.analysis.SignalAnalyzer
 import dev.jev.wechatmood.core.AnalysisInput
 import dev.jev.wechatmood.core.CardDisplaySettings
@@ -26,6 +25,7 @@ internal object AnalysisPopup {
         val key: String,
         val root: View,
         val view: TextView,
+        val formatter: AnalysisCardText,
         val scroll: ScrollView,
         val popup: PopupWindow,
         val width: Int,
@@ -64,20 +64,19 @@ internal object AnalysisPopup {
         }
         val value = if (errorOnly) {
             val reason = SignalAnalyzer.failure(key) ?: "意图解读未完成"
-            "${JevProtocol.header}\n分析失败：$reason\n点击内容重试"
+            state.formatter.status("分析失败：$reason\n点击内容重试")
         } else mood?.let {
-            AnalysisCardText.format(it, row.resources.displayMetrics.density,
-                state.width - state.view.paddingLeft - state.view.paddingRight,
+            state.formatter.format(it, state.width - state.view.paddingLeft - state.view.paddingRight,
                 state.view.paint, display)
         } ?: SignalAnalyzer.failure(key)?.let {
-            "${JevProtocol.header}\n分析失败：$it\n点击内容重试"
-        } ?: "${JevProtocol.header}\n" + when {
+            state.formatter.status("分析失败：$it\n点击内容重试")
+        } ?: state.formatter.status(when {
             !ModulePrefs.bridgeAvailable -> "设置未同步 · 点此重试"
             ModulePrefs.canAnalyze(message) -> SignalAnalyzer.progress(key)
                 ?: if (message.voice != null || message.context.any { it.voice != null }) "正在准备语音…" else "正在分析…"
             !message.backgroundReady -> "正在读取对方背景；读取失败时会重试"
             else -> "模型未配置"
-        }
+        })
         if (state.view.text.toString() != value.toString()) {
             state.view.text = value
             resize(state)
@@ -89,32 +88,32 @@ internal object AnalysisPopup {
         val context = root.context
         val width = minOf(dp(root, 380), root.width - dp(root, 32))
         if (width < dp(root, 100) || root.height <= 0) return null
+        val theme = ReplyTheme(context)
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                setColor(AnalysisPopupPalette.BACKGROUND)
-                setCornerRadius(dp(root, 18).toFloat())
-                setStroke(dp(root, 1), AnalysisPopupPalette.BORDER)
-            }
+            background = theme.shape(theme.surface, 18, theme.border)
         }
         val header = LinearLayout(context).apply {
             setGravity(Gravity.CENTER_VERTICAL)
             setPadding(dp(root, 14), 0, dp(root, 4), 0)
         }
         val title = TextView(context).apply {
-            text = "言外 · 意图解读"
+            text = "言外 · 意图解读  v${BuildConfig.VERSION_NAME}"
             textSize = 16f
             gravity = Gravity.CENTER_VERTICAL
-            setTextColor(AnalysisPopupPalette.FOREGROUND)
-            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(theme.ink)
+            setTypeface(Typeface.SERIF, Typeface.BOLD)
+            setCompoundDrawablesRelative(HostChatMark(theme.ink, theme.surface, theme.dp(26)), null, null, null)
+            compoundDrawablePadding = theme.dp(7)
             contentDescription = "意图解读，拖动标题可移动悬浮窗"
         }
-        header.addView(title, LinearLayout.LayoutParams(0, dp(root, 48), 1f))
+        title.minHeight = dp(root, 48)
+        header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         val close = TextView(context).apply {
             text = "×"
             textSize = 28f
             gravity = Gravity.CENTER
-            setTextColor(AnalysisPopupPalette.FOREGROUND)
+            setTextColor(theme.ink)
             contentDescription = "关闭意图悬浮窗"
             isFocusable = true
             setOnClickListener { clearAll() }
@@ -123,9 +122,9 @@ internal object AnalysisPopup {
         box.addView(header)
         val text = TextView(context).apply {
             textSize = 14f
-            setTextColor(AnalysisPopupPalette.FOREGROUND)
+            setTextColor(theme.ink)
             setPadding(dp(root, 14), dp(root, 8), dp(root, 14), dp(root, 14))
-            setLineSpacing(dp(root, 3).toFloat(), 1f)
+            setLineSpacing(dp(root, 6).toFloat(), 1f)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             setOnClickListener {
                 if (SignalAnalyzer.failure(key) != null || MoodStore.get(key)?.intentFailed == true) {
@@ -151,7 +150,7 @@ internal object AnalysisPopup {
             override fun onViewAttachedToWindow(v: View) = Unit
             override fun onViewDetachedFromWindow(v: View) { clearAll() }
         }
-        val state = Card(key, root, text, scroll, popup, width,
+        val state = Card(key, root, text, AnalysisCardText(theme, popup = true), scroll, popup, width,
             ((root.width - width) / 2).coerceAtLeast(0), minOf(dp(root, 80), root.height / 4), detach)
         var startX = 0f
         var startY = 0f

@@ -5,6 +5,10 @@ import dev.jev.wechatmood.core.MoodLog
 import dev.jev.wechatmood.databinding.ModelConnectionFieldsBinding
 import dev.jev.wechatmood.reply.ReplySettings
 
+internal fun ModelConnectionFieldsBinding.rawInput() = ModelConnectionDraftState.Input(
+    endpoint.text.toString(), apiKey.text.toString(), model.text.toString()
+)
+
 internal fun ModelConnectionFieldsBinding.readConnection(
     requireModel: Boolean,
     reportError: (String) -> Unit,

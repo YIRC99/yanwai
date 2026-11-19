@@ -51,7 +51,7 @@ class HostUi(private val activity: Activity) {
             val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
             thumbTintList = ColorStateList(states, intArrayOf(theme.accent, theme.muted))
             trackTintList = ColorStateList(states, intArrayOf(theme.soft, theme.border))
-            switchPadding = dp(3)
+            switchPadding = dp(8)
             minHeight = dp(48)
             setPadding(dp(4), 0, dp(4), 0)
             setOnCheckedChangeListener { _, checked ->

@@ -6,7 +6,6 @@ import android.widget.LinearLayout
 import android.widget.RelativeLayout
 import android.widget.TextView
 import dev.jev.wechatmood.analysis.SignalAnalyzer
-import dev.jev.wechatmood.analysis.JevProtocol
 import dev.jev.wechatmood.core.ModulePrefs
 import dev.jev.wechatmood.core.MoodLog
 import dev.jev.wechatmood.core.MoodStore
@@ -16,7 +15,7 @@ import java.util.IdentityHashMap
 /** Append a sibling below the real text bubble, without replacing a host row or ViewHolder. */
 internal object InlineAnalysisCard {
     private data class Card(
-        val key: String, val view: TextView, val parent: ViewGroup,
+        val key: String, val view: TextView, val parent: ViewGroup, val formatter: AnalysisCardText,
         val anchor: View, val assignedId: Int?, val detach: View.OnAttachStateChangeListener,
     )
     private val cards = IdentityHashMap<View, Card>()
@@ -42,17 +41,16 @@ internal object InlineAnalysisCard {
         }
 
         val value = mood?.let {
-            AnalysisCardText.format(it, row.resources.displayMetrics.density,
-                state.view.layoutParams.width - state.view.paddingLeft - state.view.paddingRight, state.view.paint, display)
+            state.formatter.format(it, state.view.layoutParams.width - state.view.paddingLeft - state.view.paddingRight, state.view.paint, display)
         } ?: SignalAnalyzer.failure(key)?.let {
-            "${JevProtocol.header}\n分析失败：$it\n点击此卡重试"
-        } ?: "${JevProtocol.header}\n" + when {
+            state.formatter.status("分析失败：$it\n点击此卡重试")
+        } ?: state.formatter.status(when {
             !ModulePrefs.bridgeAvailable -> "设置未同步 · 点此重试"
             ModulePrefs.canAnalyze(message) -> SignalAnalyzer.progress(key)
                 ?: if (message.voice != null || message.context.any { it.voice != null }) "正在准备语音…" else "正在分析…"
             !message.backgroundReady -> "正在读取对方背景；读取失败时会重试"
             else -> "模型未配置"
-        }
+        })
         if (state.view.text.toString() != value.toString()) state.view.text = value
         val failed = SignalAnalyzer.failure(key) != null || MoodStore.get(key)?.intentFailed == true
         state.view.setOnClickListener {
@@ -79,12 +77,14 @@ internal object InlineAnalysisCard {
         val left = (anchorPos[0] - rowPos[0]).coerceAtLeast(0)
         val width = minOf(dp(row, 300), root.width - left - dp(row, 16))
         if (width < dp(row, 100)) return null
-        val card = FrostedAnalysisView(row.context).apply {
+        val theme = ReplyTheme(row.context)
+        val card = TextView(row.context).apply {
             id = View.generateViewId()
-            textSize = 13f
-            setPadding(dp(row, 12), dp(row, 7), dp(row, 12), dp(row, 7))
-            setLineSpacing(dp(row, 1).toFloat(), 1f)
-            setTextColor(0xFFF0F1F5.toInt())
+            textSize = 14f
+            background = theme.shape(theme.card, 14, theme.border)
+            setPadding(dp(row, 14), dp(row, 10), dp(row, 14), dp(row, 10))
+            setLineSpacing(dp(row, 4).toFloat(), 1f)
+            setTextColor(theme.ink)
             minHeight = dp(row, 48)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
@@ -142,7 +142,7 @@ internal object InlineAnalysisCard {
             }
         }
         row.addOnAttachStateChangeListener(detach)
-        return Card(key, card, target, branch, assignedId, detach)
+        return Card(key, card, target, AnalysisCardText(theme), branch, assignedId, detach)
     }
 
     private fun findBubble(root: ViewGroup): View? {

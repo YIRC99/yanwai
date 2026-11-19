@@ -1,12 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-        <TextView android:text="连接设置" style="@style/Yanwai.ModelHeading" />
-        <TextView android:id="@+id/modelStatus" style="@style/Yanwai.Badge" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+    <LinearLayout
+        style="@style/Yanwai.DetailSection"
+        android:backgroundTint="@color/reply_surface"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView style="@style/Yanwai.DetailHeading" android:text="分析模型" />
+            <TextView style="@style/Yanwai.Body" android:text="用于智能情绪判断与意图解读。" />
+        </LinearLayout>
+        <ImageView
+            android:layout_width="62dp"
+            android:layout_height="54dp"
+            android:layout_marginStart="8dp"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            android:src="@drawable/art_intent" />
     </LinearLayout>
     <include android:id="@+id/connection" layout="@layout/model_connection_fields" />
-    <com.google.android.material.button.MaterialButton android:id="@+id/testSelected" style="@style/Yanwai.Button" android:layout_marginTop="12dp" android:text="保存并检测" />
-    <com.google.android.material.progressindicator.LinearProgressIndicator android:id="@+id/progressIntent" android:layout_width="match_parent" android:layout_height="4dp" android:indeterminate="true" android:visibility="gone" android:contentDescription="正在连接意图模型" />
-    <TextView android:id="@+id/intentResult" style="@style/Yanwai.Body" android:layout_marginTop="12dp" android:padding="16dp" android:background="@drawable/status_pill" android:visibility="gone" android:accessibilityLiveRegion="polite" android:textIsSelectable="true" />
-    <TextView android:text="检测使用示例消息，可能产生 API 费用。" style="@style/Yanwai.Caption" />
+    <TextView
+        android:id="@+id/modelStatus"
+        style="@style/Yanwai.Badge"
+        android:layout_marginTop="8dp" />
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/testSelected"
+        style="@style/Yanwai.Button"
+        android:layout_marginTop="8dp"
+        android:text="保存并检测连接" />
+    <com.google.android.material.progressindicator.LinearProgressIndicator
+        android:id="@+id/progressIntent"
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:contentDescription="正在检测分析模型连接"
+        android:indeterminate="true"
+        android:visibility="gone" />
+    <TextView
+        android:id="@+id/intentResult"
+        style="@style/Yanwai.Body"
+        android:layout_marginTop="12dp"
+        android:accessibilityLiveRegion="polite"
+        android:background="@drawable/status_pill"
+        android:padding="16dp"
+        android:textIsSelectable="true"
+        android:visibility="gone" />
+    <TextView style="@style/Yanwai.Caption" android:layout_marginTop="8dp" android:text="检测使用示例消息，可能产生 API 费用。" />
 </LinearLayout>

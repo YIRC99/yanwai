@@ -7,57 +7,62 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
 import dev.jev.wechatmood.R
 import dev.jev.wechatmood.core.*
+import dev.jev.wechatmood.databinding.AnalysisOptionsBinding
 import dev.jev.wechatmood.databinding.IntentSettingsBinding
 import dev.jev.wechatmood.databinding.AnalysisModelSettingsBinding
 import dev.jev.wechatmood.reply.*
 import kotlinx.coroutines.*
 
 class IntentSettingsUi(private val activity: AppCompatActivity, private val binding: IntentSettingsBinding,
+    private val options: AnalysisOptionsBinding,
     private val modelBinding: AnalysisModelSettingsBinding,
+    private val draftState: ModelConnectionDraftState,
     private val scope: CoroutineScope, openUrl: (String) -> Unit, openModels: (Int) -> Unit,
     private val routeChanged: (EmotionSource) -> Unit) {
     private val fields = modelBinding.connection
     private val prefs = activity.getSharedPreferences(ModulePrefs.FILE_NAME, Context.MODE_PRIVATE)
     private var route = IntentRoute.resolve(prefs.getString(IntentSettings.KEY_ROUTE, null))
     private var emotion = EmotionSettings.load { prefs.getString(it, null) }
-    private var provider = ReplyProvider.resolve(prefs.getString(IntentProfiles.KEY_PROVIDER, null),
+    private fun savedProvider() = ReplyProvider.resolve(prefs.getString(IntentProfiles.KEY_PROVIDER, null),
         prefs.getString(IntentSettings.KEY_ENDPOINT, "").orEmpty()).let {
         if (prefs.getString(IntentSettings.KEY_ENDPOINT, "").isNullOrBlank()) ReplyProvider.DEEPSEEK else it
     }
     private var rendering = false
     private var busy = false
     private var testedFingerprint: String? = null
-    private class Draft(val endpoint: String, val key: String, val model: String)
-    private val drafts = mutableMapOf<ReplyProvider, Draft>()
+    private var provider = draftState.provider(savedProvider())
+    private lateinit var savedProfile: ReplySettings
 
     init {
         fields.provider.setSimpleItems(ReplyProvider.entries.map { it.label }.toTypedArray())
         showProvider()
         showRoute()
-        modelStatus(if (IntentSettings.load { prefs.getString(it, null) }.llm.isConfigured) "已保存 · 待检测" else "未配置", R.color.status_neutral)
-        binding.emotionSource.addOnButtonCheckedListener { _, id, checked ->
+        showEditStatus()
+        options.emotionSource.addOnButtonCheckedListener { _, id, checked ->
             if (checked && !rendering) {
                 applyRoute(nextEmotion = emotion.copy(source = if (id == R.id.emotionLlm) EmotionSource.LLM else EmotionSource.JEV))
             }
         }
-        binding.configSource.addOnButtonCheckedListener { _, id, checked ->
+        options.configSource.addOnButtonCheckedListener { _, id, checked ->
             if (checked && !rendering) {
                 applyRoute(nextEmotion = emotion.copy(reuseReply = id == R.id.sharedModel))
             }
         }
-        binding.intentRoute.addOnButtonCheckedListener { _, id, checked ->
+        options.intentRoute.addOnButtonCheckedListener { _, id, checked ->
             if (checked && !rendering) {
                 applyRoute(nextRoute = if (id == R.id.intentLlm) IntentRoute.LLM else IntentRoute.JEV)
             }
         }
         fields.provider.setOnItemClickListener { _, _, position, _ ->
-            drafts[provider] = Draft(fields.endpoint.text.toString(), fields.apiKey.text.toString(), fields.model.text.toString())
             provider = ReplyProvider.entries[position]
-            showProvider(); dirty()
+            draftState.select(provider, savedProvider())
+            showProvider()
+            showEditStatus()
         }
         listOf(fields.endpoint, fields.apiKey, fields.model).forEach { field -> field.doAfterTextChanged {
             if (!rendering && !busy) {
-                dirty()
+                draftState.edit(provider, fields.rawInput(), savedProfile)
+                showEditStatus()
                 if (field != fields.model) clearModels()
             }
         } }
@@ -83,23 +88,29 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
     private fun showRoute() {
         val pure = emotion.source == EmotionSource.LLM
         rendering = true
-        binding.emotionSource.check(if (pure) R.id.emotionLlm else R.id.emotionJev)
-        binding.configSource.check(if (emotion.reuseReply) R.id.sharedModel else R.id.independentModel)
-        binding.intentRoute.check(if (route == IntentRoute.LLM) R.id.intentLlm else R.id.intentJev)
+        options.emotionSource.check(if (pure) R.id.emotionLlm else R.id.emotionJev)
+        options.configSource.check(if (emotion.reuseReply) R.id.sharedModel else R.id.independentModel)
+        options.intentRoute.check(if (route == IntentRoute.LLM) R.id.intentLlm else R.id.intentJev)
         rendering = false
-        binding.configSourceLayout.visibility = if (pure) View.VISIBLE else View.GONE
-        binding.intentRouteLayout.visibility = if (pure) View.GONE else View.VISIBLE
-        binding.emotionHint.text = if (pure) "用文字解释这条消息的情绪。" else "查看这条消息中各类情绪的概率。"
+        options.configSourceLayout.visibility = if (pure) View.VISIBLE else View.GONE
+        options.intentRouteLayout.visibility = if (pure) View.GONE else View.VISIBLE
+        options.emotionHint.text = if (pure) "用文字解释这条消息的情绪。" else "查看这条消息中各类情绪的概率。"
+        binding.analysisSummary.text = when {
+            pure && emotion.reuseReply -> "智能模型 · 复用回复模型"
+            pure -> "智能模型 · 独立分析模型"
+            route == IntentRoute.LLM -> "决策模型 · 结合前文解读"
+            else -> "决策模型 · 内置判断"
+        }
         renderSharedConfig()
         routeChanged(emotion.source)
     }
 
     private fun showProvider() {
         rendering = true
-        val draft = drafts[provider] ?: IntentProfiles.load(provider) { prefs.getString(it, null) }
-            .let { Draft(it.endpoint, it.apiKey, it.model) }
+        savedProfile = IntentProfiles.load(provider) { prefs.getString(it, null) }
+        val draft = draftState.input(provider, savedProfile)
         fields.provider.setText(provider.label, false)
-        fields.endpoint.setText(draft.endpoint); fields.apiKey.setText(draft.key); fields.model.setText(draft.model, false)
+        fields.endpoint.setText(draft.endpoint); fields.apiKey.setText(draft.apiKey); fields.model.setText(draft.model, false)
         fields.endpointLayout.visibility = if (provider == ReplyProvider.CUSTOM) View.VISIBLE else View.GONE
         // Preset addresses add no decision value; custom services expose the editable address.
         fields.providerConsole.visibility = if (provider.consoleUrl.isBlank()) View.GONE else View.VISIBLE
@@ -109,9 +120,10 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
         rendering = false
     }
 
-    private fun dirty() {
+    private fun showEditStatus() {
         testedFingerprint = null
-        modelStatus("未保存", R.color.status_warning)
+        if (draftState.hasChanges(provider)) modelStatus("未保存", R.color.status_warning)
+        else modelStatus(if (savedProfile.isConfigured) "已保存 · 待检测" else "未配置", R.color.status_neutral)
         modelBinding.intentResult.visibility = View.GONE
     }
 
@@ -125,9 +137,9 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
             emotion = nextEmotion
             route = nextRoute
             ModulePrefs.reload(force = true)
-            binding.intentStatus.visibility = View.GONE
+            options.intentStatus.visibility = View.GONE
         } else {
-            binding.intentStatus.visibility = View.VISIBLE
+            options.intentStatus.visibility = View.VISIBLE
             status("保存失败，请重新选择", R.color.status_error)
         }
         showRoute()
@@ -139,6 +151,8 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
         if (!SettingsProvider.save(activity) { values.forEach { (key, value) -> putString(key, value) } }) {
             result("保存失败，请重试", true); return null
         }
+        draftState.saved(provider)
+        savedProfile = settings
         ModulePrefs.reload(force = true)
         renderSharedConfig()
         return settings
@@ -252,11 +266,11 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
             R.color.status_success -> "连接成功 · 重新检测"
             R.color.status_error -> "连接失败 · 点击重试"
             R.color.status_info -> "正在检测…"
-            else -> "保存并检测"
+            else -> "保存并检测连接"
         }, color)
     }
     private fun status(text: String, color: Int) {
-        SettingsStatus.show(binding.intentStatus, text, color)
+        SettingsStatus.show(options.intentStatus, text, color)
     }
     private fun result(text: String, error: Boolean = false) {
         modelBinding.intentResult.text = text; modelBinding.intentResult.visibility = View.VISIBLE

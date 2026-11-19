@@ -29,6 +29,12 @@ object ReplyIdentityProvider {
         } catch (error: Exception) { db.close(); throw error }
     }
     @Synchronized fun roles(context: Context): List<ReplyRole> = storage(context).roles.list()
+    @Synchronized fun role(context: Context, id: String): ReplyRole? {
+        val identities = storage(context)
+        // A legacy contact may have selected a catalog role since the list was rendered.
+        if (id.startsWith("contact:") && identities.hasRoleBinding(ReplyContactKey(id.removePrefix("contact:")))) return null
+        return identities.roles.find(id)
+    }
     @Synchronized fun rolesRevision(context: Context): Long = storage(context).roles.revision()
     @Synchronized fun saveRole(context: Context, id: String?, name: String, background: String, revision: String?): ReplyRole =
         storage(context).roles.save(id, name, background, revision)
