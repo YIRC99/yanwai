@@ -18,10 +18,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import dev.jev.wechatmood.core.EmotionSettings
-import dev.jev.wechatmood.core.EmotionSource
-import dev.jev.wechatmood.core.IntentRoute
-import dev.jev.wechatmood.core.IntentSettings
 import dev.jev.wechatmood.ui.ModelConnectionDraftState
 import dev.jev.wechatmood.analysis.ChatAnalysis
 import dev.jev.wechatmood.analysis.JevHttpClient
@@ -123,11 +119,10 @@ class MainActivity : AppCompatActivity() {
         binding.inputProvider.setSimpleItems(JevProvider.entries.map { it.label }.toTypedArray())
         showProvider()
         intentSettingsUi = dev.jev.wechatmood.ui.IntentSettingsUi(this, binding.intentSettings,
-            binding.analysisOptions, binding.analysisModelSettings, modelDrafts.analysis, uiScope, ::openHelp, ::openModels) { renderOverview() }
-        binding.modelTabs.addOnButtonCheckedListener { _, id, checked -> if (checked) showModelTab(id) }
+            binding.analysisOptions, binding.jevConnection, binding.contextReading, binding.analysisModelSettings,
+            modelDrafts.analysis, uiScope, ::openHelp)
         binding.toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
         if (!draftDirty()) restoreProbeState()
-        showModelTab(savedInstanceState?.getInt("model_tab", R.id.modelJev) ?: R.id.modelJev)
         restoreNavigation(savedInstanceState)
         binding.inputProvider.setOnItemClickListener { _, _, position, _ ->
             selectedProvider = JevProvider.entries[position]
@@ -442,6 +437,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderOverview() {
         val prefs = getSharedPreferences(ModulePrefs.FILE_NAME, MODE_PRIVATE)
+        intentSettingsUi?.setJevChecking(probeState == ProbeState.CHECKING)
         val dirty = draftDirty()
         val hasKey = !prefs.getString(ModulePrefs.KEY_API_KEY, "").isNullOrBlank()
         val state = SetupPresenter.resolve(hasKey, dirty, probeState, 0, System.currentTimeMillis())
@@ -488,13 +484,15 @@ class MainActivity : AppCompatActivity() {
             binding.entryUpdates to R.id.updatesPanel,
             binding.entryContact to R.id.contactPanel,
             binding.entrySource to R.id.sourcePanel,
-            binding.intentSettings.openOptions to R.id.optionsPanel,
+            binding.intentSettings.openModelSettings to R.id.analysisModelPanel,
+            binding.openAnalysisModel to R.id.analysisModelPanel,
+            binding.analysisOptions.configureReply to R.id.replyModelPanel,
+            binding.openReplyModel to R.id.replyModelPanel,
+            binding.openReplyModelShortcut to R.id.replyModelPanel,
             binding.intentSettings.openDisplay to R.id.displayPanel
         ).forEach { (entry, destination) ->
             entry.setOnClickListener { openPage(destination) }
         }
-        binding.openReplyModel.setOnClickListener { openModels(R.id.modelReply) }
-        binding.openAllModels.setOnClickListener { openModels(R.id.modelJev) }
         val maxWidth = (600 * resources.displayMetrics.density).toInt()
         binding.pageScroll.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
             val width = (right - left).coerceAtMost(maxWidth)
@@ -551,32 +549,12 @@ class MainActivity : AppCompatActivity() {
         binding.toolbar.navigationIcon = if (atRoot) null else androidx.core.content.ContextCompat.getDrawable(this, R.drawable.ic_back)
         binding.toolbar.navigationContentDescription = if (atRoot) null else "返回上一页"
         when (id) {
-            R.id.emotionPanel, R.id.optionsPanel -> intentSettingsUi?.onShown()
+            R.id.emotionPanel, R.id.analysisModelPanel -> intentSettingsUi?.onShown()
             R.id.replyPanel -> roleManagerUi?.onShown()
-            R.id.modelsPanel -> {
-                intentSettingsUi?.onShown()
-                renderModelNavigation()
-            }
             R.id.logsPanel -> refreshLogs()
         }
         binding.pageScroll.post {
             if (currentPage == id) binding.pageScroll.scrollTo(0, pagePositions[id] ?: 0)
-        }
-    }
-
-    private fun renderModelNavigation() {
-        val from = pageStack.getOrNull(pageStack.lastIndex - 1)
-        val prefs = getSharedPreferences(ModulePrefs.FILE_NAME, MODE_PRIVATE)
-        val emotion = EmotionSettings.load { prefs.getString(it, null) }
-        val intentRoute = IntentRoute.resolve(prefs.getString(IntentSettings.KEY_ROUTE, null))
-        val mixedAnalysis = emotion.source == EmotionSource.JEV && intentRoute == IntentRoute.LLM
-        val allModels = from == R.id.aboutPanel
-        binding.modelTabs.visibility = if (allModels || (from == R.id.emotionPanel && mixedAnalysis)) View.VISIBLE else View.GONE
-        binding.modelReply.visibility = if (allModels) View.VISIBLE else View.GONE
-        binding.modelPageTitle.text = when {
-            allModels -> "模型管理"
-            from == R.id.replyPanel -> "回复模型"
-            else -> "模型连接"
         }
     }
 
@@ -626,23 +604,6 @@ class MainActivity : AppCompatActivity() {
         tintStatus(binding.textTestResult, tone)
     }
 
-    private fun openModels(tab: Int) {
-        showModelTab(tab)
-        openPage(R.id.modelsPanel)
-    }
-
-    private fun showModelTab(id: Int) {
-        val tab = id.takeIf { it in listOf(R.id.modelJev, R.id.modelAnalysis, R.id.modelReply) } ?: R.id.modelJev
-        if (binding.modelTabs.checkedButtonId != tab) binding.modelTabs.check(tab)
-        binding.jevModelPage.visibility = if (tab == R.id.modelJev) View.VISIBLE else View.GONE
-        binding.analysisModelSettings.root.visibility = if (tab == R.id.modelAnalysis) View.VISIBLE else View.GONE
-        binding.replySettings.root.visibility = if (tab == R.id.modelReply) View.VISIBLE else View.GONE
-        currentFocus?.clearFocus()
-        (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
-            .hideSoftInputFromWindow(binding.root.windowToken, 0)
-        binding.pageScroll.post { if (currentPage == R.id.modelsPanel) binding.pageScroll.scrollTo(0, 0) }
-    }
-
     private fun openWechat() {
         runCatching {
             startActivity(requireNotNull(packageManager.getLaunchIntentForPackage("com.tencent.mm")) { "未找到当前空间的微信" })
@@ -656,7 +617,6 @@ class MainActivity : AppCompatActivity() {
         rememberPosition()
         outState.putIntArray("page_stack", pageStack.toIntArray())
         outState.putIntArray("page_offsets", pageStack.map { pagePositions[it] ?: 0 }.toIntArray())
-        outState.putInt("model_tab", binding.modelTabs.checkedButtonId)
         super.onSaveInstanceState(outState)
     }
     override fun onDestroy() { uiScope.cancel(); super.onDestroy() }

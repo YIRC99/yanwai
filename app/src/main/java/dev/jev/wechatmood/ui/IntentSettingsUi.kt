@@ -2,6 +2,7 @@ package dev.jev.wechatmood.ui
 
 import android.content.Context
 import android.view.View
+import com.google.android.material.materialswitch.MaterialSwitch
 import android.widget.ArrayAdapter
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
@@ -15,22 +16,22 @@ import kotlinx.coroutines.*
 
 class IntentSettingsUi(private val activity: AppCompatActivity, private val binding: IntentSettingsBinding,
     private val options: AnalysisOptionsBinding,
+    private val jevConnection: View, private val contextReading: MaterialSwitch,
     private val modelBinding: AnalysisModelSettingsBinding,
     private val draftState: ModelConnectionDraftState,
-    private val scope: CoroutineScope, openUrl: (String) -> Unit, openModels: (Int) -> Unit,
-    private val routeChanged: (EmotionSource) -> Unit) {
+    private val scope: CoroutineScope, openUrl: (String) -> Unit) {
     private val fields = modelBinding.connection
     private val prefs = activity.getSharedPreferences(ModulePrefs.FILE_NAME, Context.MODE_PRIVATE)
     private var route = IntentRoute.resolve(prefs.getString(IntentSettings.KEY_ROUTE, null))
-    private var emotion = EmotionSettings.load { prefs.getString(it, null) }
-    private fun savedProvider() = ReplyProvider.resolve(prefs.getString(IntentProfiles.KEY_PROVIDER, null),
-        prefs.getString(IntentSettings.KEY_ENDPOINT, "").orEmpty()).let {
-        if (prefs.getString(IntentSettings.KEY_ENDPOINT, "").isNullOrBlank()) ReplyProvider.DEEPSEEK else it
-    }
+    private val read: (String) -> String? = { prefs.getString(it, null) }
+    private val choices = AnalysisModelChoice.choices
+    private var selected = AnalysisModelChoice.load(read)
+    private fun savedProvider() = AnalysisModelChoice.savedProvider(read)
+    private var jevChecking = false
     private var rendering = false
     private var busy = false
     private var testedFingerprint: String? = null
-    private var provider = draftState.provider(savedProvider())
+    private var provider = (selected as? AnalysisModelChoice.LanguageModel)?.provider ?: draftState.provider(savedProvider())
     private lateinit var savedProfile: ReplySettings
 
     init {
@@ -38,19 +39,24 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
         showProvider()
         showRoute()
         showEditStatus()
-        options.emotionSource.addOnButtonCheckedListener { _, id, checked ->
-            if (checked && !rendering) {
-                applyRoute(nextEmotion = emotion.copy(source = if (id == R.id.emotionLlm) EmotionSource.LLM else EmotionSource.JEV))
+        options.analysisChoice.setSimpleItems(choices.map { it.label }.toTypedArray())
+        options.analysisChoice.setOnItemClickListener { _, _, position, _ ->
+            val choice = choices[position]
+            if (choice != selected && saveSelection(choice.settings(read))) {
+                selected = choice
+                provider = (choice as? AnalysisModelChoice.LanguageModel)?.provider ?: draftState.provider(savedProvider())
+                // Re-selecting a service must show its unsaved fields, if any.
+                draftState.select(provider, savedProvider())
+                showProvider()
+                showEditStatus()
             }
+            showRoute()
         }
-        options.configSource.addOnButtonCheckedListener { _, id, checked ->
-            if (checked && !rendering) {
-                applyRoute(nextEmotion = emotion.copy(reuseReply = id == R.id.sharedModel))
-            }
-        }
-        options.intentRoute.addOnButtonCheckedListener { _, id, checked ->
-            if (checked && !rendering) {
-                applyRoute(nextRoute = if (id == R.id.intentLlm) IntentRoute.LLM else IntentRoute.JEV)
+        contextReading.setOnCheckedChangeListener { _, enabled ->
+            if (!rendering) {
+                val next = if (enabled) IntentRoute.LLM else IntentRoute.JEV
+                if (saveSelection(mapOf(IntentSettings.KEY_ROUTE to next.id))) route = next
+                showRoute()
             }
         }
         fields.provider.setOnItemClickListener { _, _, position, _ ->
@@ -74,35 +80,29 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
             fields.model.requestFocus(); fields.model.showDropDown()
         }
         modelBinding.testSelected.setOnClickListener { test() }
-        binding.openModelSettings.setOnClickListener {
-            val tab = when {
-                emotion.source == EmotionSource.LLM && emotion.reuseReply -> R.id.modelReply
-                emotion.source == EmotionSource.JEV && ModulePrefs.analysisSettings()?.api?.isConfigured != true -> R.id.modelJev
-                emotion.source == EmotionSource.LLM || route == IntentRoute.LLM -> R.id.modelAnalysis
-                else -> R.id.modelJev
-            }
-            openModels(tab)
-        }
     }
 
     private fun showRoute() {
-        val pure = emotion.source == EmotionSource.LLM
+        val jev = selected == AnalysisModelChoice.Jev
+        val shared = selected == AnalysisModelChoice.SharedReply
+        val supplement = jev && route == IntentRoute.LLM
         rendering = true
-        options.emotionSource.check(if (pure) R.id.emotionLlm else R.id.emotionJev)
-        options.configSource.check(if (emotion.reuseReply) R.id.sharedModel else R.id.independentModel)
-        options.intentRoute.check(if (route == IntentRoute.LLM) R.id.intentLlm else R.id.intentJev)
+        options.analysisChoice.setText(selected.label, false)
+        contextReading.isChecked = route == IntentRoute.LLM
         rendering = false
-        options.configSourceLayout.visibility = if (pure) View.VISIBLE else View.GONE
-        options.intentRouteLayout.visibility = if (pure) View.GONE else View.VISIBLE
-        options.emotionHint.text = if (pure) "用文字解释这条消息的情绪。" else "查看这条消息中各类情绪的概率。"
-        binding.analysisSummary.text = when {
-            pure && emotion.reuseReply -> "智能模型 · 复用回复模型"
-            pure -> "智能模型 · 独立分析模型"
-            route == IntentRoute.LLM -> "决策模型 · 结合前文解读"
-            else -> "决策模型 · 内置判断"
+        jevConnection.visibility = if (jev) View.VISIBLE else View.GONE
+        contextReading.visibility = if (jev) View.VISIBLE else View.GONE
+        options.configureReply.visibility = if (shared) View.VISIBLE else View.GONE
+        modelBinding.root.visibility = if (selected is AnalysisModelChoice.LanguageModel || supplement) View.VISIBLE else View.GONE
+        modelBinding.supplementHeading.visibility = if (supplement) View.VISIBLE else View.GONE
+        fields.providerLabel.visibility = modelBinding.supplementHeading.visibility
+        fields.providerLayout.visibility = modelBinding.supplementHeading.visibility
+        options.modelHint.text = when {
+            jev -> "用 JEV 判断意图并查看情绪概率。"
+            shared -> "分析使用「帮忙回复」中保存的连接。"
+            else -> "用所选模型结合聊天前文解读意图。"
         }
         renderSharedConfig()
-        routeChanged(emotion.source)
     }
 
     private fun showProvider() {
@@ -127,22 +127,12 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
         modelBinding.intentResult.visibility = View.GONE
     }
 
-    private fun applyRoute(nextEmotion: EmotionSettings = emotion, nextRoute: IntentRoute = route) {
-        val saved = SettingsProvider.save(activity) {
-            putString(IntentSettings.KEY_ROUTE, nextRoute.id)
-            putString(EmotionSettings.KEY_SOURCE, nextEmotion.source.id)
-            putString(EmotionSettings.KEY_REUSE_REPLY, nextEmotion.reuseReply.toString())
-        }
-        if (saved) {
-            emotion = nextEmotion
-            route = nextRoute
-            ModulePrefs.reload(force = true)
-            options.intentStatus.visibility = View.GONE
-        } else {
-            options.intentStatus.visibility = View.VISIBLE
-            status("保存失败，请重新选择", R.color.status_error)
-        }
-        showRoute()
+    private fun saveSelection(values: Map<String, String>): Boolean {
+        val saved = SettingsProvider.save(activity) { values.forEach { (key, value) -> putString(key, value) } }
+        options.intentStatus.visibility = if (saved) View.GONE else View.VISIBLE
+        if (saved) ModulePrefs.reload(force = true)
+        else status("选择未保存，请重试。", R.color.status_error)
+        return saved
     }
 
     private fun saveModel(): ReplySettings? {
@@ -234,26 +224,43 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
     }
 
     private fun renderSharedConfig() {
-        val shared = ModulePrefs.replySettings()
         val saved = ModulePrefs.analysisSettings()
-        val llmNeeded = emotion.source == EmotionSource.LLM || route == IntentRoute.LLM
-        val llm = if (emotion.source == EmotionSource.LLM && emotion.reuseReply) shared else saved?.intent?.llm
+        val shared = selected == AnalysisModelChoice.SharedReply
+        val llm = if (shared) ModulePrefs.replySettings() else saved?.intent?.llm
+        val jev = selected == AnalysisModelChoice.Jev
+        val needsLlm = !jev || route == IntentRoute.LLM
         val missing = buildList {
-            if (emotion.source == EmotionSource.JEV && saved?.api?.isConfigured != true) add("JEV")
-            if (llmNeeded && llm?.isConfigured != true) add("LLM")
+            if (jev && saved?.api?.isConfigured != true) add("JEV")
+            if (needsLlm && llm?.isConfigured != true) add(if (shared) "回复模型" else "大语言模型")
+        }
+        val summary = when {
+            jev && needsLlm -> "JEV + " + (llm?.model?.takeIf { it.isNotBlank() } ?: "补充解读")
+            jev -> "JEV"
+            shared -> "回复模型"
+            else -> selected.label
         }
         binding.connectionSummary.text = when {
-            missing.isNotEmpty() -> "待配置 · " + missing.joinToString("、")
-            emotion.source == EmotionSource.LLM && emotion.reuseReply -> "使用回复模型 · ${shared.model}"
-            emotion.source == EmotionSource.LLM -> llm?.model
-            route == IntentRoute.LLM -> "JEV · ${llm?.model}"
-            else -> "JEV 已配置"
+            missing.isNotEmpty() -> "$summary · 待配置" + if (jev && needsLlm) "（${missing.joinToString("、")}）" else ""
+            !jev -> "$summary · ${llm?.model.orEmpty()}"
+            else -> "$summary · 已配置"
         }
-        binding.connectionSummary.setTextColor(androidx.core.content.ContextCompat.getColor(activity, if (missing.isEmpty()) R.color.text_secondary else R.color.status_warning))
+        binding.connectionSummary.setTextColor(androidx.core.content.ContextCompat.getColor(activity,
+            if (missing.isEmpty()) R.color.text_secondary else R.color.status_warning))
+    }
+
+    fun setJevChecking(checking: Boolean) {
+        jevChecking = checking
+        updateChoiceAvailability()
+    }
+
+    private fun updateChoiceAvailability() {
+        options.analysisChoiceLayout.isEnabled = !busy && !jevChecking
+        contextReading.isEnabled = !busy && !jevChecking
     }
 
     private fun setBusy(value: Boolean) {
         busy = value
+        updateChoiceAvailability()
         listOf(modelBinding.testSelected,
             fields.providerLayout, fields.endpointLayout, fields.keyLayout,
             fields.modelLayout, fields.fetchModels, fields.referenceModels)

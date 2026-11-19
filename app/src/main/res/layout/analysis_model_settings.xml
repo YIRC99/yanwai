@@ -3,27 +3,8 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical">
-    <LinearLayout
-        style="@style/Yanwai.DetailSection"
-        android:backgroundTint="@color/intent_surface"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
-            <TextView style="@style/Yanwai.DetailHeading" android:text="分析模型" />
-            <TextView style="@style/Yanwai.Body" android:text="用于智能情绪判断与意图解读。" />
-        </LinearLayout>
-        <ImageView
-            android:layout_width="62dp"
-            android:layout_height="54dp"
-            android:layout_marginStart="8dp"
-            android:importantForAccessibility="no"
-            android:scaleType="fitCenter"
-            android:src="@drawable/art_intent" />
-    </LinearLayout>
+    <TextView android:id="@+id/supplementHeading" style="@style/Yanwai.DetailHeading"
+        android:layout_marginTop="12dp" android:text="补充解读模型" android:visibility="gone" />
     <include android:id="@+id/connection" layout="@layout/model_connection_fields" />
     <TextView
         android:id="@+id/modelStatus"

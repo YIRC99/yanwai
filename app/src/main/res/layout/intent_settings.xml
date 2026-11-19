@@ -27,24 +27,8 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:orientation="vertical">
-                <TextView style="@style/Yanwai.DetailLabel" android:text="模型连接" />
+                <TextView style="@style/Yanwai.DetailLabel" android:text="分析模型" />
                 <TextView android:id="@+id/connectionSummary" style="@style/Yanwai.Caption" />
-            </LinearLayout>
-            <ImageView style="@style/Yanwai.DetailArrow" android:contentDescription="@null" />
-        </LinearLayout>
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginStart="16dp"
-            android:background="@color/outline_subtle" />
-        <LinearLayout android:id="@+id/openOptions" style="@style/Yanwai.DetailRow">
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
-                <TextView style="@style/Yanwai.DetailLabel" android:text="分析方式" />
-                <TextView android:id="@+id/analysisSummary" style="@style/Yanwai.Caption" />
             </LinearLayout>
             <ImageView style="@style/Yanwai.DetailArrow" android:contentDescription="@null" />
         </LinearLayout>

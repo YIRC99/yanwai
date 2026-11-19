@@ -68,20 +68,16 @@
                     <com.google.android.material.button.MaterialButton android:id="@+id/replyHelp" style="@style/Yanwai.Button.Text" android:text="查看微信使用指南" />
                 </LinearLayout>
 
-                <LinearLayout android:id="@+id/modelsPanel" style="@style/Yanwai.Page">
-                    <TextView android:id="@+id/modelPageTitle" style="@style/Yanwai.PageTitle" android:text="模型连接" />
-                    <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/modelTabs" android:saveEnabled="false" android:layout_width="match_parent" android:layout_height="wrap_content" app:singleSelection="true" app:selectionRequired="true" app:checkedButton="@id/modelJev">
-                        <com.google.android.material.button.MaterialButton android:id="@+id/modelJev" android:saveEnabled="false" style="@style/Yanwai.ModelTab" android:text="JEV" />
-                        <com.google.android.material.button.MaterialButton android:id="@+id/modelAnalysis" android:saveEnabled="false" style="@style/Yanwai.ModelTab" android:text="分析" />
-                        <com.google.android.material.button.MaterialButton android:id="@+id/modelReply" android:saveEnabled="false" style="@style/Yanwai.ModelTab" android:text="回复" />
-                    </com.google.android.material.button.MaterialButtonToggleGroup>
-                    <LinearLayout android:paddingTop="12dp" android:id="@+id/jevModelPage" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                <LinearLayout android:id="@+id/analysisModelPanel" style="@style/Yanwai.Page">
+                    <TextView style="@style/Yanwai.PageTitle" android:text="分析模型" />
+                    <include android:id="@+id/analysisOptions" layout="@layout/analysis_options" />
+                    <LinearLayout android:paddingTop="12dp" android:id="@+id/jevConnection" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
                         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="74dp" android:padding="12dp" android:background="@drawable/surface_intent" android:orientation="horizontal" android:gravity="center_vertical">
-                            <TextView android:text="决策模型 · JEV" style="@style/Yanwai.ModelHeading" />
+                            <TextView android:text="JEV 连接" style="@style/Yanwai.ModelHeading" />
                             <TextView android:id="@+id/textModelStatus" style="@style/Yanwai.Badge" android:text="先选择渠道，再填写对应的 API Key。" />
                         </LinearLayout>
                         <LinearLayout android:id="@+id/jevConfigPanel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-                            <com.google.android.material.textfield.TextInputLayout android:id="@+id/layoutProvider" style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:hint="服务商">
+                            <com.google.android.material.textfield.TextInputLayout android:id="@+id/layoutProvider" style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:hint="JEV 渠道">
                                 <com.google.android.material.textfield.MaterialAutoCompleteTextView android:id="@+id/inputProvider" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:inputType="none" android:saveEnabled="false" />
                             </com.google.android.material.textfield.TextInputLayout>
                             <com.google.android.material.textfield.TextInputLayout android:id="@+id/layoutApiBase" style="@style/Widget.Material3.TextInputLayout.OutlinedBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="API 地址" android:visibility="gone">
@@ -105,12 +101,15 @@
                         </LinearLayout>
                         <TextView style="@style/Yanwai.Caption" android:layout_marginTop="8dp" android:text="检测使用示例消息，可能产生 API 费用。" />
                     </LinearLayout>
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/contextReading" android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:minHeight="56dp" android:saveEnabled="false" android:text="用大语言模型补充解读" />
                     <include android:id="@+id/analysisModelSettings" layout="@layout/analysis_model_settings" />
-                    <include android:id="@+id/replySettings" layout="@layout/reply_settings" />
                 </LinearLayout>
 
-                <LinearLayout android:id="@+id/optionsPanel" style="@style/Yanwai.Page">
-                    <include android:id="@+id/analysisOptions" layout="@layout/analysis_options" />
+                <LinearLayout android:id="@+id/replyModelPanel" style="@style/Yanwai.Page">
+                    <TextView style="@style/Yanwai.PageTitle" android:text="回复模型" />
+                    <include android:id="@+id/replySettings" layout="@layout/reply_settings" />
                 </LinearLayout>
 
                 <LinearLayout android:id="@+id/aboutPanel" style="@style/Yanwai.Page">
@@ -119,7 +118,9 @@
                     <View style="@style/Yanwai.Hairline" />
                     <TextView android:id="@+id/entryGuide" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_guide" android:text="使用指南" />
                     <View style="@style/Yanwai.Hairline" />
-                    <TextView android:id="@+id/openAllModels" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_settings" android:text="模型管理" />
+                    <TextView android:id="@+id/openAnalysisModel" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_settings" android:text="分析模型" />
+                    <View style="@style/Yanwai.Hairline" />
+                    <TextView android:id="@+id/openReplyModelShortcut" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_settings" android:text="回复模型" />
                     <View style="@style/Yanwai.Hairline" />
                     <TextView android:id="@+id/entryLogs" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_log" android:text="运行日志" />
                     <View style="@style/Yanwai.Hairline" />

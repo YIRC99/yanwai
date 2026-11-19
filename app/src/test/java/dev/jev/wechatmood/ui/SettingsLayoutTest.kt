@@ -8,10 +8,14 @@ import org.w3c.dom.Element
 
 /** Resource contracts: choices remain accessible, keys stay out of saved view state. */
 class SettingsLayoutTest {
-    @Test fun analysisOptionsUsePlainModelNames() {
-        val labels = elements("analysis_options").map { it.getAttribute("android:text") }
-        assertTrue("决策模型（JEV）" in labels)
-        assertTrue("智能模型（LLM）" in labels)
+    @Test fun analysisAndReplyHaveSeparateFormsWithNoStandaloneJevDestination() {
+        val main = elements("activity_main").associateBy { it.getAttribute("android:id") }
+        val analysis = main.getValue("@+id/analysisModelPanel")
+        assertSame(analysis, main.getValue("@+id/analysisOptions").parentNode)
+        assertSame(analysis, main.getValue("@+id/jevConnection").parentNode)
+        assertSame(analysis, main.getValue("@+id/analysisModelSettings").parentNode)
+        assertSame(main.getValue("@+id/replyModelPanel"), main.getValue("@+id/replySettings").parentNode)
+        assertFalse(main.containsKey("@+id/modelTabs"))
     }
 
     @Test fun replyPageOffersRoleManagementAndKeepsOnlyUsefulInstructions() {
@@ -25,7 +29,7 @@ class SettingsLayoutTest {
         assertFalse("Model credentials belong on a dedicated page", nodes.any {
             it.getAttribute("android:inputType") == "textPassword"
         })
-        listOf("openModelSettings", "openOptions", "openDisplay").forEach { id ->
+        listOf("openModelSettings", "openDisplay").forEach { id ->
             assertTrue("Missing detail entry $id", nodes.any { it.getAttribute("android:id") == "@+id/$id" })
         }
         assertFalse(nodes.any { it.tagName.endsWith("MaterialButtonToggleGroup") })
@@ -40,20 +44,17 @@ class SettingsLayoutTest {
         return (0 until nodes.length).map { nodes.item(it) as Element }
     }
 
-    @Test fun analysisChoicesAreVisibleSingleSelectionPairs() {
-        val nodes = elements("analysis_options")
-        listOf("emotionSource", "configSource", "intentRoute").forEach { id ->
-            val group = nodes.single { it.getAttribute("android:id") == "@+id/$id" }
-            assertEquals("true", group.getAttribute("app:singleSelection"))
-            assertEquals("true", group.getAttribute("app:selectionRequired"))
-            val buttons = nodes.filter { it.parentNode == group }
-            assertEquals(2, buttons.size)
-            assertTrue(buttons.all { it.getAttribute("android:saveEnabled") == "false" })
-        }
-        assertFalse(nodes.any { it.getAttribute("android:id") == "@+id/saveIntent" })
+    @Test fun oneAnalysisPickerOffersJevAndEveryLanguageModelService() {
+        val picker = elements("analysis_options").single { it.getAttribute("android:id") == "@+id/analysisChoice" }
+        assertEquals("none", picker.getAttribute("android:inputType"))
+        val choices = AnalysisModelChoice.choices
+        assertEquals(1, choices.count { it == AnalysisModelChoice.Jev })
+        assertEquals(1, choices.count { it == AnalysisModelChoice.SharedReply })
+        assertEquals(dev.jev.wechatmood.reply.ReplyProvider.entries.toSet(),
+            choices.filterIsInstance<AnalysisModelChoice.LanguageModel>().map { it.provider }.toSet())
     }
 
-    @Test fun modelTabsShareTheCredentialFieldsAndHideIdleListFeedback() {
+    @Test fun analysisAndReplyShareTheCredentialFieldsAndHideIdleListFeedback() {
         listOf("analysis_model_settings", "reply_settings").forEach { layout ->
             val form = elements(layout)
             assertEquals(1, form.count { it.tagName == "include" && it.getAttribute("layout") == "@layout/model_connection_fields" })

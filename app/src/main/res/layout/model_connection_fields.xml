@@ -5,7 +5,7 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
-    <TextView style="@style/Yanwai.ConnectionLabel" android:labelFor="@id/provider" android:text="服务提供商" />
+    <TextView android:id="@+id/providerLabel" style="@style/Yanwai.ConnectionLabel" android:labelFor="@id/provider" android:text="服务提供商" />
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/providerLayout"
         style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
