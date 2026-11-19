@@ -55,7 +55,7 @@
 
                 <LinearLayout android:id="@+id/replyPanel" style="@style/Yanwai.Page">
                     <TextView style="@style/Yanwai.PageTitle" android:text="帮忙回复" />
-                    <TextView style="@style/Yanwai.Body" android:text="在微信聊天中展开「＋」，点「帮我回 · 找话题」。" />
+                    <TextView style="@style/Yanwai.Body" android:text="在微信聊天中展开「＋」，点「帮忙回复」。" />
                     <ImageView android:layout_width="144dp" android:layout_height="96dp" android:layout_gravity="center_horizontal" android:src="@drawable/art_reply" android:importantForAccessibility="no" />
                     <LinearLayout android:id="@+id/openReplyModel" style="@style/Yanwai.Entry" android:minHeight="64dp" android:background="@drawable/surface_panel" android:foreground="?attr/selectableItemBackground" android:paddingHorizontal="16dp" android:gravity="center_vertical" android:orientation="horizontal">
                         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
@@ -137,7 +137,7 @@
                     <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/showConcern" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:text="显示可能在意" android:saveEnabled="false" />
                     <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/showTone" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:text="显示情绪倾向" android:saveEnabled="false" />
                     <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/inlineAnalysis" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:text="在对方消息下方显示分析卡片" android:saveEnabled="false" />
-                    <TextView style="@style/Yanwai.Caption" android:text="关闭后使用悬浮窗。分析失败时会在悬浮窗中提示，可点按重试。" />
+                    <TextView style="@style/Yanwai.Caption" android:text="关闭卡片后，分析结果会在聊天底部短暂提示。长按原消息，选「翻译意图」可再次查看。" />
                     <TextView android:id="@+id/cardDisplayStatus" style="@style/Yanwai.Caption" android:text="切换立即保存，不重新分析。" android:accessibilityLiveRegion="polite" />
                 </LinearLayout>
 
@@ -153,7 +153,7 @@
                     </LinearLayout>
                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:orientation="vertical" android:padding="18dp" android:background="@drawable/surface_intent">
                         <TextView style="@style/Yanwai.Section" android:layout_marginTop="0dp" android:textSize="19sp" android:text="拟回复、找话题" />
-                        <TextView style="@style/Yanwai.Body" android:text="展开「＋」，点「帮我回 · 找话题」。也可长按横条左侧「分析」，选择「帮我回 / 上次建议」。选好角色和参考条数后生成，复制到聊天框即可自行发送。" />
+                        <TextView style="@style/Yanwai.Body" android:text="展开「＋」点「帮忙回复」，选择「回复」或「找话题」。生成后，点选想用的一句，复制或填入微信再编辑。也可长按横条左侧「分析」，选择「帮我回 / 上次建议」重开。" />
                     </LinearLayout>
                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:orientation="vertical" android:padding="18dp" android:background="@drawable/surface_panel">
                         <TextView style="@style/Yanwai.Section" android:layout_marginTop="0dp" android:textSize="19sp" android:text="参考哪些内容" />

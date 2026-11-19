@@ -251,12 +251,18 @@ object MessageSniffer {
     }
 
     fun analyzeMessage(view: View, expected: AnalysisInput): Boolean {
+        // A long press may arrive before the first periodic scan binds the new chat/account epoch.
+        if (displayedTalker != expected.talker) {
+            val activity = active.get() ?: return false
+            scan(activity)
+            if (displayedTalker != expected.talker) return false
+        }
         val input = inputForView(view) ?: return false
         val identity = ManualAnalysis.identity(input) ?: return false
         if (identity != ManualAnalysis.identity(expected) || !ModulePrefs.selectMessage(input)) return false
-        val analysisKey = ModulePrefs.analysisInput(input).key
-        BubbleDecorator.request(analysisKey)
-        SignalAnalyzer.retryFailure(analysisKey)
+        val selected = ModulePrefs.analysisInput(input)
+        BubbleDecorator.request(selected)
+        SignalAnalyzer.retryFailure(selected.key)
         refresh()
         return true
     }
@@ -374,11 +380,15 @@ object MessageSniffer {
     }
 
     // Re-read the visible conversation at tap time, including during rapid chat navigation.
-    fun setChatEnabled(talker: String?, enabled: Boolean): Boolean = runCatching {
+    fun isCurrentConversation(talker: String?): Boolean = runCatching {
         if (talker == null) return@runCatching false
         val activity = active.get() ?: return@runCatching false
         val scope = chatNodes(activity.window.decorView)
-        if (scope.isEmpty() || conversation(activity, scope, records(scope)) != talker) return@runCatching false
+        scope.isNotEmpty() && conversation(activity, scope, records(scope)) == talker
+    }.getOrDefault(false)
+
+    fun setChatEnabled(talker: String?, enabled: Boolean): Boolean = runCatching {
+        if (talker == null || !isCurrentConversation(talker)) return@runCatching false
         val saved = ModulePrefs.setChatEnabled(talker, enabled)
         if (saved && !enabled) SignalAnalyzer.cancelConversation(talker)
         saved
@@ -478,6 +488,8 @@ object MessageSniffer {
             BubbleDecorator.clearAll()
             displayedTalker = talker
         }
+        chatScope.firstOrNull { it.javaClass.name == "com.tencent.mm.pluginsdk.ui.chat.ChatFooter" && isVisible(it) }
+            ?.let { AnalysisPopup.bind(activity, it) }
         val enabled = ModulePrefs.isChatEnabled(talker)
         val messages = records.sortedBy { (view, _) ->
             IntArray(2).also { view.getLocationOnScreen(it) }[1]
@@ -490,7 +502,7 @@ object MessageSniffer {
             val key = message.key
             SignalAnalyzer.submit(message) { key in visibleKeys }
         }
-        BubbleDecorator.prune()
+        BubbleDecorator.prune(messages, visibleKeys)
         var unsupported = 0
         records.distinctBy { it.first }.forEach { (row, message) ->
             runCatching {

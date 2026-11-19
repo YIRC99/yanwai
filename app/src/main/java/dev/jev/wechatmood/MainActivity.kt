@@ -567,7 +567,7 @@ class MainActivity : AppCompatActivity() {
             toggle.isChecked = prefs.getBoolean(key, true)
             fun updateDescription() {
                 val description = if (toggle === binding.inlineAnalysis) {
-                    if (toggle.isChecked) "消息下方" else "悬浮窗"
+                    if (toggle.isChecked) "消息下方" else "底部提示"
                 } else if (toggle.isChecked) "显示" else "隐藏"
                 ViewCompat.setStateDescription(toggle, description)
             }

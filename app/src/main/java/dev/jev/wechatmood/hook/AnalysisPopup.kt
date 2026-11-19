@@ -1,14 +1,8 @@
 package dev.jev.wechatmood.hook
 
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
-import android.view.Gravity
-import android.view.MotionEvent
+import android.app.Activity
+import android.app.AlertDialog
 import android.view.View
-import android.view.ViewGroup
-import android.widget.LinearLayout
-import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.jev.wechatmood.BuildConfig
@@ -16,213 +10,153 @@ import dev.jev.wechatmood.analysis.SignalAnalyzer
 import dev.jev.wechatmood.core.AnalysisInput
 import dev.jev.wechatmood.core.CardDisplaySettings
 import dev.jev.wechatmood.core.ModulePrefs
-import dev.jev.wechatmood.core.MoodLog
+import dev.jev.wechatmood.core.Mood
 import dev.jev.wechatmood.core.MoodStore
+import java.lang.ref.WeakReference
 
-/** One host-window popup; never inserts children into WeChat's recycled message rows. */
+/** Automatic updates are brief. Only a user's request opens the scrollable analysis. */
 internal object AnalysisPopup {
-    private class Card(
-        val key: String,
-        val root: View,
-        val view: TextView,
-        val formatter: AnalysisCardText,
-        val scroll: ScrollView,
-        val popup: PopupWindow,
-        val width: Int,
-        var x: Int,
-        var y: Int,
-        val detach: View.OnAttachStateChangeListener,
-    )
     private var presentation = AnalysisPopupState()
-    private var card: Card? = null
+    private var owner = WeakReference<Activity>(null)
+    private var anchor = WeakReference<View>(null)
+    private var notice: BottomAnalysisNotice? = null
+    private var detail: AlertDialog? = null
+    private var detailBody: TextView? = null
 
-    fun request(key: String) {
-        if (card?.key != key) disposeWindow()
-        presentation.request(key)
+    fun bind(activity: Activity, footer: View) {
+        if (owner.get() === activity && anchor.get() === footer) return
+        clearAll()
+        owner = WeakReference(activity)
+        anchor = WeakReference(footer)
+    }
+
+    fun feedback(text: String) {
+        val activity = owner.get() ?: return
+        val footer = anchor.get() ?: return
+        clearAll()
+        notice = BottomAnalysisNotice.show(activity, footer, text, null) { notice = null }
+    }
+
+    fun request(message: AnalysisInput) {
+        clearAll()
+        presentation.request(message, ReplyDatabaseHistory.pendingAccountScope())
     }
 
     fun show(row: View, message: AnalysisInput?, errorOnly: Boolean = false): Boolean {
-        if (message == null) return false
+        message ?: return false
         if (!ModulePrefs.shouldDisplay(message)) {
-            if (card?.key == message.key) clearAll()
+            if (presentation.activeKey == message.key) clearAll()
             return false
         }
+        val activity = owner.get() ?: return false
+        val footer = anchor.get() ?: return false
+        if (!row.isAttachedToWindow || row.rootView !== footer.rootView || activity.isFinishing || activity.isDestroyed) return false
+
         val key = message.key
-        val mood = MoodStore.get(key) ?: SignalAnalyzer.partialMood(key)
+        val result = MoodStore.get(key)
+        val failure = SignalAnalyzer.failure(key) ?: if (errorOnly || result?.intentFailed == true) "意图解读未完成" else null
         val display = ModulePrefs.analysisSettings()?.cardDisplay ?: CardDisplaySettings()
-        if (!errorOnly && mood != null && AnalysisCardContent.lines(mood, display).isEmpty()) {
-            if (card?.key == key) clearAll()
+        if (presentation.activeKey == key && presentation.detailsRequested) {
+            showDetail(activity, message, result ?: SignalAnalyzer.partialMood(key), failure, display)
             return true
         }
-        // A closed or background result is handled, not an unsupported host layout.
-        if (!presentation.offer(key)) return true
-        if (!row.isAttachedToWindow) return false
-        val root = row.rootView
-        val state = card?.takeIf { it.key == key && it.root === root } ?: run {
-            disposeWindow()
-            attach(root, key)?.also { card = it } ?: return false
+        if (notice != null && presentation.activeKey == null) return true // Show the switch confirmation first.
+        val availability = failure == null && result == null
+        if (presentation.alreadyOffered(key, availability)) return true
+        val summary = when {
+            failure != null -> "分析未完成 · 查看原因"
+            result != null -> {
+                if (AnalysisCardContent.lines(result, display).isEmpty()) return true
+                "分析完成 · 查看结果"
+            }
+            !ModulePrefs.bridgeAvailable -> "分析设置未同步 · 查看"
+            ModulePrefs.analysisSettings()?.canAnalyze == false -> "分析模型未配置 · 查看"
+            else -> return true
         }
-        val value = if (errorOnly) {
-            val reason = SignalAnalyzer.failure(key) ?: "意图解读未完成"
-            state.formatter.status("分析失败：$reason\n点击内容重试")
-        } else mood?.let {
-            state.formatter.format(it, state.width - state.view.paddingLeft - state.view.paddingRight,
-                state.view.paint, display)
-        } ?: SignalAnalyzer.failure(key)?.let {
-            state.formatter.status("分析失败：$it\n点击内容重试")
-        } ?: state.formatter.status(when {
-            !ModulePrefs.bridgeAvailable -> "设置未同步 · 点此重试"
-            ModulePrefs.canAnalyze(message) -> SignalAnalyzer.progress(key)
-                ?: if (message.voice != null || message.context.any { it.voice != null }) "正在准备语音…" else "正在分析…"
-            !message.backgroundReady -> "正在读取对方背景；读取失败时会重试"
-            else -> "模型未配置"
-        })
-        if (state.view.text.toString() != value.toString()) {
-            state.view.text = value
-            resize(state)
+        if (!presentation.offer(key, availability) || notice != null) return true
+        notice = BottomAnalysisNotice.show(activity, footer, summary, {
+            if (MessageSniffer.isCurrentConversation(message.talker) && ModulePrefs.shouldDisplay(message)) {
+                request(message)
+                showDetail(activity, message, MoodStore.get(key) ?: SignalAnalyzer.partialMood(key),
+                    SignalAnalyzer.failure(key) ?: failure, display)
+            } else clearAll()
+        }) {
+            notice = null
+            presentation.dismiss()
         }
-        return true
+        if (notice == null) presentation.forget(key)
+        return notice != null
     }
 
-    private fun attach(root: View, key: String): Card? {
-        val context = root.context
-        val width = minOf(dp(root, 380), root.width - dp(root, 32))
-        if (width < dp(root, 100) || root.height <= 0) return null
-        val theme = ReplyTheme(context)
-        val box = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            background = theme.shape(theme.surface, 18, theme.border)
-        }
-        val header = LinearLayout(context).apply {
-            setGravity(Gravity.CENTER_VERTICAL)
-            setPadding(dp(root, 14), 0, dp(root, 4), 0)
-        }
-        val title = TextView(context).apply {
-            text = "言外 · 意图解读  v${BuildConfig.VERSION_NAME}"
-            textSize = 16f
-            gravity = Gravity.CENTER_VERTICAL
-            setTextColor(theme.ink)
-            setTypeface(Typeface.SERIF, Typeface.BOLD)
-            setCompoundDrawablesRelative(HostChatMark(theme.ink, theme.surface, theme.dp(26)), null, null, null)
-            compoundDrawablePadding = theme.dp(7)
-            contentDescription = "意图解读，拖动标题可移动悬浮窗"
-        }
-        title.minHeight = dp(root, 48)
-        header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
-        val close = TextView(context).apply {
-            text = "×"
-            textSize = 28f
-            gravity = Gravity.CENTER
-            setTextColor(theme.ink)
-            contentDescription = "关闭意图悬浮窗"
-            isFocusable = true
-            setOnClickListener { clearAll() }
-        }
-        header.addView(close, LinearLayout.LayoutParams(dp(root, 48), dp(root, 48)))
-        box.addView(header)
-        val text = TextView(context).apply {
-            textSize = 14f
-            setTextColor(theme.ink)
-            setPadding(dp(root, 14), dp(root, 8), dp(root, 14), dp(root, 14))
-            setLineSpacing(dp(root, 6).toFloat(), 1f)
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-            setOnClickListener {
-                if (SignalAnalyzer.failure(key) != null || MoodStore.get(key)?.intentFailed == true) {
-                    SignalAnalyzer.retryFailure(key)
-                    MessageSniffer.refresh()
-                } else if (!ModulePrefs.bridgeAvailable) {
-                    ModulePrefs.requestReload(force = true)
-                    MessageSniffer.refresh()
+    private fun showDetail(activity: Activity, message: AnalysisInput, mood: Mood?, failure: String?,
+                           display: CardDisplaySettings) {
+        val theme = ReplyTheme(activity)
+        val body = detailBody ?: theme.label("", color = theme.ink).apply {
+            setBackgroundColor(theme.surface)
+            setPadding(theme.dp(20), theme.dp(12), theme.dp(20), theme.dp(16))
+            setLineSpacing(theme.dp(4).toFloat(), 1f)
+        }.also { view ->
+            val scroll = ScrollView(activity).apply { addView(view) }
+            val dialog = AlertDialog.Builder(activity)
+                .setTitle("言外 · 意图解读  v${BuildConfig.VERSION_NAME}")
+                .setView(scroll)
+                .setNegativeButton("关闭", null)
+                .setPositiveButton("重试") { _, _ ->
+                    val current = presentation.requestedInput ?: return@setPositiveButton
+                    if (MessageSniffer.isCurrentConversation(current.talker) && ModulePrefs.shouldDisplay(current)) {
+                        SignalAnalyzer.retryFailure(current.key)
+                        if (!ModulePrefs.bridgeAvailable) ModulePrefs.requestReload(force = true)
+                        clearMessage(current.key)
+                        MessageSniffer.refresh()
+                    }
+                }.create()
+            dialog.setOnDismissListener {
+                if (detail === dialog) {
+                    detail = null
+                    detailBody = null
+                    presentation.dismiss()
                 }
             }
+            dialog.show()
+            detail = dialog
+            detailBody = view
         }
-        val scroll = ScrollView(context).apply {
-            addView(text, ViewGroup.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val width = (body.width.takeIf { it > 0 } ?: activity.window.decorView.width) - body.paddingLeft - body.paddingRight
+        val formatted = mood?.let { AnalysisCardText(theme, popup = true).format(it, width, body.paint, display) }
+        val value = when {
+            failure != null && !formatted.isNullOrEmpty() -> android.text.SpannableStringBuilder(formatted).append("\n\n").append(failure)
+            failure != null -> "分析未完成：$failure"
+            formatted != null -> formatted.ifEmpty { "当前展示设置下无分析内容" }
+            !ModulePrefs.bridgeAvailable -> "分析设置未同步，可点击重试。"
+            ModulePrefs.canAnalyze(message) -> SignalAnalyzer.progress(message.key) ?: "正在分析…"
+            !message.backgroundReady -> "正在读取对方背景…"
+            else -> "请在言外中配置分析模型。"
         }
-        box.addView(scroll, LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT))
-        val popup = PopupWindow(box, width, ViewGroup.LayoutParams.WRAP_CONTENT, false).apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            isOutsideTouchable = false
-            elevation = dp(root, 12).toFloat()
-            inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
-        }
-        val detach = object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) = Unit
-            override fun onViewDetachedFromWindow(v: View) { clearAll() }
-        }
-        val state = Card(key, root, text, AnalysisCardText(theme, popup = true), scroll, popup, width,
-            ((root.width - width) / 2).coerceAtLeast(0), minOf(dp(root, 80), root.height / 4), detach)
-        var startX = 0f
-        var startY = 0f
-        var oldX = 0
-        var oldY = 0
-        title.setOnTouchListener { view, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    startX = event.rawX; startY = event.rawY
-                    oldX = state.x; oldY = state.y
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    state.x = (oldX + (event.rawX - startX).toInt()).coerceIn(0, (root.width - width).coerceAtLeast(0))
-                    state.y = (oldY + (event.rawY - startY).toInt()).coerceIn(0, (root.height - box.height).coerceAtLeast(0))
-                    popup.update(state.x, state.y, -1, -1)
-                    true
-                }
-                MotionEvent.ACTION_UP -> { view.performClick(); true }
-                MotionEvent.ACTION_CANCEL -> true
-                else -> false
-            }
-        }
-        popup.setOnDismissListener {
-            root.removeOnAttachStateChangeListener(detach)
-            if (card === state) { card = null; presentation.dismiss() }
-        }
-        return try {
-            popup.showAtLocation(root, Gravity.TOP or Gravity.LEFT, state.x, state.y)
-            root.addOnAttachStateChangeListener(detach)
-            state
-        } catch (error: RuntimeException) {
-            popup.setOnDismissListener(null)
-            popup.dismiss()
-            MoodLog.w("意图悬浮窗暂不可用：${error.javaClass.simpleName}")
-            null
-        }
-    }
-
-    private fun resize(state: Card) {
-        val maxHeight = (state.root.height / 2).coerceAtLeast(1)
-        state.view.measure(View.MeasureSpec.makeMeasureSpec(state.width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        state.scroll.layoutParams = (state.scroll.layoutParams as LinearLayout.LayoutParams).apply {
-            height = minOf(state.view.measuredHeight, maxHeight)
-        }
-        state.popup.update(state.width, ViewGroup.LayoutParams.WRAP_CONTENT)
+        if (body.text.toString() != value.toString()) body.text = value
+        detail?.getButton(AlertDialog.BUTTON_POSITIVE)?.visibility =
+            if (failure != null || !ModulePrefs.bridgeAvailable) View.VISIBLE else View.GONE
     }
 
     fun clearMessage(key: String) {
-        if (presentation.activeKey == key) disposeWindow()
+        if (presentation.activeKey == key) clearAll()
         presentation.forget(key)
     }
 
-    fun reset() { clearAll(); presentation = AnalysisPopupState() }
+    fun reset() {
+        clearAll()
+        presentation = AnalysisPopupState()
+    }
 
     fun clearAll() {
+        notice?.dismiss()
+        detail?.dismiss()
+        detail = null
+        detailBody = null
         presentation.dismiss()
-        disposeWindow()
     }
 
-    fun prune() {
-        if (card?.root?.isAttachedToWindow == false) clearAll()
+    fun prune(messages: List<AnalysisInput>, visibleKeys: Set<String>) {
+        if (anchor.get()?.isAttachedToWindow != true ||
+            !presentation.keepVisible(messages, visibleKeys, ReplyDatabaseHistory.pendingAccountScope())) clearAll()
     }
-
-    private fun disposeWindow() {
-        val old = card ?: return
-        card = null
-        old.root.removeOnAttachStateChangeListener(old.detach)
-        old.popup.setOnDismissListener(null)
-        old.popup.dismiss()
-    }
-
-    private fun dp(view: View, n: Int) = (n * view.resources.displayMetrics.density).toInt()
 }

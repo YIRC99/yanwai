@@ -11,7 +11,6 @@ import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Typeface
 import android.text.InputFilter
 import android.text.InputType
 import android.text.Editable
@@ -22,7 +21,6 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
-import dev.jev.wechatmood.BuildConfig
 import dev.jev.wechatmood.core.ModulePrefs
 import dev.jev.wechatmood.core.MoodLog
 import dev.jev.wechatmood.core.ReplyIdentityBridge
@@ -179,6 +177,20 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         fun ownsDrawer() = window === dialog && generation == ModulePrefs.analysisSettings()?.generation &&
             rolesRevision == ModulePrefs.analysisSettings()?.rolesRevision &&
             owner.isCurrent(ReplyDatabaseHistory.pendingAccountScope(), MessageSniffer.currentReplyTalker())
+        var detailDialog: AlertDialog? = null
+        fun showDetail(title: String, text: String) {
+            if (!ownsDrawer()) return
+            detailDialog?.dismiss()
+            val details = AlertDialog.Builder(activity).setTitle(title).setMessage(text)
+                .setPositiveButton("关闭", null).create()
+            detailDialog = details
+            details.setOnDismissListener { if (detailDialog === details) detailDialog = null }
+            details.show()
+        }
+        fun showEvidence(context: ReplyContext) = showDetail("本次参考的聊天", evidenceText(context))
+        fun remember() {
+            if (ownsDrawer()) composition.result?.let { history.remember(it, owner.historyScope) }
+        }
         suspend fun verifyAccount(): Boolean {
             if (!ownsDrawer()) return false
             val currentPage = runCatching { MessageSniffer.replyContext(requireBottom = false) }.getOrNull() ?: return false
@@ -200,56 +212,41 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             }
         }.apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(9), dp(18), dp(12))
-            background = theme.shape(theme.surface, 24); elevation = dp(12).toFloat(); isFocusableInTouchMode = true
+            background = theme.shape(theme.surface, 0).apply {
+                val top = dp(20).toFloat()
+                cornerRadii = floatArrayOf(top, top, top, top, 0f, 0f, 0f, 0f)
+            }
+            elevation = dp(12).toFloat()
+            isFocusableInTouchMode = true
         }
         body.addView(View(activity).apply { background = theme.shape(theme.border, 2) },
             LinearLayout.LayoutParams(dp(32), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(6) })
+        val drawer = ReplyDrawerViews(activity, theme)
         val heading = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
-        val title = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(theme.label("言外 · 微信助手   v${BuildConfig.VERSION_NAME}", 13f, theme.ink, bold = true).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setCompoundDrawablesRelative(HostChatMark(theme.ink, theme.surface, dp(26)), null, null, null)
-                compoundDrawablePadding = dp(7)
-            })
-            addView(theme.label("帮我回", 24f, bold = true).apply {
-                typeface = Typeface.create("serif", Typeface.BOLD)
-            })
-        }
-        heading.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        heading.addView(theme.label("帮忙回复", 21f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+        val headerAction = action("更多", quiet = true)
+        heading.addView(headerAction)
         heading.addView(action("×", quiet = true) { window.dismiss() }.apply {
-            textSize = 26f
+            textSize = 24f
+            setTextColor(theme.ink)
             contentDescription = "关闭回复面板"
-        }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { gravity = Gravity.TOP })
-        body.addView(heading, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        body.addView(heading)
         val progress = ReplyLoadingView(activity, theme)
-        body.addView(progress, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        body.addView(progress, LinearLayout.LayoutParams(-1, -2))
         val scroll = ScrollView(activity).apply { isFillViewport = false; clipToPadding = false }
-        val results = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(8)) }
-        val roleRow = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
-        fun roleLabel() = if (composition.relationship == ReplyRelationship.UNSPECIFIED) "选择对方身份 ▾"
-            else "${composition.relationship.displayLabel(composition.customRelationship)} ▾"
-        val rolePicker = action(roleLabel()).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-        rolePicker.contentDescription = "选择对方身份，当前${composition.relationship.displayLabel(composition.customRelationship)}"
-        val historyPicker = action("参考最近 ${composition.historyLimit} 条 ▾")
-        listOf(rolePicker, historyPicker).forEach { it.textSize = 13f; it.setPadding(dp(8), dp(6), dp(8), dp(6)) }
-        roleRow.addView(rolePicker, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) })
-        roleRow.addView(historyPicker, LinearLayout.LayoutParams(0, -2, 1.2f))
-        results.addView(roleRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        val results = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val form = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        results.addView(form)
+        val drawerState = ReplyDrawerState(composition)
+        val modes = drawer.Modes()
+        form.addView(modes, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); bottomMargin = dp(8) })
         var roleExpanded = composition.relationship == ReplyRelationship.OTHER && composition.customRelationship.isBlank()
-        var instructionExpanded = false
-        val roleToggle = action("角色背景 ▾")
-        val instructionToggle = action("本次补充 ▾")
-        val disclosureRow = LinearLayout(activity)
-        listOf(roleToggle, instructionToggle).forEachIndexed { index, toggle ->
-            toggle.textSize = 12f; toggle.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            toggle.maxLines = 2; toggle.ellipsize = android.text.TextUtils.TruncateAt.END
-            toggle.setPadding(dp(10), dp(4), dp(10), dp(4))
-            disclosureRow.addView(toggle, LinearLayout.LayoutParams(0, -2, 1f).apply { if (index == 0) rightMargin = dp(8) })
-        }
-        results.addView(disclosureRow)
+        val rolePicker = drawer.Selector("角色")
+        val historyPicker = drawer.Selector("聊天记录")
+        form.addView(rolePicker)
         val roleEditor = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        results.addView(roleEditor, LinearLayout.LayoutParams(-1, -2))
+        form.addView(roleEditor)
         val customRole = EditText(activity).apply {
             hint = "填写对方名称或身份，如：小林、前同事"
             contentDescription = "自定义对方身份，最多 ${ReplyRelationship.MAX_CUSTOM_LENGTH} 字"
@@ -273,25 +270,29 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         }
         roleEditor.addView(identityBackground, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         val saveIdentityButton = action("保存角色")
+        roleEditor.addView(saveIdentityButton, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
+        form.addView(line(), LinearLayout.LayoutParams(-1, 1))
+        form.addView(historyPicker)
+        form.addView(line(), LinearLayout.LayoutParams(-1, 1))
         val instruction = EditText(activity).apply {
-            hint = "这次想怎么回？如：委婉拒绝、别太正式（选填）"
-            textSize = 14f; setTextColor(theme.ink); setHintTextColor(theme.muted)
-            gravity = Gravity.TOP or Gravity.START; minLines = 2; maxLines = 4; minHeight = dp(48)
-            setPadding(dp(10), dp(10), dp(10), dp(10)); background = theme.shape(theme.card, 12, theme.border)
+            hint = "补充要求（可选）"
+            contentDescription = "本次补充要求，可选"
+            textSize = 15f
+            setTextColor(theme.ink)
+            setHintTextColor(theme.muted)
+            gravity = Gravity.TOP or Gravity.START
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            filters = arrayOf(InputFilter.LengthFilter(2000)); isSaveEnabled = false
+            minLines = 2
+            maxLines = 4
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = theme.shape(theme.card, 10, theme.border)
+            filters = arrayOf(InputFilter.LengthFilter(2000))
+            isSaveEnabled = false
             setText(remembered?.direction.orEmpty())
-            setOnFocusChangeListener { _, focused -> background = theme.shape(theme.card, 12, if (focused) theme.accent else theme.border) }
+            setOnFocusChangeListener { _, focused -> background = theme.shape(theme.card, 10, if (focused) theme.accent else theme.border) }
         }
-        results.addView(instruction, LinearLayout.LayoutParams(-1, -2))
+        form.addView(instruction, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10); bottomMargin = dp(2) })
         val generateButton = action("生成回复", primary = true)
-        val topicButton = action("找找话题")
-        val shorter = action("更简短", quiet = true)
-        val generationActions = LinearLayout(activity)
-        results.addView(generateButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        generationActions.addView(saveIdentityButton, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) })
-        generationActions.addView(topicButton, LinearLayout.LayoutParams(0, -2, 1f))
-        results.addView(generationActions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         val state = theme.label("", 12f, theme.muted).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             setPadding(0, dp(6), 0, dp(6))
@@ -310,6 +311,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         streamCard.addView(streamTitle)
         streamCard.addView(streamText)
         streamCard.setOnClickListener {
+            if (!ownsDrawer()) return@setOnClickListener
             val text = streamText.text?.toString().orEmpty()
             if (text.isBlank()) return@setOnClickListener
             (activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
@@ -322,8 +324,11 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         fun showStream(text: String) {
             if (!ownsDrawer()) return
             streamText.text = text
-            if (streamCard.visibility == View.VISIBLE) return
-            val reveal = Runnable { if (ownsDrawer()) streamCard.visibility = View.VISIBLE }
+            if (streamCard.visibility == View.VISIBLE || streamPending != null) return
+            val reveal = Runnable {
+                streamPending = null
+                if (ownsDrawer()) streamCard.visibility = View.VISIBLE
+            }
             streamPending = reveal
             streamCard.postDelayed(reveal, 700)
         }
@@ -335,30 +340,19 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         val stale = action("有新消息 · 重新读取", quiet = true)
         stale.visibility = View.GONE; newMessageNotice = stale
         results.addView(stale, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
-        val replyTitle = action("", quiet = true) { composition.result?.context?.let(::showEvidence) }.apply {
-            textSize = 12f; gravity = Gravity.START or Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, 0)
-        }
-        results.addView(replyTitle)
-        val topicTitle = theme.label("", 14f, bold = true)
-        results.addView(topicTitle)
+        val suggestions = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        results.addView(suggestions)
+        val outdated = theme.label("角色、背景或聊天范围已更改，请重新生成。", 13f, theme.muted)
+        suggestions.addView(outdated)
+        val topicTitle = theme.label("", 15f, bold = true).apply { setPadding(dp(4), dp(8), 0, dp(6)) }
+        suggestions.addView(topicTitle)
         val parts = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        results.addView(parts)
-        val topicHint = theme.label("", 12f, theme.muted).apply { setPadding(0, dp(6), 0, dp(4)) }
-        results.addView(topicHint)
-        val reasonToggle = action("为什么这样回 ▾", quiet = true)
-        val reason = theme.label("", 12f, theme.muted).apply { visibility = View.GONE }
-        reasonToggle.setOnClickListener {
-            val expanded = reason.visibility != View.VISIBLE
-            reason.visibility = if (expanded) View.VISIBLE else View.GONE
-            reasonToggle.text = if (expanded) "收起理由 ▴" else if (composition.result?.topics != null) "为什么聊这个 ▾" else "为什么这样回 ▾"
-        }
-        val resultActions = LinearLayout(activity)
-        resultActions.addView(reasonToggle, LinearLayout.LayoutParams(0, -2, 1f))
-        resultActions.addView(shorter, LinearLayout.LayoutParams(0, -2, 1f))
-        results.addView(resultActions); results.addView(reason)
-        scroll.addView(results); body.addView(scroll, LinearLayout.LayoutParams(-1, -2, 1f))
-        body.addView(line(), LinearLayout.LayoutParams(-1, dp(1).coerceAtLeast(1)))
+        suggestions.addView(parts)
+        scroll.addView(results)
+        body.addView(scroll, LinearLayout.LayoutParams(-1, -2, 1f))
+        body.addView(generateButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         fun fillIntoEditor(text: String) {
+            if (!ownsDrawer()) { window.dismiss(); return }
             val input = editor() ?: run { toast("请先切换到文字输入"); return }
             val previous = input.text?.toString().orEmpty()
             if (previous.isNotBlank() && previous != text) {
@@ -366,7 +360,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     .setPrimaryClip(ClipData.newPlainText("言外原草稿", previous))
             }
             input.setText(text)
-            input.setSelection(text.length)
+            input.setSelection(input.length())
             input.requestFocus()
             runCatching {
                 (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
@@ -375,24 +369,24 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             // 已经写进聊天框，抽屉直接收起，把屏幕还给用户自己改和发；不再弹提示。
             runCatching { window.dismiss() }
         }
-        val fill = action("填入聊天框", primary = true) {
+        val fill = action("填入微信", primary = true) {
             composition.selectedText?.let { fillIntoEditor(it) }
         }
-        val copy = action("复制这条") {
-            composition.selectedText?.let { text ->
+        val copy = action("复制") {
+            if (ownsDrawer()) composition.selectedText?.let { text ->
                 (activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                     .setPrimaryClip(ClipData.newPlainText("言外回复建议", text))
-                toast("已复制第 ${composition.selectedPart + 1} 个方案")
+                toast("已复制")
             }
         }
-        val footerActions = LinearLayout(activity).apply { setPadding(0, dp(10), 0, 0) }
-        footerActions.addView(copy, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) })
-        footerActions.addView(fill, LinearLayout.LayoutParams(0, -2, 1f))
+        val regenerate = action("重新生成")
+        drawer.secondary(copy)
+        drawer.secondary(regenerate)
+        val footerActions = LinearLayout(activity).apply { setPadding(0, dp(12), 0, 0) }
+        footerActions.addView(regenerate, LinearLayout.LayoutParams(0, -2, 1.15f).apply { marginEnd = dp(6) })
+        footerActions.addView(copy, LinearLayout.LayoutParams(0, -2, .8f).apply { marginEnd = dp(6) })
+        footerActions.addView(fill, LinearLayout.LayoutParams(0, -2, 1.15f))
         body.addView(footerActions)
-        val footerHint = theme.label("填入后可自由修改，发送永远由你点", 11f, theme.muted).apply {
-            gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0)
-        }
-        body.addView(footerHint)
         var busy = false
         var failed = false
         var findingTopics = false
@@ -404,9 +398,8 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 composition.activeCustomRelationship != selectedIdentity.relationship.customValue(selectedIdentity.customText))
         fun topicKey(current: ReplyContext, draft: String, date: String) = TopicKey(current.fingerprint, current.requestedMessages,
             composition.relationship, instruction.text.toString(), draft, date, composition.activeCustomRelationship)
-        fun preview(text: CharSequence, empty: String) = text.toString().trim().replace(Regex("\\s+"), " ").take(22).ifBlank { empty }
         fun collapseEditors() {
-            roleExpanded = false; instructionExpanded = false
+            roleExpanded = false
             if (customRole.hasFocus() || identityBackground.hasFocus() || instruction.hasFocus()) {
                 body.requestFocus()
                 (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
@@ -426,113 +419,86 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 reading -> "正在读取最近 ${composition.historyLimit} 条消息…"
                 else -> null
             })
-            generateButton.isEnabled = !generating && !reading && composition.hasValidRelationship && !hasUnsavedIdentityBackground()
+            val resultExists = composition.result != null
+            val inResults = drawerState.showingResults
+            val working = generating || reading
+            val dirtyRole = hasUnsavedIdentityBackground()
+            val canRequest = drawerState.canRequest(working, dirtyRole)
+            form.visibility = if (inResults) View.GONE else View.VISIBLE
+            suggestions.visibility = if (inResults) View.VISIBLE else View.GONE
+            outdated.visibility = if (inResults && (!composition.canUse || dirtyRole)) View.VISIBLE else View.GONE
+            generateButton.visibility = form.visibility
+            footerActions.visibility = suggestions.visibility
+            headerAction.visibility = if (resultExists) View.VISIBLE else View.GONE
+            headerAction.text = if (inResults) "更多" else "查看上次建议"
+            headerAction.isEnabled = !generating
+            modes.update(drawerState.topicsMode, !generating)
+            generateButton.isEnabled = canRequest
             generateButton.text = when {
-                hasUnsavedIdentityBackground() && !generating -> "先保存"
-                generating -> if (findingTopics) "生成回复" else "生成中…"
+                identitySaving -> "保存中…"
+                applyingRole -> "应用中…"
+                generating -> "生成中…"
                 reading -> "读取中…"
-                !composition.hasValidRelationship -> "先填身份"
-                ready == null -> "重新读取"
+                dirtyRole -> "请先保存角色"
+                !composition.hasValidRelationship -> "请填写角色"
+                !canGenerate() -> "配置回复模型"
+                ready == null -> "重新读取聊天记录"
                 failed -> "重试生成"
-                ready.source == ReplyContextSource.LOADED_PAGE -> "生成回复"
-                composition.result == null || composition.result?.topics != null -> "生成回复"
-                !composition.canUse -> "重新生成"
-                else -> "重新生成"
+                drawerState.topicsMode -> "生成话题"
+                else -> "生成回复"
             }
-            shorter.isEnabled = !generating && !reading && ready != null && composition.canUse && !hasUnsavedIdentityBackground()
-            shorter.visibility = if (composition.result == null || composition.result?.topics != null) View.GONE else View.VISIBLE
-            val batch = composition.result?.topics
-            val currentTopicKey = ready?.let { topicKey(it.copy(background = composition.background), editor()?.text?.toString().orEmpty(), java.time.LocalDate.now().toString()) }
-            val sameTopicInputs = composition.canUse && batch != null && batch.key == currentTopicKey
-            topicButton.isEnabled = !generating && !reading && composition.hasValidRelationship && !hasUnsavedIdentityBackground()
-            topicButton.text = when {
-                generating && findingTopics -> "寻找中…"
-                sameTopicInputs -> "换个话题"
-                else -> "找找话题"
-            }
-            topicHint.visibility = if (batch == null) View.GONE else View.VISIBLE
-            topicHint.text = when {
-                !sameTopicInputs -> "参考内容、对方背景或本次要求已变化，请生成新的一组"
-                batch?.hasNext == true -> "本组还有 ${batch.items.size - batch.shownCount} 个，点「换个话题」立即切换"
-                else -> "本组已看完，再点「换个话题」生成新的一组"
-            }
-            instruction.isEnabled = !generating; rolePicker.isEnabled = !generating; stale.isEnabled = !generating
+            generateButton.contentDescription = "${generateButton.text}，已读取 ${ready?.messages?.size ?: 0} 条消息"
+            instruction.isEnabled = !generating
+            rolePicker.isEnabled = !generating
+            historyPicker.isEnabled = !generating
+            stale.isEnabled = !generating
+            rolePicker.value.text = if (composition.relationship == ReplyRelationship.UNSPECIFIED) "未指定"
+                else composition.relationship.displayLabel(composition.customRelationship)
+            rolePicker.contentDescription = "选择对方角色，当前${rolePicker.value.text}"
+            historyPicker.value.text = "最近 ${composition.historyLimit} 条"
+            historyPicker.contentDescription = "选择参考聊天记录，当前${historyPicker.value.text}"
             customRole.isEnabled = !generating
             customRole.visibility = if (composition.relationship == ReplyRelationship.OTHER) View.VISIBLE else View.GONE
             val editingIdentity = composition.relationship != ReplyRelationship.UNSPECIFIED && !group
-            val hasRoleDetails = editingIdentity || composition.relationship == ReplyRelationship.OTHER
-            roleToggle.visibility = if (hasRoleDetails) View.VISIBLE else View.GONE
-            roleEditor.visibility = if (hasRoleDetails && roleExpanded) View.VISIBLE else View.GONE
-            instruction.visibility = if (instructionExpanded) View.VISIBLE else View.GONE
-            roleToggle.isEnabled = !generating; instructionToggle.isEnabled = !generating
-            val roleSectionTitle = if (group) "角色名称" else "角色背景"
-            roleToggle.text = "$roleSectionTitle${if (hasUnsavedIdentityBackground()) " · 未保存" else ""} ${if (roleExpanded) "▴" else "▾"}\n" +
-                preview(if (group) customRole.text else identityBackground.text, "未填写，点此编辑")
-            instructionToggle.text = "本次补充 ${if (instructionExpanded) "▴" else "▾"}\n" + preview(instruction.text, "可选，点此填写")
-            roleToggle.contentDescription = "$roleSectionTitle，${if (roleExpanded) "已展开，点击收起" else "已收起，点击展开"}"
-            instructionToggle.contentDescription = "本次补充，${if (instructionExpanded) "已展开，点击收起" else "已收起，点击展开"}"
-            generateButton.contentDescription = "${generateButton.text}，已读取 ${ready?.messages?.size ?: 0} 条消息"
+            roleEditor.visibility = if (roleExpanded && (editingIdentity || composition.relationship == ReplyRelationship.OTHER)) View.VISIBLE else View.GONE
             identityBackground.visibility = if (editingIdentity) View.VISIBLE else View.GONE
-            saveIdentityButton.visibility = if (!group && composition.relationship != ReplyRelationship.UNSPECIFIED) View.VISIBLE else View.GONE
             identityBackground.isEnabled = !generating
+            saveIdentityButton.visibility = identityBackground.visibility
             saveIdentityButton.isEnabled = !generating && composition.hasValidRelationship
             saveIdentityButton.text = if (identitySaving) "保存中…" else "保存角色"
-            rolePicker.text = roleLabel()
-            rolePicker.contentDescription = "选择对方身份，当前${composition.relationship.displayLabel(composition.customRelationship)}"
-            historyPicker.isEnabled = !generating
-            historyPicker.text = "参考最近 ${composition.historyLimit} 条 ▾"
-            historyPicker.contentDescription = "选择参考聊天消息条数，当前最近 ${composition.historyLimit} 条"
-            fill.isEnabled = !generating && !reading && composition.canUse
+            regenerate.isEnabled = canRequest
+            regenerate.text = if (composition.result?.topics == null) "重新生成" else "换个话题"
+            fill.isEnabled = drawerState.canUse(working, dirtyRole)
             copy.isEnabled = fill.isEnabled
-            copy.text = "复制这条"
-            footerActions.visibility = if (composition.result == null) View.GONE else View.VISIBLE
-            footerHint.visibility = footerActions.visibility
-            footerHint.text = if (!composition.canUse) "身份、背景或参考范围已改变，请重新生成"
-                else "填入后可自由修改，发送永远由你点"
             state.visibility = if (state.text.isBlank()) View.GONE else View.VISIBLE
             if (window.isShowing) fitWindow()
         }
-        roleToggle.setOnClickListener {
-            if (!ownsDrawer() || busy) return@setOnClickListener
-            val expand = !roleExpanded
-            collapseEditors(); roleExpanded = expand; controls(false)
-        }
-        instructionToggle.setOnClickListener {
-            if (!ownsDrawer() || busy) return@setOnClickListener
-            val expand = !instructionExpanded
-            collapseEditors(); instructionExpanded = expand; controls(false)
-        }
+        fun scrollToTop() = scroll.post { if (ownsDrawer()) scroll.scrollTo(0, 0) }
+        modes.reply.setOnClickListener { drawerState.topicsMode = false; failed = false; controls(false) }
+        modes.topic.setOnClickListener { drawerState.topicsMode = true; failed = false; controls(false) }
         fun revealReply() {
-            collapseEditors(); controls(false)
-            scroll.post { if (ownsDrawer()) scroll.smoothScrollTo(0, replyTitle.top) }
+            collapseEditors()
+            drawerState.showResults()
+            controls(false)
+            scrollToTop()
         }
         fun renderParts() {
             parts.removeAllViews()
-            val result = composition.result
-            replyTitle.visibility = if (result == null) View.GONE else View.VISIBLE
-            val batch = result?.topics
-            topicTitle.text = batch?.current?.title.orEmpty()
+            val result = composition.result ?: return
+            val batch = result.topics
+            topicTitle.text = batch?.let { "${it.current.title} · ${it.shownCount}/${it.items.size}" }
             topicTitle.visibility = if (batch == null) View.GONE else View.VISIBLE
-            val kind = if (batch == null) "${result?.suggestion?.parts?.size ?: 0} 个方案" else "话题 ${batch.shownCount} / ${batch.items.size}"
-            replyTitle.text = result?.let { "${it.relationship.displayLabel(it.customRelationship)} · $kind${if (!composition.canUse) "（上次结果）" else ""} · 查看依据 ›" }.orEmpty()
-            result?.suggestion?.parts?.forEachIndexed { index, text ->
-                val selected = composition.selectedPart == index
-                val row = LinearLayout(activity).apply {
-                    orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)); minimumHeight = dp(48)
-                    background = theme.shape(if (selected) theme.replySurface else theme.card, 12, if (selected) theme.accent else theme.border)
-                    addView(theme.label("候选 ${index + 1} / ${result.suggestion.parts.size}${if (selected) " · 已选" else " · 点选"}",
-                        12f, if (selected) theme.accent else theme.muted, bold = selected))
-                    addView(theme.label(text, 16f).apply { setPadding(0, dp(3), 0, 0) })
-                    isClickable = true; isFocusable = true
-                    contentDescription = "第 ${index + 1} 个方案，共 ${result.suggestion.parts.size} 个${if (selected) "，已选" else ""}，$text"
-                    setOnClickListener { composition.select(index); renderParts(); controls(busy) }
-                }
-                parts.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+            val choices = result.suggestion.parts
+            choices.forEachIndexed { index, text ->
+                if (index > 0) parts.addView(line(), LinearLayout.LayoutParams(-1, 1))
+                parts.addView(drawer.candidate(text, index, choices.size, composition.selectedPart == index) {
+                    if (!busy && ownsDrawer()) {
+                        composition.select(index)
+                        remember()
+                        renderParts()
+                    }
+                }, LinearLayout.LayoutParams(-1, -2))
             }
-            reason.text = result?.suggestion?.reason.orEmpty()
-            reasonToggle.visibility = if (reason.text.isBlank()) View.GONE else View.VISIBLE
-            if (reason.text.isBlank()) reason.visibility = View.GONE
-            reasonToggle.text = if (reason.visibility == View.VISIBLE) "收起理由 ▴" else if (batch != null) "为什么聊这个 ▾" else "为什么这样回 ▾"
         }
         var saveRevision = 0L
         fun saveIdentity() {
@@ -605,8 +571,19 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     menu.add(0, relationship.ordinal, relationship.ordinal, relationship.label).isChecked = relationship == composition.relationship
                 }
                 savedRoles.forEachIndexed { index, role -> menu.add(1, 1000 + index, 1000 + index, "角色库 · " + role.name) }
+                if (composition.relationship != ReplyRelationship.UNSPECIFIED && (!group || composition.relationship == ReplyRelationship.OTHER)) {
+                    val detail = if (group) "角色名称" else "角色背景"
+                    menu.add(2, -2, 0, if (roleExpanded) "收起$detail" else "编辑$detail")
+                }
                 menu.setGroupCheckable(0, true, true)
                 setOnMenuItemClickListener { item ->
+                    if (item.groupId == 2) {
+                        if (!busy && ownsDrawer()) {
+                            if (roleExpanded) collapseEditors() else roleExpanded = true
+                            controls(false)
+                        }
+                        return@setOnMenuItemClickListener true
+                    }
                     if (item.groupId == 1) {
                         if (!busy && ownsDrawer() && !group) {
                             val selected = savedRoles[item.itemId - 1000]
@@ -640,7 +617,6 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                         customRole.setText("")
                         identityBackground.setText("")
                         roleExpanded = composition.relationship == ReplyRelationship.OTHER
-                        instructionExpanded = false
                         saveIdentity()
                         failed = false
                         renderParts(); controls(false)
@@ -672,9 +648,6 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             }
         }
         invalidateRequest = { reference.cancel(); state.text = "请重新配置回复模型"; failed = true; controls(false) }
-        fun remember() {
-            if (ownsDrawer()) composition.result?.let { history.remember(it, owner.historyScope) }
-        }
         fun prepareHistory(limit: Int) {
             if (busy) return
             if (!ownsDrawer()) { window.dismiss(); return }
@@ -720,9 +693,9 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     snapshot = current
                     state.text = when {
                         current.messages.any { it.voiceState == VoiceState.FAILED } ->
-                            "${current.messages.count { it.voiceState == VoiceState.FAILED }} 条语音未能转写，将明确标注缺失；可在条数菜单中重试。"
-                        current.historyFailure != null -> "仅读取到页面 ${current.messages.size} 条。历史暂不可用，可切换条数重试。"
-                        current.messages.size < limit -> "本次读取到 ${current.messages.size} 条消息（含语音转写），将按实际内容回复。"
+                            "${current.messages.count { it.voiceState == VoiceState.FAILED }} 条语音未转写，可重新读取"
+                        current.historyFailure != null -> "历史暂不可用，已读取页面 ${current.messages.size} 条"
+                        current.messages.size < limit -> "已读取 ${current.messages.size} 条消息"
                         else -> ""
                     }
                     updateNotice()
@@ -810,7 +783,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 prepareHistory(composition.historyLimit); toast("聊天有更新，读取完成后再点生成"); return
             }
             val input = editor() ?: run { toast("请先切换到文字输入"); return }
-            // Read existing draft for context only. Never write to the host's chat editor.
+            // Draft text supplies context until the user explicitly chooses 填入微信.
             val baselineDraft = input.text.toString()
             val relationship = composition.relationship
             val customRelationship = composition.activeCustomRelationship
@@ -818,8 +791,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             val time = if (findTopics) TopicCalendar.current() else null
             val requestedTopicKey = time?.let { topicKey(current, baselineDraft, it.date) }
             if (requestedTopicKey != null && composition.nextTopic(requestedTopicKey)) {
-                failed = false; state.text = ""; reason.visibility = View.GONE
-                reasonToggle.text = "为什么这样回 ▾"
+                failed = false; state.text = ""
                 renderParts(); revealReply(); remember(); return
             }
             job?.cancel()
@@ -870,7 +842,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     if (!accepted) return@launch
                     snapshot = current
                     hideStream()
-                    reason.visibility = View.GONE; reasonToggle.text = "为什么这样回 ▾"; renderParts()
+                    renderParts()
                     state.text = ""
                     revealReply()
                     remember(); updateNotice()
@@ -888,20 +860,42 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 }
             }
         }
-        generateButton.setOnClickListener {
-            generate(instruction.text.toString().ifBlank { if (composition.canUse) "换一种自然表达，不要重复上一组建议" else "" })
+        fun requestSuggestions(topics: Boolean, regenerate: Boolean = false) {
+            val notes = instruction.text.toString()
+            val direction = if (regenerate && !topics) notes.ifBlank { "换一种自然表达，不要重复上一组建议" } else notes
+            generate(direction, findTopics = topics)
         }
-        topicButton.setOnClickListener { generate(findTopics = true) }
-        instruction.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) { controls(busy) }
-        })
-        shorter.setOnClickListener { generate(instruction.text.toString() + "\n保持原意，更简短一点") }
+        headerAction.setOnClickListener {
+            if (busy || !ownsDrawer()) return@setOnClickListener
+            if (!drawerState.showingResults) {
+                revealReply()
+                return@setOnClickListener
+            }
+            val result = composition.result ?: return@setOnClickListener
+            PopupMenu(activity, headerAction).apply {
+                menu.add(0, 1, 0, "调整要求")
+                if (result.topics == null) menu.add(0, 2, 1, "更简短").isEnabled = fill.isEnabled
+                menu.add(0, 3, 2, "查看参考消息")
+                if (result.suggestion.reason.isNotBlank()) menu.add(0, 4, 3, "查看建议理由")
+                setOnMenuItemClickListener { item ->
+                    if (busy || !ownsDrawer()) return@setOnMenuItemClickListener false
+                    when (item.itemId) {
+                        1 -> { drawerState.edit(); controls(false); scrollToTop() }
+                        2 -> generate(instruction.text.toString() + "\n保持原意，更简短一点")
+                        3 -> showEvidence(result.context)
+                        4 -> showDetail("建议理由", result.suggestion.reason)
+                    }
+                    true
+                }
+            }.show()
+        }
+        generateButton.setOnClickListener { requestSuggestions(drawerState.topicsMode) }
+        regenerate.setOnClickListener { requestSuggestions(composition.result?.topics != null, regenerate = true) }
         stale.setOnClickListener { prepareHistory(composition.historyLimit) }
         renderParts(); controls(false)
         window.setContentView(body)
         window.setOnDismissListener {
+            detailDialog?.dismiss()
             limitDialog?.dismiss()
             if (dialog !== window) return@setOnDismissListener
             remember(); job?.cancel(); historyJob?.cancel(); reference.cancel(); session.cancel()
@@ -934,12 +928,11 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         return "${time(first)} — ${time(last)} · 含 $voices 条语音转写${if (missing > 0) " · $missing 条转写失败" else ""}${if (context.trimmed) " · 已截取" else ""}" +
             (context.historyFailure?.let { "\n$it" } ?: "")
     }
-    private fun showEvidence(context: ReplyContext) {
+    private fun evidenceText(context: ReplyContext): String {
         val source = if (context.source == ReplyContextSource.LOCAL_HISTORY) "本机聊天历史 · 选择最近 ${context.requestedMessages} 条，实际 ${context.messages.size} 条文字或语音"
             else "仅页面已加载片段 · 跳过 ${context.omittedMedia} 条其他媒体"
-        val info = "$source\n${contextSummary(context)}\n\n" +
+        return "$source\n${contextSummary(context)}\n\n" +
             context.messages.joinToString("\n\n") { "${it.speaker} · ${ReplyProtocol.formatTime(it.time)}${if (it.voice != null) " · 语音转写" else ""}\n${it.text}" }
-        AlertDialog.Builder(activity).setTitle("本次参考的聊天").setMessage(info).setPositiveButton("关闭", null).show()
     }
     private fun openSettings() = runCatching {
         activity.startActivity(Intent().setComponent(ComponentName("dev.jev.wechatmood", "dev.jev.wechatmood.MainActivity"))

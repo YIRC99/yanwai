@@ -1,12 +1,14 @@
 # 言外界面规范
 
-## 当前界面（2.9.2）
+## 当前界面（2.10.0）
 
 独立应用使用奶白底色、墨灰正文和衬线大标题。意图分析使用雾青底色，帮忙回复使用浅燕麦色，主按钮和选中项使用松绿色。首页直接进入这两个功能，底部「更多」集中放置显示、指南、模型设置、日志、更新和项目信息。
 
 「意图分析 → 分析模型」用同一个下拉框选择 JEV、各大语言模型服务或沿用回复模型。选中后在同页配置连接。JEV 可以开启大语言模型补充解读。「更多」也按分析和回复提供两个模型设置入口。「帮忙回复」显示回复模型和可搜索的角色列表。新增和编辑各自在独立全屏表单完成，保存或返回后回到原列表。微信内的分析卡片和回复面板使用同一套配色，并适配宿主夜间模式。
 
-[当前配色预览](docs/design/light-ui/05-botanical.png)。以下为 2.9.0 的布局参考：[主要页面](docs/design/light-ui/01-main.png) · [功能设置](docs/design/light-ui/02-settings.png) · [微信界面与工具](docs/design/light-ui/03-utility.png) · [附属页面](docs/design/light-ui/04-secondary.png)。下文按版本记录早期设计。
+微信里的分析通知在聊天底部短暂显示。回复抽屉打开时可选角色、参考范围和本次要求；生成后让出空间给候选原文，选定一句即可复制或填入聊天框。[微信提示与回复抽屉设计稿](docs/design/light-ui/06-wechat-drawer.png)
+
+[独立应用配色预览](docs/design/light-ui/05-botanical.png)。以下为 2.9.0 的布局参考：[主要页面](docs/design/light-ui/01-main.png) · [功能设置](docs/design/light-ui/02-settings.png) · [微信界面与工具](docs/design/light-ui/03-utility.png) · [附属页面](docs/design/light-ui/04-secondary.png)。下文按版本记录早期设计。
 
 ## 回复抽屉（2.6.7）
 

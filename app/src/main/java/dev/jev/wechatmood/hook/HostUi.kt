@@ -60,8 +60,11 @@ class HostUi(private val activity: Activity) {
                         syncing = true
                         isChecked = ModulePrefs.isChatEnabled(talker)
                         syncing = false
-                        Diagnostics.showFailure(activity, "开关未保存", "当前聊天已变化或本地保存失败，请重新进入聊天后重试。")
-                    } else if (!checked) BubbleDecorator.clearAll()
+                        AnalysisPopup.feedback("分析开关未保存，请重新进入聊天后重试")
+                    } else {
+                        if (!checked) BubbleDecorator.clearAll()
+                        AnalysisPopup.feedback(if (checked) "已开启当前聊天分析" else "已关闭当前聊天分析")
+                    }
                     MessageSniffer.refresh()
                 }
             }
@@ -93,7 +96,7 @@ class HostUi(private val activity: Activity) {
                     1 -> if (MessageSniffer.setChatEnabled(selectedTalker, true)) {
                         selectedMessages.forEach { SignalAnalyzer.retryFailure(it.key) }
                         MessageSniffer.refresh()
-                    } else Diagnostics.showFailure(activity, "分析开关未保存", "当前聊天未识别、已变化或本地保存失败，请重新进入聊天后重试。")
+                    } else AnalysisPopup.feedback("分析开关未保存，请重新进入聊天后重试")
                     2 -> openSettings()
                     3 -> Diagnostics.show(activity)
                 }

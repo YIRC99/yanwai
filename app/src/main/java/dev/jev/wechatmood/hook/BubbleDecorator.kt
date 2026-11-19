@@ -17,9 +17,9 @@ object BubbleDecorator {
         inline = selected
     }
 
-    fun request(key: String) {
+    fun request(message: AnalysisInput) {
         syncPlacement()
-        if (!inline || failed(key)) AnalysisPopup.request(key)
+        if (!inline || failed(message.key)) AnalysisPopup.request(message)
     }
 
     private fun failed(key: String) =
@@ -47,8 +47,8 @@ object BubbleDecorator {
         AnalysisPopup.clearAll()
     }
 
-    fun prune() {
+    fun prune(messages: List<AnalysisInput>, visibleKeys: Set<String>) {
         InlineAnalysisCard.prune()
-        AnalysisPopup.prune()
+        AnalysisPopup.prune(messages, visibleKeys)
     }
 }

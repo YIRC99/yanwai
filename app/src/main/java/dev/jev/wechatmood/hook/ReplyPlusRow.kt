@@ -103,13 +103,14 @@ internal class ReplyPlusRow(private val activity: Activity, private val createAn
         }
         row.addView(createAnalysisControl(), LinearLayout.LayoutParams(-2, -1))
         row.addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
-        row.addView(theme.action("帮我回 · 找话题", quiet = true) {
+        row.addView(theme.action("帮忙回复", quiet = true) {
             if (panel === found && found.isShown && found.isAttachedToWindow) {
                 runCatching(open).onFailure { MoodLog.w("REPLY_PLUS_OPEN_FAILED " + it.javaClass.simpleName) }
             }
         }.apply {
-            setCompoundDrawablesRelative(HostChatMark(theme.accent, theme.surface, theme.dp(23)), null, null, null)
-            compoundDrawablePadding = theme.dp(6)
+            setCompoundDrawablesRelative(HostChatMark(theme.accent, theme.surface, theme.dp(20)), null, null, null)
+            compoundDrawablePadding = theme.dp(8)
+            contentDescription = "帮忙回复，可拟回复或找话题"
         }, LinearLayout.LayoutParams(-2, -1))
         val host = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val params = content.layoutParams
