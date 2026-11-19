@@ -28,6 +28,11 @@ internal class AnalysisPopupState(private val retention: Int = 256) {
         activeKey = null
     }
 
+    fun forget(key: String) {
+        if (activeKey == key) activeKey = null
+        seen.remove(key)
+    }
+
     private fun remember(key: String) {
         seen.add(key)
         while (seen.size > retention) seen.remove(seen.first())

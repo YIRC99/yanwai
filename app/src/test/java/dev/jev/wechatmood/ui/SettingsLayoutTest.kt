@@ -59,7 +59,7 @@ class SettingsLayoutTest {
     }
 
     @Test fun cardDisplayControlsHaveOneHomeOutsideModelForms() {
-        val controls = listOf("showIntent", "showConcern", "showTone")
+        val controls = listOf("showIntent", "showConcern", "showTone", "inlineAnalysis")
         val modelForms = elements("intent_settings") + elements("reply_settings")
         assertFalse(modelForms.any { it.getAttribute("android:id").removePrefix("@+id/") in controls })
         controls.forEach { id ->

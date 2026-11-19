@@ -28,6 +28,8 @@ class AnalysisSettingsCacheTest {
         assertEquals(1, resets)
         assertTrue(MoodStore.complete(pending, mood))
         assertEquals(CardDisplaySettings(), CardDisplaySettings.load { null })
+        assertEquals(true, CardDisplaySettings.load { null }.inline)
+        assertEquals(false, CardDisplaySettings.load { it != CardDisplaySettings.KEY_INLINE }.inline)
         MoodStore.clear()
     }
 

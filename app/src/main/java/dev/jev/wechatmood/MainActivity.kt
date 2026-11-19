@@ -512,11 +512,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun bindDisplaySettings() {
         val prefs = getSharedPreferences(ModulePrefs.FILE_NAME, MODE_PRIVATE)
-        listOf(binding.showIntent to dev.jev.wechatmood.core.CardDisplaySettings.KEY_INTENT,
+        listOf(binding.inlineAnalysis to dev.jev.wechatmood.core.CardDisplaySettings.KEY_INLINE,
+            binding.showIntent to dev.jev.wechatmood.core.CardDisplaySettings.KEY_INTENT,
             binding.showConcern to dev.jev.wechatmood.core.CardDisplaySettings.KEY_CONCERN,
             binding.showTone to dev.jev.wechatmood.core.CardDisplaySettings.KEY_TONE).forEach { (toggle, key) ->
             toggle.isChecked = prefs.getBoolean(key, true)
-            ViewCompat.setStateDescription(toggle, if (toggle.isChecked) "显示" else "隐藏")
+            fun updateDescription() {
+                val description = if (toggle === binding.inlineAnalysis) {
+                    if (toggle.isChecked) "消息下方" else "悬浮窗"
+                } else if (toggle.isChecked) "显示" else "隐藏"
+                ViewCompat.setStateDescription(toggle, description)
+            }
+            updateDescription()
             var restoring = false
             toggle.setOnCheckedChangeListener { _, enabled ->
                 if (!restoring) {
@@ -524,7 +531,7 @@ class MainActivity : AppCompatActivity() {
                     if (saved) ModulePrefs.reload(force = true) else {
                         restoring = true; toggle.isChecked = prefs.getBoolean(key, true); restoring = false
                     }
-                    ViewCompat.setStateDescription(toggle, if (toggle.isChecked) "显示" else "隐藏")
+                    updateDescription()
                     SettingsStatus.show(binding.cardDisplayStatus,
                         if (saved) "已保存，返回聊天即可查看。" else "保存失败，请重试。",
                         if (saved) R.color.status_success else R.color.status_error)

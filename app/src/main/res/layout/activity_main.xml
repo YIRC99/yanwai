@@ -121,8 +121,10 @@
                 <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/showIntent" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="显示意图解析" android:saveEnabled="false" />
                 <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/showConcern" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="显示可能在意" android:saveEnabled="false" />
                 <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/showTone" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="显示情绪倾向" android:saveEnabled="false" />
+                <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/inlineAnalysis" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="在对方消息下方显示分析卡片" android:saveEnabled="false" />
+                <TextView style="@style/Yanwai.Caption" android:text="关闭后使用悬浮窗。分析失败时会在悬浮窗中提示，可点按重试。" />
                 <TextView android:id="@+id/cardDisplayStatus" style="@style/Yanwai.Caption" android:text="切换立即保存，不重新分析。" android:accessibilityLiveRegion="polite" />
-                <TextView style="@style/Yanwai.Caption" android:layout_marginTop="8dp" android:text="只影响智能分析的三项解读；情绪指标和失败提示始终保留。" />
+                <TextView style="@style/Yanwai.Caption" android:layout_marginTop="8dp" android:text="隐藏某项解读时，仍会保留情绪指标和失败提示。" />
                 <TextView style="@style/Yanwai.Section" android:layout_marginTop="24dp" android:text="遇到问题" />
                 <TextView style="@style/Yanwai.Body" android:text="先复现一次，再导出日志。问题自行恢复后，也可以查看之前的记录。" />
                 <com.google.android.material.button.MaterialButton android:id="@+id/buttonExportLog" style="@style/Yanwai.Button.Outline" android:layout_marginTop="12dp" android:text="导出运行日志" />

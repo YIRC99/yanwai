@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AnalysisPopupStateTest {
+    @Test fun recoveredMessageCanShowANewErrorWithoutReopeningOtherDismissedErrors() {
+        val state = AnalysisPopupState()
+        assertTrue(state.offer("first"))
+        state.dismiss()
+        assertTrue(state.offer("second"))
+        state.forget("second")
+        assertFalse(state.offer("first"))
+        assertTrue(state.offer("second"))
+    }
+
     @Test fun `close suppresses repeated scan and cached completion`() {
         val state = AnalysisPopupState()
         assertTrue(state.offer("a"))
