@@ -211,7 +211,8 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(limit, View.MeasureSpec.AT_MOST))
             }
         }.apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(9), dp(18), dp(12))
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(9), dp(18), dp(28))
             background = theme.shape(theme.surface, 0).apply {
                 val top = dp(20).toFloat()
                 cornerRadii = floatArrayOf(top, top, top, top, 0f, 0f, 0f, 0f)
