@@ -135,7 +135,7 @@ class MainActivity : AppCompatActivity() {
         showProvider()
         intentSettingsUi = dev.jev.wechatmood.ui.IntentSettingsUi(this, binding.intentSettings,
             binding.analysisModelSettings, uiScope, ::openHelp,
-            { openModels(R.id.modelReply) }, { openModels(R.id.modelJev) }) { renderOverview() }
+            { openModels(R.id.modelReply) }, ::openModels) { renderOverview() }
         binding.modelTabs.addOnButtonCheckedListener { _, id, checked -> if (checked) showModelTab(id) }
         binding.openReplyModel.setOnClickListener { openModels(R.id.modelReply) }
         binding.openAllModels.setOnClickListener { openModels(R.id.modelJev) }
@@ -241,8 +241,6 @@ class MainActivity : AppCompatActivity() {
         binding.layoutApiBase.helperText = if (custom) "请填写完整 Jev 兼容接口地址，不会自动补路径。" else "已按渠道匹配，无需手动修改。"
         binding.layoutApiModel.visibility = if (custom) View.VISIBLE else View.GONE
         binding.textProviderGuide.text = selectedProvider.guide
-        binding.textProviderSummary.text = if (custom) "填写支持 Jev 协议的完整地址、模型名和 Key。" else
-            "${selectedProvider.label} 的地址和模型已匹配，只需填写对应 Key。"
         binding.buttonGetKey.visibility = if (selectedProvider.keyUrl == null) View.GONE else View.VISIBLE
         binding.layoutApiBase.error = null
         binding.layoutApiKey.error = null
@@ -470,10 +468,10 @@ class MainActivity : AppCompatActivity() {
         val dirty = draftDirty()
         val hasKey = !prefs.getString(ModulePrefs.KEY_API_KEY, "").isNullOrBlank()
         val state = SetupPresenter.resolve(hasKey, dirty, probeState, 0, System.currentTimeMillis())
-        binding.textModelStatus.text = "JEV · ${state.modelLabel}"
+        binding.textModelStatus.text = state.modelLabel
         tintStatus(binding.textModelStatus, state.modelTone)
-        if (probeState == ProbeState.CHECKING) SettingsStatus.show(binding.textModelStatus, "JEV · 正在检测", R.color.status_info)
-        SettingsStatus.show(binding.buttonTestModel, "", when (probeState) {
+        if (probeState == ProbeState.CHECKING) SettingsStatus.show(binding.textModelStatus, "正在检测", R.color.status_info)
+        SettingsStatus.showAction(binding.buttonTestModel, "", when (probeState) {
             ProbeState.PASSED -> R.color.status_success
             ProbeState.FAILED -> R.color.status_error
             ProbeState.CHECKING -> R.color.status_info
@@ -503,6 +501,7 @@ class MainActivity : AppCompatActivity() {
         binding.replyPanel.visibility = if (id == R.id.tabReply) View.VISIBLE else View.GONE
         binding.modelsPanel.visibility = if (id == R.id.modelsPanel) View.VISIBLE else View.GONE
         binding.navigation.visibility = if (id == R.id.modelsPanel) View.GONE else View.VISIBLE
+        binding.toolbar.title = if (id == R.id.modelsPanel) "模型配置" else getString(R.string.app_title_version, BuildConfig.VERSION_NAME)
         binding.toolbar.navigationIcon = if (id == R.id.modelsPanel) androidx.core.content.ContextCompat.getDrawable(this, R.drawable.ic_back) else null
         binding.toolbar.navigationContentDescription = "返回上一页"
         if (id == R.id.modelsPanel) intentSettingsUi?.onShown()

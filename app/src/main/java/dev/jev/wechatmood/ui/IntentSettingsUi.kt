@@ -14,8 +14,9 @@ import kotlinx.coroutines.*
 
 class IntentSettingsUi(private val activity: AppCompatActivity, private val binding: IntentSettingsBinding,
     private val modelBinding: AnalysisModelSettingsBinding,
-    private val scope: CoroutineScope, openUrl: (String) -> Unit, openReplySettings: () -> Unit, openModels: () -> Unit,
+    private val scope: CoroutineScope, openUrl: (String) -> Unit, openReplySettings: () -> Unit, openModels: (Int) -> Unit,
     private val routeChanged: (EmotionSource) -> Unit) {
+    private val fields = modelBinding.connection
     private val prefs = activity.getSharedPreferences(ModulePrefs.FILE_NAME, Context.MODE_PRIVATE)
     private var route = IntentRoute.resolve(prefs.getString(IntentSettings.KEY_ROUTE, null))
     private var emotion = EmotionSettings.load { prefs.getString(it, null) }
@@ -30,7 +31,7 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
     private val drafts = mutableMapOf<ReplyProvider, Draft>()
 
     init {
-        modelBinding.provider.setSimpleItems(ReplyProvider.entries.map { it.label }.toTypedArray())
+        fields.provider.setSimpleItems(ReplyProvider.entries.map { it.label }.toTypedArray())
         showProvider()
         binding.emotionSource.setSimpleItems(arrayOf("决策模型（JEV）", "智能模型（LLM）"))
         binding.configSource.setSimpleItems(arrayOf("独立分析模型", "复用回复模型"))
@@ -40,7 +41,7 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
         binding.intentRoute.setText(if (route == IntentRoute.LLM) "智能模型（LLM）" else "决策模型（JEV）", false)
         showRoute()
         status("已保存的分析方式", R.color.status_neutral)
-        modelStatus("尚未检测", R.color.status_neutral)
+        modelStatus(if (IntentSettings.load { prefs.getString(it, null) }.llm.isConfigured) "已保存 · 待检测" else "未配置", R.color.status_neutral)
         binding.emotionSource.setOnItemClickListener { _, _, position, _ ->
             emotion = emotion.copy(source = if (position == 1) EmotionSource.LLM else EmotionSource.JEV)
             showRoute(); status("有未保存修改", R.color.status_warning)
@@ -53,23 +54,23 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
             route = if (position == 1) IntentRoute.LLM else IntentRoute.JEV
             showRoute(); status("有未保存修改", R.color.status_warning)
         }
-        modelBinding.provider.setOnItemClickListener { _, _, position, _ ->
-            drafts[provider] = Draft(modelBinding.endpoint.text.toString(), modelBinding.apiKey.text.toString(), modelBinding.model.text.toString())
+        fields.provider.setOnItemClickListener { _, _, position, _ ->
+            drafts[provider] = Draft(fields.endpoint.text.toString(), fields.apiKey.text.toString(), fields.model.text.toString())
             provider = ReplyProvider.entries[position]
             showProvider(); dirty()
         }
-        listOf(modelBinding.endpoint, modelBinding.apiKey, modelBinding.model).forEach { field -> field.doAfterTextChanged {
+        listOf(fields.endpoint, fields.apiKey, fields.model).forEach { field -> field.doAfterTextChanged {
             if (!rendering && !busy) {
                 dirty()
-                if (field != modelBinding.model) clearModels()
+                if (field != fields.model) clearModels()
             }
         } }
-        modelBinding.providerConsole.setOnClickListener { if (provider.consoleUrl.isNotBlank()) openUrl(provider.consoleUrl) }
-        modelBinding.fetchModels.setOnClickListener { fetchModels() }
-        modelBinding.referenceModels.setOnClickListener {
+        fields.providerConsole.setOnClickListener { if (provider.consoleUrl.isNotBlank()) openUrl(provider.consoleUrl) }
+        fields.fetchModels.setOnClickListener { fetchModels() }
+        fields.referenceModels.setOnClickListener {
             setModels(provider.referenceModels)
-            SettingsStatus.show(modelBinding.modelsStatus, "文档参考模型，不代表账户可用；选择后请检测。", R.color.status_warning)
-            modelBinding.model.requestFocus(); modelBinding.model.showDropDown()
+            fields.modelListStatus("文档参考模型，不代表账户可用；选择后请检测。", R.color.status_warning)
+            fields.model.requestFocus(); fields.model.showDropDown()
         }
         binding.saveIntent.setOnClickListener {
             if (save()) {
@@ -78,7 +79,14 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
         }
         modelBinding.testSelected.setOnClickListener { test() }
         binding.editReplyConfig.setOnClickListener { openReplySettings() }
-        binding.openModelSettings.setOnClickListener { openModels() }
+        binding.openModelSettings.setOnClickListener {
+            val tab = when {
+                emotion.source == EmotionSource.LLM && emotion.reuseReply -> R.id.modelReply
+                emotion.source == EmotionSource.LLM || route == IntentRoute.LLM -> R.id.modelAnalysis
+                else -> R.id.modelJev
+            }
+            openModels(tab)
+        }
     }
 
     private fun showRoute() {
@@ -97,34 +105,21 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
         rendering = true
         val draft = drafts[provider] ?: IntentProfiles.load(provider) { prefs.getString(it, null) }
             .let { Draft(it.endpoint, it.apiKey, it.model) }
-        modelBinding.provider.setText(provider.label, false)
-        modelBinding.endpoint.setText(draft.endpoint); modelBinding.apiKey.setText(draft.key); modelBinding.model.setText(draft.model, false)
-        modelBinding.endpointLayout.visibility = if (provider == ReplyProvider.CUSTOM) View.VISIBLE else View.GONE
+        fields.provider.setText(provider.label, false)
+        fields.endpoint.setText(draft.endpoint); fields.apiKey.setText(draft.key); fields.model.setText(draft.model, false)
+        fields.endpointLayout.visibility = if (provider == ReplyProvider.CUSTOM) View.VISIBLE else View.GONE
         // Preset addresses add no decision value; custom services expose the editable address.
-        modelBinding.providerHint.text = provider.hint
-        modelBinding.providerConsole.visibility = if (provider.consoleUrl.isBlank()) View.GONE else View.VISIBLE
-        modelBinding.referenceModels.visibility = if (provider.referenceModels.isEmpty()) View.GONE else View.VISIBLE
-        modelBinding.endpointLayout.error = null; modelBinding.keyLayout.error = null; modelBinding.modelLayout.error = null
+        fields.providerConsole.visibility = if (provider.consoleUrl.isBlank()) View.GONE else View.VISIBLE
+        fields.referenceModels.visibility = if (provider.referenceModels.isEmpty()) View.GONE else View.VISIBLE
+        fields.endpointLayout.error = null; fields.keyLayout.error = null; fields.modelLayout.error = null
         clearModels()
         rendering = false
     }
 
     private fun dirty() {
         testedFingerprint = null
-        modelStatus("有未保存修改 · 保存后用于微信", R.color.status_warning)
+        modelStatus("未保存", R.color.status_warning)
         modelBinding.intentResult.visibility = View.GONE
-    }
-
-    private fun read(requireModel: Boolean = true): ReplySettings? {
-        modelBinding.endpointLayout.error = null; modelBinding.keyLayout.error = null; modelBinding.modelLayout.error = null
-        val endpoint = if (provider == ReplyProvider.CUSTOM) modelBinding.endpoint.text.toString() else provider.endpoint
-        if (endpoint.isBlank()) { modelBinding.endpointLayout.error = "请填写 API 地址"; return null }
-        if (modelBinding.apiKey.text.isNullOrBlank()) { modelBinding.keyLayout.error = "请填写 API Key"; return null }
-        if (requireModel && modelBinding.model.text.isNullOrBlank()) { modelBinding.modelLayout.error = "请选择或填写模型 ID"; return null }
-        return try {
-            ReplySettings.fromInput(endpoint, modelBinding.apiKey.text.toString(), if (requireModel) modelBinding.model.text.toString() else "")
-                .also { MoodLog.protect(it.apiKey) }
-        } catch (e: IllegalArgumentException) { result(e.message.orEmpty(), true); null }
     }
 
     private fun save(): Boolean {
@@ -141,7 +136,7 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
     }
 
     private fun saveModel(): ReplySettings? {
-        val settings = read() ?: return null
+        val settings = fields.readConnection(true) { result(it, true) } ?: return null
         val values = IntentProfiles.valuesToSave(provider, settings) { prefs.getString(it, null) }
         if (!SettingsProvider.save(activity) { values.forEach { (key, value) -> putString(key, value) } }) {
             result("保存失败，请重试", true); return null
@@ -157,24 +152,30 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
     }
 
     private fun setModels(models: List<String>) {
-        modelBinding.model.setAdapter(ArrayAdapter(activity, android.R.layout.simple_dropdown_item_1line, models))
-        modelBinding.modelLayout.isEndIconVisible = models.isNotEmpty()
+        fields.model.setAdapter(ArrayAdapter(activity, android.R.layout.simple_dropdown_item_1line, models))
+        fields.modelLayout.isEndIconVisible = models.isNotEmpty()
     }
-    private fun clearModels() { setModels(emptyList()); SettingsStatus.show(modelBinding.modelsStatus, "填写 Key 后获取，或直接输入模型 ID。") }
+    private fun clearModels() { setModels(emptyList()); fields.modelsStatus.visibility = View.GONE }
 
     private fun fetchModels() {
         if (busy) return
-        val settings = read(false) ?: return
+        val settings = fields.readConnection(false) { result(it, true) } ?: return
         setBusy(true)
-        SettingsStatus.show(modelBinding.modelsStatus, "正在获取模型列表…", R.color.status_info)
+        fields.modelListStatus("正在获取模型列表…", R.color.status_info)
         scope.launch {
+            var hasChoices = false
             try {
                 val models = ReplyModelsClient().list(settings)
                 setModels(models)
-                SettingsStatus.show(modelBinding.modelsStatus, "已获取 ${models.size} 个候选模型；选定后请检测。", if (models.isEmpty()) R.color.status_warning else R.color.status_success)
+                hasChoices = models.isNotEmpty()
+                fields.modelListStatus(if (models.isEmpty()) "未返回模型，可手动填写 ID" else "可选模型：${models.size} 个", if (models.isEmpty()) R.color.status_warning else R.color.status_success)
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { SettingsStatus.show(modelBinding.modelsStatus, e.message ?: "获取失败，可重试或手动填写模型 ID", R.color.status_error) }
+            catch (e: Exception) { fields.modelListStatus(e.message ?: "获取失败，可重试或手动填写模型 ID", R.color.status_error) }
             finally { setBusy(false) }
+            if (hasChoices && fields.root.isShown && !activity.isFinishing && !activity.isDestroyed) {
+                fields.model.requestFocus()
+                fields.model.showDropDown()
+            }
         }
     }
 
@@ -199,7 +200,7 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
             catch (e: Exception) {
                 if (savedModelFingerprint() != fingerprint) return@launch
                 testedFingerprint = fingerprint
-                modelStatus("分析模型连接失败 · 点击重试", R.color.status_error)
+                modelStatus("连接失败", R.color.status_error)
                 result(e.message ?: "检测失败，请重试", true)
             } finally {
                 setBusy(false)
@@ -239,18 +240,18 @@ class IntentSettingsUi(private val activity: AppCompatActivity, private val bind
     private fun setBusy(value: Boolean) {
         busy = value
         listOf(modelBinding.testSelected,
-            modelBinding.providerLayout, modelBinding.endpointLayout, modelBinding.keyLayout,
-            modelBinding.modelLayout, modelBinding.fetchModels, modelBinding.referenceModels)
+            fields.providerLayout, fields.endpointLayout, fields.keyLayout,
+            fields.modelLayout, fields.fetchModels, fields.referenceModels)
             .forEach { it.isEnabled = !value }
         modelBinding.progressIntent.visibility = if (value) View.VISIBLE else View.GONE
     }
     private fun modelStatus(text: String, color: Int) {
         SettingsStatus.show(modelBinding.modelStatus, text, color)
-        SettingsStatus.show(modelBinding.testSelected, when (color) {
+        SettingsStatus.showAction(modelBinding.testSelected, when (color) {
             R.color.status_success -> "连接成功 · 重新检测"
             R.color.status_error -> "连接失败 · 点击重试"
             R.color.status_info -> "正在检测…"
-            else -> "保存并检测分析模型"
+            else -> "保存并检测"
         }, color)
     }
     private fun status(text: String, color: Int) {

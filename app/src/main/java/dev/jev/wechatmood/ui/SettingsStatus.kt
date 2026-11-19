@@ -7,6 +7,14 @@ import dev.jev.wechatmood.R
 
 /** All settings feedback pairs readable text with a semantic foreground and surface. */
 object SettingsStatus {
+    fun showAction(view: TextView, text: String, color: Int) {
+        show(view, text, color)
+        if (color == R.color.status_neutral || color == R.color.status_warning) {
+            view.setTextColor(ContextCompat.getColor(view.context, R.color.brand_on_primary))
+            view.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(view.context, R.color.brand_primary))
+        }
+    }
+
     fun show(view: TextView, text: String, color: Int = R.color.status_neutral) {
         view.text = text
         view.setTextColor(ContextCompat.getColor(view.context, color))

@@ -74,45 +74,47 @@
                 <include android:id="@+id/roleManager" layout="@layout/role_manager" />
             </LinearLayout>
             <LinearLayout android:id="@+id/modelsPanel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
-                <TextView style="@style/Yanwai.PageTitle" android:text="模型配置" />
-                <TextView style="@style/Yanwai.Body" android:text="连接单独保存，不会切换你的分析方式。" />
-                <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/modelTabs" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" app:singleSelection="true" app:selectionRequired="true" app:checkedButton="@id/modelJev">
+                <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/modelTabs" android:layout_width="match_parent" android:layout_height="wrap_content" app:singleSelection="true" app:selectionRequired="true" app:checkedButton="@id/modelJev">
                     <com.google.android.material.button.MaterialButton android:id="@+id/modelJev" style="@style/Yanwai.ModelTab" android:text="JEV" />
-                    <com.google.android.material.button.MaterialButton android:id="@+id/modelAnalysis" style="@style/Yanwai.ModelTab" android:text="分析 LLM" />
-                    <com.google.android.material.button.MaterialButton android:id="@+id/modelReply" style="@style/Yanwai.ModelTab" android:text="回复 LLM" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/modelAnalysis" style="@style/Yanwai.ModelTab" android:text="分析" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/modelReply" style="@style/Yanwai.ModelTab" android:text="回复" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
-                <LinearLayout android:id="@+id/jevModelPage" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-                <TextView android:id="@+id/modelSection" style="@style/Yanwai.Section" android:layout_marginTop="20dp" android:text="JEV 连接" />
-                <TextView android:id="@+id/jevSectionHint" style="@style/Yanwai.Caption" android:text="保存后自动检测，成功显示绿色，失败显示红色。" />
-                <TextView android:id="@+id/textModelStatus" style="@style/Yanwai.Badge" android:text="先选择渠道，再填写对应的 API Key。" />
-                <LinearLayout android:id="@+id/jevConfigPanel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-                    <com.google.android.material.textfield.TextInputLayout android:id="@+id/layoutProvider" style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:hint="服务渠道">
-                        <com.google.android.material.textfield.MaterialAutoCompleteTextView android:id="@+id/inputProvider" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:inputType="none" android:saveEnabled="false" />
-                    </com.google.android.material.textfield.TextInputLayout>
-                    <TextView android:id="@+id/textProviderSummary" style="@style/Yanwai.Caption" android:layout_marginTop="8dp" android:text="预设渠道已匹配地址与模型，只需填写 Key。" />
-                    <com.google.android.material.textfield.TextInputLayout android:id="@+id/layoutApiBase" style="@style/Widget.Material3.TextInputLayout.OutlinedBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="API 地址" android:visibility="gone">
-                        <com.google.android.material.textfield.TextInputEditText android:id="@+id/inputApiBase" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:inputType="textUri" android:maxLines="3" android:importantForAutofill="no" android:saveEnabled="false" />
-                    </com.google.android.material.textfield.TextInputLayout>
-                    <com.google.android.material.textfield.TextInputLayout android:id="@+id/layoutApiModel" style="@style/Widget.Material3.TextInputLayout.OutlinedBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="模型名" android:visibility="gone" app:helperText="按服务商文档填写，留空使用 jev-1.13.0。">
-                        <com.google.android.material.textfield.TextInputEditText android:id="@+id/inputApiModel" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:inputType="textVisiblePassword" android:singleLine="true" android:importantForAutofill="no" android:saveEnabled="false" />
-                    </com.google.android.material.textfield.TextInputLayout>
-                    <com.google.android.material.textfield.TextInputLayout android:id="@+id/layoutApiKey" style="@style/Widget.Material3.TextInputLayout.OutlinedBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="API Key" app:endIconMode="password_toggle" app:helperText="使用当前渠道申请的 Key，仅保存在本机。">
-                        <com.google.android.material.textfield.TextInputEditText android:id="@+id/inputApiKey" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:inputType="textPassword" android:singleLine="true" android:importantForAutofill="no" android:saveEnabled="false" />
-                    </com.google.android.material.textfield.TextInputLayout>
-                    <com.google.android.material.button.MaterialButton android:id="@+id/buttonProviderHelp" style="@style/Yanwai.Button.Text" android:text="没有 Key？查看获取方法" />
-                    <LinearLayout android:id="@+id/providerHelpPanel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone" android:background="@drawable/status_pill" android:padding="16dp">
-                        <TextView android:id="@+id/textProviderGuide" style="@style/Yanwai.Body" />
-                        <com.google.android.material.button.MaterialButton android:id="@+id/buttonGetKey" style="@style/Yanwai.Button.Outline" android:layout_marginTop="12dp" android:text="前往申请 Key ↗" />
-                        <com.google.android.material.button.MaterialButton android:id="@+id/buttonProviderDocs" style="@style/Yanwai.Button.Text" android:text="查看渠道文档 ↗" />
+                <com.google.android.material.card.MaterialCardView style="@style/Yanwai.SettingsCard">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+                        <LinearLayout android:id="@+id/jevModelPage" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+                                <TextView android:text="连接设置" style="@style/Yanwai.ModelHeading" />
+                                <TextView android:id="@+id/textModelStatus" style="@style/Yanwai.Badge" android:text="先选择渠道，再填写对应的 API Key。" />
+                            </LinearLayout>
+                            <LinearLayout android:id="@+id/jevConfigPanel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                                <com.google.android.material.textfield.TextInputLayout android:id="@+id/layoutProvider" style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:hint="服务商">
+                                    <com.google.android.material.textfield.MaterialAutoCompleteTextView android:id="@+id/inputProvider" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:inputType="none" android:saveEnabled="false" />
+                                </com.google.android.material.textfield.TextInputLayout>
+                                <com.google.android.material.textfield.TextInputLayout android:id="@+id/layoutApiBase" style="@style/Widget.Material3.TextInputLayout.OutlinedBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="API 地址" android:visibility="gone">
+                                    <com.google.android.material.textfield.TextInputEditText android:id="@+id/inputApiBase" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:inputType="textUri" android:maxLines="3" android:importantForAutofill="no" android:saveEnabled="false" />
+                                </com.google.android.material.textfield.TextInputLayout>
+                                <com.google.android.material.textfield.TextInputLayout android:id="@+id/layoutApiModel" style="@style/Widget.Material3.TextInputLayout.OutlinedBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="模型 ID（选填）" android:visibility="gone">
+                                    <com.google.android.material.textfield.TextInputEditText android:id="@+id/inputApiModel" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:inputType="textVisiblePassword" android:singleLine="true" android:importantForAutofill="no" android:saveEnabled="false" />
+                                </com.google.android.material.textfield.TextInputLayout>
+                                <com.google.android.material.textfield.TextInputLayout android:id="@+id/layoutApiKey" style="@style/Widget.Material3.TextInputLayout.OutlinedBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="API Key" app:endIconMode="password_toggle">
+                                    <com.google.android.material.textfield.TextInputEditText android:id="@+id/inputApiKey" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:inputType="textPassword" android:singleLine="true" android:importantForAutofill="no" android:saveEnabled="false" />
+                                </com.google.android.material.textfield.TextInputLayout>
+                                <com.google.android.material.button.MaterialButton android:id="@+id/buttonProviderHelp" style="@style/Yanwai.Button.Text" android:text="没有 Key？查看获取方法" />
+                                <LinearLayout android:id="@+id/providerHelpPanel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone" android:background="@drawable/status_pill" android:padding="16dp">
+                                    <TextView android:id="@+id/textProviderGuide" style="@style/Yanwai.Body" />
+                                    <com.google.android.material.button.MaterialButton android:id="@+id/buttonGetKey" style="@style/Yanwai.Button.Outline" android:layout_marginTop="12dp" android:text="前往申请 Key ↗" />
+                                    <com.google.android.material.button.MaterialButton android:id="@+id/buttonProviderDocs" style="@style/Yanwai.Button.Text" android:text="查看渠道文档 ↗" />
+                                </LinearLayout>
+                                <com.google.android.material.button.MaterialButton android:id="@+id/buttonTestModel" style="@style/Yanwai.Button" android:layout_marginTop="16dp" android:text="保存并检测连接" />
+                                <com.google.android.material.progressindicator.LinearProgressIndicator android:id="@+id/progressModel" android:layout_width="match_parent" android:layout_height="4dp" android:indeterminate="true" android:visibility="gone" app:trackCornerRadius="2dp" android:contentDescription="正在检测模型连接" />
+                                <TextView android:id="@+id/textTestResult" style="@style/Yanwai.Body" android:layout_marginTop="12dp" android:padding="16dp" android:background="@drawable/status_pill" android:accessibilityLiveRegion="polite" android:visibility="gone" />
+                            </LinearLayout>
+                            <TextView style="@style/Yanwai.Caption" android:layout_marginTop="8dp" android:text="检测使用示例消息，可能产生 API 费用。" />
+                        </LinearLayout>
+                        <include android:id="@+id/analysisModelSettings" layout="@layout/analysis_model_settings" />
+                        <include android:id="@+id/replySettings" layout="@layout/reply_settings" />
                     </LinearLayout>
-                    <com.google.android.material.button.MaterialButton android:id="@+id/buttonTestModel" style="@style/Yanwai.Button" android:layout_marginTop="16dp" android:text="保存并检测连接" />
-                    <com.google.android.material.progressindicator.LinearProgressIndicator android:id="@+id/progressModel" android:layout_width="match_parent" android:layout_height="4dp" android:indeterminate="true" android:visibility="gone" app:trackCornerRadius="2dp" android:contentDescription="正在检测模型连接" />
-                    <TextView android:id="@+id/textTestResult" style="@style/Yanwai.Body" android:layout_marginTop="12dp" android:padding="16dp" android:background="@drawable/status_pill" android:accessibilityLiveRegion="polite" android:visibility="gone" />
-                </LinearLayout>
-                <TextView style="@style/Yanwai.Caption" android:layout_marginTop="8dp" android:text="检测只发送示例聊天，可能产生 API 费用。" />
-                </LinearLayout>
-                <include android:id="@+id/analysisModelSettings" layout="@layout/analysis_model_settings" />
-                <include android:id="@+id/replySettings" layout="@layout/reply_settings" />
+                </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
             <LinearLayout android:id="@+id/aboutPanel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
                 <TextView style="@style/Yanwai.PageTitle" android:text="更多" />

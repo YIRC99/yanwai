@@ -49,8 +49,20 @@ class SettingsLayoutTest {
         }
     }
 
+    @Test fun modelTabsShareTheCredentialFieldsAndHideIdleListFeedback() {
+        listOf("analysis_model_settings", "reply_settings").forEach { layout ->
+            val form = elements(layout)
+            assertEquals(1, form.count { it.tagName == "include" && it.getAttribute("layout") == "@layout/model_connection_fields" })
+        }
+        val fields = elements("model_connection_fields")
+        val ids = fields.map { it.getAttribute("android:id").substringAfterLast("/") }
+        assertTrue(ids.indexOf("apiKey") in 0 until ids.indexOf("providerConsole"))
+        assertTrue(ids.indexOf("model") in 0 until ids.indexOf("fetchModels"))
+        assertEquals("gone", fields.single { it.getAttribute("android:id") == "@+id/modelsStatus" }.getAttribute("android:visibility"))
+    }
+
     @Test fun secretsNeverEnterAndroidSavedViewState() {
-        listOf("activity_main", "intent_settings", "analysis_model_settings", "reply_settings").forEach { layout ->
+        listOf("activity_main", "intent_settings", "model_connection_fields").forEach { layout ->
             elements(layout).filter { it.getAttribute("android:inputType") == "textPassword" }.forEach {
                 assertEquals("$layout must not persist keys in instance state", "false", it.getAttribute("android:saveEnabled"))
                 assertEquals("no", it.getAttribute("android:importantForAutofill"))
