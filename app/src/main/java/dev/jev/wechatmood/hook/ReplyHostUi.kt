@@ -245,6 +245,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         var roleExpanded = composition.relationship == ReplyRelationship.OTHER && composition.customRelationship.isBlank()
         val rolePicker = drawer.Selector("角色")
         val historyPicker = drawer.Selector("聊天记录")
+        var busy = false
         form.addView(rolePicker)
         val roleEditor = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         form.addView(roleEditor)
@@ -274,6 +275,25 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         roleEditor.addView(saveIdentityButton, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
         form.addView(line(), LinearLayout.LayoutParams(-1, 1))
         form.addView(historyPicker)
+        form.addView(action("学习我的口吻", quiet = true) {
+            if (!ownsDrawer() || busy) return@action
+            val account = owner.account ?: run { toast("微信账号尚未确认，请重新打开聊天"); return@action }
+            val config = ModulePrefs.replySettings()
+            if (!config.isConfigured) { configure(); return@action }
+            val page = reference.context ?: live
+            detailDialog?.dismiss()
+            detailDialog = MyVoicePicker.select(activity, account, page, config) { words ->
+                scope.launch {
+                    try {
+                        if (!verifyAccount()) return@launch
+                        withContext(Dispatchers.IO) { MyVoicePicker.submit(activity, account, words, config) }
+                        if (ownsDrawer()) toast("学习任务已提交，可到言外「我的口吻」查看")
+                    } catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { if (ownsDrawer()) toast(e.message ?: "提交失败，请重试") }
+                }
+            }
+            if (detailDialog == null) toast("当前参考记录中没有可选的本人文字，可调整聊天记录条数")
+        })
         form.addView(line(), LinearLayout.LayoutParams(-1, 1))
         val instruction = EditText(activity).apply {
             hint = "补充要求（可选）"
@@ -361,6 +381,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     .setPrimaryClip(ClipData.newPlainText("言外原草稿", previous))
             }
             input.setText(text)
+            MyVoicePicker.remember(activity, owner.account, text)
             input.setSelection(input.length())
             input.requestFocus()
             runCatching {
@@ -388,7 +409,6 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         footerActions.addView(copy, LinearLayout.LayoutParams(0, -2, .8f).apply { marginEnd = dp(6) })
         footerActions.addView(fill, LinearLayout.LayoutParams(0, -2, 1.15f))
         body.addView(footerActions)
-        var busy = false
         var failed = false
         var findingTopics = false
         var applyingRole = false
@@ -810,6 +830,9 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             job = scope.launch {
                 try {
                     if (!verifyAccount()) { window.dismiss(); return@launch }
+                    val personalStyle = if (findTopics) "" else withContext(Dispatchers.IO) {
+                        runCatching { MyVoicePicker.active(activity, owner.account) }.getOrDefault("")
+                    }
                     val knowledge = withContext(Dispatchers.IO) {
                         ReplyKnowledge.loadFor(activity, relationship,
                             current.messages.joinToString("\n") { it.text } + "\n" + baselineDraft + "\n" + notes)
@@ -825,7 +848,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     val topics = if (findTopics) client.findTopics(config, current, baselineDraft, notes, knowledge, relationship,
                         requireNotNull(time), previousTopics, customRelationship) else null
                     // 流式：第一条候选写完整就先显示在状态栏，不必等 3–5 条全部生成。
-                    val suggestion = if (findTopics) null else client.generate(config, current, baselineDraft, direction,
+                    val suggestion = if (findTopics) null else client.generate(config, current.copy(personalStyle = personalStyle), baselineDraft, direction,
                         knowledge, previous, focusId, relationship, customRelationship) { partial ->
                         activity.runOnUiThread {
                             if (job?.isActive == true && ownsDrawer() &&

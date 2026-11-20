@@ -37,6 +37,8 @@
 
         <activity android:name=".ui.ReplyRoleEditorActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
+        <activity android:name=".ui.MyVoiceActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

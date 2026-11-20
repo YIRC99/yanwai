@@ -82,6 +82,7 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, backToHome)
         dev.jev.wechatmood.ui.ReplySettingsUi(this, binding.replySettings, modelDrafts.reply, uiScope, ::openHelp)
         bindNavigation()
+        binding.entryMyVoice.setOnClickListener { startActivity(Intent(this, dev.jev.wechatmood.ui.MyVoiceActivity::class.java)) }
         bindDisplaySettings()
         binding.knowledgeSource.setOnClickListener { openHelp(dev.jev.wechatmood.reply.ReplyKnowledge.SOURCE_URL) }
         binding.knowledgeLicense.setOnClickListener {

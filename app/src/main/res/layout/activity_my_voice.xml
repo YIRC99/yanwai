@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true"
+    android:background="@color/page_background">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="20dp">
+        <ImageButton android:id="@+id/back" android:layout_width="48dp" android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_back" android:contentDescription="返回" />
+        <TextView style="@style/Yanwai.PageTitle" android:text="我的口吻" />
+        <Spinner android:id="@+id/accounts" android:layout_width="match_parent" android:layout_height="48dp"
+            android:saveEnabled="false" android:contentDescription="选择微信账号" />
+        <TextView android:id="@+id/status" style="@style/Yanwai.Body" android:layout_marginTop="12dp" android:accessibilityLiveRegion="polite" />
+        <LinearLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:id="@+id/currentStyle" style="@style/Yanwai.Body" android:layout_marginTop="16dp" />
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="14dp" android:hint="口吻说明">
+                <com.google.android.material.textfield.TextInputEditText android:id="@+id/styleEditor"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="top"
+                    android:minLines="4" android:maxLines="10" android:maxLength="1200" android:inputType="textMultiLine"
+                    android:importantForAutofill="no" android:saveEnabled="false" />
+            </com.google.android.material.textfield.TextInputLayout>
+            <com.google.android.material.button.MaterialButton android:id="@+id/save" style="@style/Yanwai.Button"
+                android:layout_marginTop="12dp" android:text="保存并用于回复" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/preview" style="@style/Yanwai.Button.Outline" android:text="用示例来信试回" />
+            <TextView android:id="@+id/example" style="@style/Yanwai.Body" android:visibility="gone" android:accessibilityLiveRegion="polite" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/samples" style="@style/Yanwai.Button.Text" android:text="管理原话样本" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/retry" style="@style/Yanwai.Button.Outline" android:text="重新分析" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/deleteVoice" style="@style/Yanwai.Button.Text" android:text="清除这份口吻和样本" />
+        </LinearLayout>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

@@ -36,6 +36,8 @@
                         <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_arrow"
                             app:tint="@color/brand_primary" android:importantForAccessibility="no" />
                     </LinearLayout>
+                    <TextView android:id="@+id/entryMyVoice" style="@style/Yanwai.MenuRow" android:layout_marginTop="12dp"
+                        android:drawableStart="@drawable/ic_settings" android:text="我的口吻" />
                     <View style="@style/Yanwai.Hairline" android:layout_marginTop="24dp" />
                     <TextView style="@style/Yanwai.Section" android:layout_marginTop="16dp" android:textSize="18sp" android:text="微信模块" />
                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">

@@ -30,6 +30,7 @@ class SettingsProvider : ContentProvider() {
                 throw SecurityException("Caller is not allowed: uid=$caller")
             }
             return when (method) {
+                "my_voice_get", "my_voice_submit" -> MyVoiceTasks.dispatch(ctx, caller, method, arg, extras)
                 "reply_limit_get", "reply_limit_put" -> {
                     val prefs = ctx.getSharedPreferences(ModulePrefs.FILE_NAME, 0)
                     val store = dev.jev.wechatmood.reply.ReplyLimitPreferences(caller,

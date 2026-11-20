@@ -90,7 +90,7 @@ object VoicePreparation {
             }
             if (end < prepared.text.length) trimmed = true
             budget -= end
-            prepared.copy(text = prepared.text.take(end))
+            prepared.copy(text = prepared.text.take(end), ownPlainText = prepared.ownPlainText && end == prepared.text.length)
         }.asReversed()
         currentCoroutineContext().ensureActive()
         return context.copy(messages = messages, trimmed = trimmed)
