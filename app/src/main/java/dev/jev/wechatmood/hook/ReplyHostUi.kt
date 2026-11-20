@@ -950,6 +950,9 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             job = scope.launch {
                 try {
                     if (!verifyAccount()) { window.dismiss(); return@launch }
+                    val memory = withContext(Dispatchers.IO) {
+                        dev.jev.wechatmood.memory.HostMemory.reply(activity, owner.account, current)
+                    }
                     val writingContext = if (findTopics) current else withContext(Dispatchers.IO) {
                         MyVoiceBridge.forReply(activity, owner.account, current)
                     }
@@ -964,7 +967,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     if (beforeSend.endpoint != config.endpoint || beforeSend.model != config.model || beforeSend.apiKey != config.apiKey) {
                         state.text = "配置已改变，请重试"; return@launch
                     }
-                    val client = ReplyHttpClient()
+                    val client = ReplyHttpClient(memory = memory?.turn)
                     val topics = if (findTopics) client.findTopics(config, current, baselineDraft, notes, knowledge, relationship,
                         requireNotNull(time), previousTopics, customRelationship) else null
                     // 流式：第一条候选写完整就先显示在状态栏，不必等 3–5 条全部生成。
@@ -990,6 +993,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     state.text = ""
                     revealReply()
                     remember(); updateNotice()
+                    if (memory != null) withContext(NonCancellable + Dispatchers.IO) { memory.save() }
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) {
                     if (session.accepts(ticket, MessageSniffer.currentReplyTalker()) && ownsDrawer()) {

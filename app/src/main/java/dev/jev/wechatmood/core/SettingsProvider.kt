@@ -56,6 +56,7 @@ class SettingsProvider : ContentProvider() {
                     }
                     result
                 }
+                "memory_read", "memory_apply" -> dev.jev.wechatmood.memory.MemoryStorage.dispatch(ctx, caller, method, arg, extras)
                 "cache_get", "cache_put" -> AnalysisCacheProvider.call(ctx, caller, method, arg, extras)
                 "config" -> snapshot(ctx)
                 "report" -> {

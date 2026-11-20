@@ -99,6 +99,22 @@ object ReplyDatabaseHistory {
         return dev.jev.wechatmood.reply.ReplyAccountIdentity.resolve(page, sources)
     }
 
+    /** Resolve only this verified conversation's display label, on its owning account. */
+    internal fun contactLabel(account: String, talker: String): String? {
+        val databases = synchronized(this) { handles.mapNotNull { it.get() } }
+        for (db in databases) {
+            val label = runCatching {
+                if (scope(db) != account) return@runCatching null
+                query(db, "SELECT conRemark, nickname FROM rcontact WHERE username = ? LIMIT 1", arrayOf(talker)).use { cursor ->
+                    if (!cursor.moveToFirst()) null else cursor.getString(0)?.takeIf { it.isNotBlank() }
+                        ?: cursor.getString(1)?.takeIf { it.isNotBlank() }
+                }
+            }.getOrNull()
+            if (label != null) return label.take(64)
+        }
+        return null
+    }
+
     private fun metadata(cursor: Cursor): MessageMetadata {
         fun string(name: String) = cursor.getString(cursor.getColumnIndexOrThrow(name)).orEmpty()
         fun number(name: String) = cursor.getLong(cursor.getColumnIndexOrThrow(name))

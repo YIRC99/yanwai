@@ -78,9 +78,19 @@ object SignalAnalyzer {
                 NativeVoiceBridge.transcribe(source, shouldContinue)
             }
             stage.text = "正在分析…"
+            val memory = if (verifiedAccount) dev.jev.wechatmood.memory.HostMemory.analysis(prepared) else null
+            val turn = memory?.turn
+            val interpreter = if (turn == null) llmClient else dev.jev.wechatmood.reply.ReplyHttpClient(memory = turn)
+            if (snapshot.emotion.source != EmotionSource.LLM && snapshot.intent.route == IntentRoute.JEV) turn?.localFallback()
             val mood = AnalysisRouter.analyze(prepared, snapshot,
-                { client.exchangeSuspending(it, settings) },
-                { config, payload -> llmClient.request(config, payload, parse = { it }) }, ::active,
+                { payload ->
+                    payload.optJSONObject("state")?.let { turn?.addContext(it) }
+                    val nativeQuestion = turn?.addNativeQuestion(payload) == true
+                    client.exchangeSuspending(payload, settings).also { body ->
+                        if (nativeQuestion) turn?.captureNative(body, prepared.messageId)
+                    }
+                },
+                { config, payload -> interpreter.request(config, payload, parse = { it }) }, ::active,
                 { emotion ->
                     stage.text = emotion.detail.substringAfter('\n') + "\n智能分析中…"
                     stage.emotion = emotion.copy(detail = emotion.detail + "\n智能分析中…")
@@ -92,6 +102,7 @@ object SignalAnalyzer {
             val result = mood.copy(detail = mood.detail + note)
             if (!active()) throw CancellationException("分析已关闭或配置已改变")
             if (verifiedAccount && !result.intentFailed) {
+                memory?.save()
                 AnalysisResultCache.save(input, snapshot, result, AnalysisState.build(prepared).toString())
             }
             result

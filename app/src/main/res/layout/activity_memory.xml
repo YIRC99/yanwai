@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/page_background">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="8dp" android:gravity="center_vertical">
+        <ImageButton android:id="@+id/back" android:layout_width="48dp" android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_back" android:contentDescription="返回" />
+        <TextView android:id="@+id/title" style="@style/Yanwai.Section" android:layout_width="0dp"
+            android:layout_weight="1" android:maxLines="1" android:ellipsize="end" android:text="对话记忆" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/rename" style="@style/Yanwai.Button.Text"
+            android:layout_width="wrap_content" android:visibility="gone" android:text="改备注" />
+    </LinearLayout>
+    <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/enabledSwitch"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp"
+        android:layout_marginHorizontal="20dp" android:text="自动记忆" />
+    <TextView android:id="@+id/description" style="@style/Yanwai.Body" android:layout_marginHorizontal="20dp"
+        android:layout_marginBottom="12dp" android:text="私聊分析和帮忙回复时自动记下重要原话。相关记忆会随下次请求提供给所选模型。" />
+    <TextView android:id="@+id/empty" style="@style/Yanwai.Body" android:layout_margin="20dp"
+        android:text="还没有记忆。在微信私聊中使用意图分析或帮忙回复后，明确的偏好和约定会出现在这里。" />
+    <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:paddingHorizontal="12dp" android:clipToPadding="false" />
+</LinearLayout>
