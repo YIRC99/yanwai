@@ -66,6 +66,11 @@ class SettingsLayoutTest {
         assertEquals("gone", fields.single { it.getAttribute("android:id") == "@+id/modelsStatus" }.getAttribute("android:visibility"))
     }
 
+    @Test fun diagnosticSwitchRestoresFromPreferencesOnly() {
+        val toggle = elements("activity_main").single { it.getAttribute("android:id") == "@+id/switchExplore" }
+        assertEquals("false", toggle.getAttribute("android:saveEnabled"))
+    }
+
     @Test fun secretsNeverEnterAndroidSavedViewState() {
         listOf("activity_main", "intent_settings", "model_connection_fields").forEach { layout ->
             elements(layout).filter { it.getAttribute("android:inputType") == "textPassword" }.forEach {
