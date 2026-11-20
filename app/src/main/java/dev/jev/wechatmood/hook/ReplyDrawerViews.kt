@@ -86,7 +86,7 @@ internal class ReplyDrawerViews(private val context: Context, private val theme:
         }
     }
 
-    fun candidate(text: String, index: Int, count: Int, selected: Boolean, choose: () -> Unit) =
+    fun candidate(bubbles: List<String>, index: Int, count: Int, selected: Boolean, activeBubble: Int, choose: (Int) -> Unit) =
         LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(58)
@@ -94,8 +94,39 @@ internal class ReplyDrawerViews(private val context: Context, private val theme:
             isSelected = selected
             isFocusable = true
             background = ripple(if (selected) theme.soft else theme.surface, 8)
-            contentDescription = "第 ${index + 1} 条，共 ${count} 条${if (selected) "，已选" else ""}，$text"
-            addView(theme.label(text, 16f), LinearLayout.LayoutParams(0, -2, 1f))
+            contentDescription = "候选 ${index + 1}，共 $count 组${if (selected) "，已选" else ""}，" + bubbles.joinToString("。")
+            val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            if (bubbles.size == 1) {
+                column.addView(theme.label(bubbles.first(), 16f))
+            } else if (!selected) {
+                column.addView(theme.label("分 ${bubbles.size} 条", 12f, theme.muted))
+                column.addView(theme.label(bubbles.joinToString("　"), 16f).apply {
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                })
+            } else {
+                val guide = when {
+                    activeBubble < 0 -> " · 点选要继续填入的那条"
+                    activeBubble == 0 -> " · 发完可再打开续填"
+                    activeBubble == bubbles.size -> " · 已发完"
+                    else -> " · 接着填第 ${activeBubble + 1} 条"
+                }
+                column.addView(theme.label("分 ${bubbles.size} 条$guide", 12f, theme.muted))
+                bubbles.forEachIndexed { position, text ->
+                    val active = position == activeBubble
+                    val bubble = theme.label(text, 16f).apply {
+                        minHeight = dp(44)
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(12), dp(5), dp(12), dp(5))
+                        background = ripple(theme.replySurface, 10, if (active) theme.accent else theme.border)
+                        contentDescription = "第 ${position + 1} 条，$text${if (active) "，当前选中" else ""}"
+                        isFocusable = true
+                        setOnClickListener { choose(position) }
+                    }
+                    column.addView(bubble, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
+                }
+            }
+            addView(column, LinearLayout.LayoutParams(0, -2, 1f))
             addView(object : View(context) {
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG)
                 val check = Path()
@@ -119,6 +150,6 @@ internal class ReplyDrawerViews(private val context: Context, private val theme:
                     }
                 }
             }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginStart = dp(12) })
-            setOnClickListener { choose() }
+            if (!selected) setOnClickListener { choose(0) }
         }
 }

@@ -14,13 +14,35 @@ class ReplyComposition(remembered: RememberedReply? = null, identity: ReplyIdent
     val selectedPart: Int get() = result?.selectedPart ?: 0
     val canUse: Boolean get() = hasValidRelationship && result?.context?.background == background && result?.relationship == relationship &&
         result?.customRelationship == activeCustomRelationship && result?.context?.requestedMessages == historyLimit
-    val selectedText: String? get() = result?.takeIf { canUse }?.suggestion?.parts?.get(selectedPart)
+    val bubbles: List<String> get() = result?.suggestion?.bubbles(selectedPart).orEmpty()
+    val selectedBubble: Int get() = result?.selectedBubble ?: 0
+    val selectedText: String? get() = if (canUse) bubbles.getOrNull(selectedBubble) else null
+    val fillBoundary: Long? get() = result?.let { it.continuedAt ?: it.context.latestLoadedId }
     val previousText: String get() = result?.takeIf { canUse }?.suggestion?.text.orEmpty()
 
-    fun select(index: Int) {
+    fun select(index: Int, bubble: Int = 0) {
         val current = requireNotNull(result)
         require(index in current.suggestion.parts.indices)
-        result = current.copy(selectedPart = index)
+        require(bubble in current.suggestion.bubbles(index).indices)
+        if (current.selectedPart == index && current.selectedBubble == bubble) return
+        result = current.copy(selectedPart = index, selectedBubble = bubble, filledAt = null)
+    }
+
+    fun markFilled(boundary: Long) {
+        val current = result ?: return
+        if (bubbles.size > 1 && selectedText != null) result = current.copy(filledAt = boundary)
+    }
+
+    /** Filling the editor does not prove a send. Advance only after seeing the outgoing bubble in this chat. */
+    fun resumeBubbles(page: ReplyContext, editorText: String) {
+        val current = result ?: return
+        val anchor = current.filledAt ?: return
+        if (editorText.isNotEmpty() || page.talker != current.context.talker || !canUse) return
+        val sent = page.messages.filter { it.id > anchor }.singleOrNull() ?: return
+        if (sent.id != page.latestLoadedId || !sent.ownPlainText || sent.speaker != "我") return
+        // A different outgoing text may be the user's edit. Let them choose what (if anything) follows.
+        val next = if (sent.text == selectedText) selectedBubble + 1 else -1
+        result = current.copy(selectedBubble = next, filledAt = null, continuedAt = sent.id)
     }
 
     fun accept(context: ReplyContext, suggestion: ReplySuggestion, direction: String, focusMessageId: Long?,

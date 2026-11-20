@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <permission android:name="dev.jev.wechatmood.permission.SYNC_SETTINGS" android:protectionLevel="signature" />
     <uses-permission android:name="dev.jev.wechatmood.permission.SYNC_SETTINGS" />
     <queries><package android:name="com.tencent.mm" /></queries>
@@ -39,6 +40,8 @@
             android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
         <activity android:name=".ui.MyVoiceActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
+        <activity android:name=".ui.ReplyWeatherRefreshActivity" android:exported="false"
+            android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Material.Light.Dialog.Alert" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

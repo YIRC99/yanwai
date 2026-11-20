@@ -40,6 +40,13 @@ class ReplyStreamTest {
         assertEquals("最推荐的候选", ReplyHttpClient.firstReply("{\"replies\":[\"最推荐的候选\""))
     }
 
+    @Test fun `only the complete first bubble is previewed from a nested candidate`() {
+        assertNull(ReplyHttpClient.firstReply("""{"replies": [ [ "还没写完"""))
+        assertEquals("到啦", ReplyHttpClient.firstReply("""{"replies": [ [ "到啦", "在楼下"""))
+        assertEquals("行\n呀", ReplyHttpClient.firstReply("""{"replies":[["行\n呀"]]"""))
+        assertNull(ReplyHttpClient.firstReply("""{"replies":[[],["第二组"]]"""))
+    }
+
     @Test fun `incomplete string yields nothing`() {
         assertNull(ReplyHttpClient.firstReply("{\"replies\":[\"还没写完"))
         assertNull(ReplyHttpClient.firstReply("{\"reason\":\"没有候选\""))

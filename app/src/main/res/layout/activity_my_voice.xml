@@ -36,7 +36,12 @@
             android:minHeight="48dp" android:maxLines="2" android:maxLength="500" android:inputType="textMultiLine"
             android:importantForAutofill="no" android:saveEnabled="false" android:hint="输入一句想试回的来信" />
         <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
-            <TextView android:id="@+id/example" style="@style/Yanwai.Body" android:paddingVertical="12dp" android:textIsSelectable="true" android:accessibilityLiveRegion="polite" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                <TextView android:id="@+id/example" style="@style/Yanwai.Body" android:visibility="gone"
+                    android:paddingVertical="12dp" android:accessibilityLiveRegion="polite" />
+                <LinearLayout android:id="@+id/previewChoices" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:orientation="vertical" />
+            </LinearLayout>
         </ScrollView>
         <com.google.android.material.button.MaterialButton android:id="@+id/preview" style="@style/Yanwai.Button" android:text="生成试回" />
     </LinearLayout>

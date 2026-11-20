@@ -20,6 +20,8 @@ class ReplyProtocolTest {
         val input = JSONObject(messages.getJSONObject(1).getString("content"))
         assertEquals("想看电影", input.getString("draft"))
         assertEquals("自然一点", input.getString("direction"))
+        assertTrue(input.getJSONObject("ambient").getString("local_time").isNotBlank())
+        assertFalse(input.getJSONObject("ambient").has("my_nearby_weather"))
         assertEquals("对方", input.getJSONArray("messages").getJSONObject(0).getString("speaker"))
         assertTrue(input.getJSONArray("messages").getJSONObject(0).getString("time").contains("2023"))
     }
@@ -57,6 +59,35 @@ class ReplyProtocolTest {
                 ReplyProtocol.parse(envelope("""{"replies":$parts,"reply":"不要静默退回这条"}"""))
             }
         }
+    }
+
+    @Test fun `candidates retain individual bubbles but legacy newlines stay within one bubble`() {
+        val result = ReplyProtocol.parse(envelope("""{"replies":[[" 收到 ","等我一下"],["行"],"上半句\n下半句"]}"""))
+        assertEquals(listOf("收到\n等我一下", "行", "上半句\n下半句"), result.parts)
+        assertEquals(listOf("收到", "等我一下"), result.bubbles(0))
+        assertEquals(listOf("行"), result.bubbles(1))
+        assertEquals(listOf("上半句\n下半句"), result.bubbles(2))
+        for (bad in listOf("[[]]", """[["好", " "]]""", """[["好", 2]]""", """[[["好"]]]""")) {
+            assertThrows(IllegalStateException::class.java) { ReplyProtocol.parse(envelope("""{"replies":$bad}""")) }
+        }
+    }
+
+    @Test fun `a saved style and original chat turns are supplied together`() {
+        fun own(id: Long, text: String, plain: Boolean = true) = ReplyMessage(id, "我", id * 1000, text, ownPlainText = plain)
+        val page = context.copy(messages = listOf(ReplyMessage(1, "对方", 1000, "到了没"),
+            own(2, "快了"), own(3, "楼下了"), ReplyMessage(4, "对方", 4000, "行不行"), own(5, "好"),
+            own(6, "模型写的"), own(7, "引用里的", false)), personalStyle = "喜欢短句", generatedStyleTexts = setOf("模型写的"))
+        val input = ReplyProtocol.evidence(page, "", "")
+        val examples = input.getJSONArray("style_examples")
+        assertEquals(2, examples.length())
+        assertEquals("到了没", examples.getJSONObject(0).getString("incoming"))
+        assertEquals(listOf("快了", "楼下了"), examples.getJSONObject(0).getJSONArray("my_bubbles").let { list ->
+            (0 until list.length()).map(list::getString)
+        })
+        assertEquals("好", examples.getJSONObject(1).getJSONArray("my_bubbles").getString(0))
+        assertFalse(examples.toString().contains("引用里的"))
+        assertFalse(examples.toString().contains("模型写的"))
+        assertEquals("喜欢短句", input.getString("personal_style"))
     }
 
     @Test fun `http carries selected relationship and returns individual messages`() = runBlocking {

@@ -39,6 +39,7 @@ import androidx.core.widget.doAfterTextChanged
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
+    private lateinit var environmentUi: dev.jev.wechatmood.ui.ReplyEnvironmentUi
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val recentLogs by lazy { dev.jev.wechatmood.ui.RecentLogsUi(binding.logEntries) }
     private lateinit var updateNotice: UpdateNotice
@@ -78,6 +79,7 @@ class MainActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        environmentUi = dev.jev.wechatmood.ui.ReplyEnvironmentUi(this, binding, uiScope)
         binding.toolbar.title = getString(R.string.app_title_version, BuildConfig.VERSION_NAME)
         onBackPressedDispatcher.addCallback(this, backToHome)
         dev.jev.wechatmood.ui.ReplySettingsUi(this, binding.replySettings, modelDrafts.reply, uiScope, ::openHelp)
@@ -266,6 +268,12 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("show_reply_environment", false)) openPage(R.id.replyPanel)
+    }
+
     override fun onResume() {
         super.onResume()
         refresh()
@@ -280,11 +288,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        environmentUi.onStart()
         getSharedPreferences(SettingsProvider.RUNTIME_FILE, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(stateListener)
         getSharedPreferences(ModulePrefs.FILE_NAME, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(stateListener)
     }
 
     override fun onStop() {
+        environmentUi.onStop()
         binding.root.removeCallbacks(refreshAfterSettings)
         getSharedPreferences(SettingsProvider.RUNTIME_FILE, MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(stateListener)
         getSharedPreferences(ModulePrefs.FILE_NAME, MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(stateListener)
@@ -526,7 +536,7 @@ class MainActivity : AppCompatActivity() {
             if (positions?.size == saved.size) {
                 saved.forEachIndexed { i, id -> pagePositions[id] = positions[i] }
             }
-        } else if (intent.getBooleanExtra("reply_tab", false)) {
+        } else if (intent.getBooleanExtra("reply_tab", false) || intent.getBooleanExtra("show_reply_environment", false)) {
             pageStack.add(R.id.replyPanel)
         }
         val rootItem = if (pageStack.first() == R.id.aboutPanel) R.id.tabAbout else R.id.tabHome
@@ -536,6 +546,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderPage() {
         val id = currentPage
+        environmentUi.onPage(id == R.id.replyPanel)
         currentFocus?.clearFocus()
         (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
             .hideSoftInputFromWindow(binding.root.windowToken, 0)

@@ -4,8 +4,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-data class LessonTurn(val speaker: String, val text: String) {
+data class LessonTurn(val speaker: String, val text: String, val time: Long = 0) {
     fun encode(): JSONObject = JSONObject().put("speaker", speaker).put("text", text)
+        .apply { if (time > 0) put("time", time) }
 }
 
 data class VoiceLesson(
@@ -33,13 +34,13 @@ data class VoiceLesson(
             val turns = page.messages.takeLast(page.requestedMessages).map {
                 val speaker = when {
                     it.speaker != "我" -> "对方"
-                    generated(it.text) -> "我（AI候选）"
+                    it.id in page.generatedMessageIds || it.text.trim() in page.generatedStyleTexts || generated(it.text) -> "我（AI候选）"
                     it.voiceState == dev.jev.wechatmood.voice.VoiceState.FAILED -> "我（未转写）"
                     it.voice != null -> "我（语音转写）"
                     !it.ownPlainText -> "我（上下文）"
                     else -> "我"
                 }
-                LessonTurn(speaker, it.text)
+                LessonTurn(speaker, it.text, it.time)
             }
             require(turns.any { (it.speaker == "我" || it.speaker == "我（语音转写）") && it.text.isNotBlank() }) { "这段聊天里没有可学习的本人发言，可增加聊天条数" }
             return VoiceLesson(UUID.randomUUID().toString(), System.currentTimeMillis(), page.requestedMessages,
@@ -51,7 +52,7 @@ data class VoiceLesson(
             return VoiceLesson(obj.getString("id"), obj.getLong("created"), obj.getInt("limit"), obj.getInt("count"),
                 obj.getString("model"), obj.getString("endpoint"), (0 until turns.length()).map { i ->
                     val turn = turns.getJSONObject(i)
-                    LessonTurn(turn.getString("speaker"), turn.getString("text"))
+                    LessonTurn(turn.getString("speaker"), turn.getString("text"), turn.optLong("time", 0))
                 }, obj.getString("summary"), obj.getString("error"))
         }
     }

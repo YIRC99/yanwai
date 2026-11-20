@@ -43,8 +43,15 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
     private var talker: String? = null
     private var dialog: Dialog? = null
     private var snapshot: ReplyContext? = null
-    private var newMessageNotice: TextView? = null
+    private var onChatBoundary: ((Long, Boolean) -> Unit)? = null
     private var invalidateRequest: (() -> Unit)? = null
+
+    // Android pauses the host while Yanwai obtains a foreground-only location fix.
+    // Restore the drawer, never a generation/send action, after verifying the same owner.
+    private class WeatherReturn(val activity: java.lang.ref.WeakReference<Activity>,
+        val source: java.lang.ref.WeakReference<ReplyHostUi>, val talker: String, val account: String,
+        val focusId: Long?, val image: String?, val generation: String)
+    private companion object { var weatherReturn: WeatherReturn? = null }
 
     fun update(currentTalker: String?) {
         if (dialog?.isShowing == true && savingRoleWindow !== dialog && drawerRolesRevision != ModulePrefs.analysisSettings()?.rolesRevision) hide()
@@ -53,6 +60,14 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         }
         if (currentTalker == null) return
         plusEntry.update(footer())
+        val returning = weatherReturn
+        if (returning != null && returning.source.get() !== this) {
+            weatherReturn = null
+            if (returning.activity.get() === activity && returning.talker == currentTalker &&
+                returning.generation == ModulePrefs.analysisSettings()?.generation) {
+                openDrawer(returning.focusId, returning.image, returning.account)
+            }
+        }
         if (dialog?.isShowing == true) {
             if (!ModulePrefs.canGenerateReply &&
                 (job?.isActive == true || historyJob?.isActive == true)) {
@@ -64,7 +79,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
     private fun updateNotice() {
         val captured = snapshot ?: return
         val latest = MessageSniffer.replyBoundary() ?: return
-        newMessageNotice?.visibility = if (latest != captured.latestLoadedId && captured.messages.none { it.id == latest }) View.VISIBLE else View.GONE
+        onChatBoundary?.invoke(latest, latest != captured.latestLoadedId && captured.messages.none { it.id == latest })
     }
     private var footerRef: java.lang.ref.WeakReference<View>? = null
     private var editorRef: java.lang.ref.WeakReference<EditText>? = null
@@ -91,7 +106,10 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         return found
     }
 
-    fun open(focusMessageId: Long? = null, imageDataUri: String? = null): Boolean {
+    fun open(focusMessageId: Long? = null, imageDataUri: String? = null) =
+        openDrawer(focusMessageId, imageDataUri, null)
+
+    private fun openDrawer(focusMessageId: Long?, imageDataUri: String?, returningAccount: String?): Boolean {
         val selectedTalker = talker ?: return false
         if (MessageSniffer.currentReplyTalker() != selectedTalker) return false
         if (dialog?.isShowing == true || openingJob?.isActive == true) return true
@@ -110,10 +128,17 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 val rolesRevision = ModulePrefs.analysisSettings()?.rolesRevision
                 check(generation != null) { "设置尚未连接" }
                 val account = withContext(Dispatchers.IO) { ReplyDatabaseHistory.replyAccount(live) }
+                if (returningAccount != null && returningAccount != account) return@launch
                 val owner = ReplyIdentityOwner(epoch, account, selectedTalker)
                 val identity = owner.key?.let { ReplyIdentityBridge.load(activity, it) } ?: ReplyIdentitySetting()
                 val background = owner.key?.let { ReplyIdentityBridge.loadBackground(activity, it) } ?: ContactBackground()
                 val preferredLimit = ReplyLimitBridge.load(activity, account)
+                val saved = history.recall(selectedTalker, focusMessageId, owner.historyScope)
+                val continuing = saved?.let { it.suggestion.bubbles(it.selectedPart).size > 1 &&
+                    (it.filledAt != null || it.continuedAt != null) } == true
+                val refresh = if (returningAccount == null && account != null && !continuing) {
+                    withContext(Dispatchers.IO) { MyVoiceBridge.weatherRefresh(activity) }
+                } else null
                 ensureActive()
                 if (generation != ModulePrefs.analysisSettings()?.generation || rolesRevision != ModulePrefs.analysisSettings()?.rolesRevision) return@launch
                 if (!owner.isCurrent(ReplyDatabaseHistory.pendingAccountScope(), MessageSniffer.currentReplyTalker())) return@launch
@@ -124,6 +149,25 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     !owner.acceptsAccount(latestAccount)) return@launch
                 // All reads finish before the editor is created, so a late load cannot erase typed text.
                 openResolved(focusMessageId, live, owner, identity, preferredLimit, background, imageDataUri)
+                if (refresh != null && account != null && dialog?.isShowing == true && !activity.isFinishing &&
+                    activity.window.decorView.windowVisibility == View.VISIBLE) {
+                    val pending = WeatherReturn(java.lang.ref.WeakReference(activity), java.lang.ref.WeakReference(this@ReplyHostUi),
+                        selectedTalker, account, focusMessageId, imageDataUri, generation)
+                    weatherReturn = pending
+                    try {
+                        val options = if (android.os.Build.VERSION.SDK_INT >= 34) {
+                            android.app.ActivityOptions.makeBasic().apply {
+                                pendingIntentBackgroundActivityStartMode = android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                            }.toBundle()
+                        } else null
+                        activity.startIntentSender(refresh.intentSender, null, 0, 0, 0, options)
+                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                            if (weatherReturn === pending) weatherReturn = null
+                        }, 15_000L)
+                    } catch (_: Exception) {
+                        weatherReturn = null
+                    }
+                }
             } catch (e: CancellationException) { throw e }
             catch (error: Exception) {
                 MoodLog.e("REPLY_SETTINGS_READ_FAILED", error)
@@ -160,8 +204,11 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         if (captured.talker != selectedTalker) return false
         val initialEditor = editor()
         if (remembered == null && initialEditor == null) { toast("请先切换到文字输入"); return true }
+        if (initialEditor != null) composition.resumeBubbles(live, initialEditor.text.toString())
         val focusId = remembered?.focusMessageId ?: focusMessageId
-        snapshot = reference.context
+        snapshot = reference.context?.let { page ->
+            composition.result?.continuedAt?.let { page.copy(latestLoadedId = it) } ?: page
+        }
         initialEditor?.let { (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
             ?.hideSoftInputFromWindow(it.windowToken, 0) }
         val theme = ReplyTheme(activity)
@@ -358,7 +405,8 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             streamCard.visibility = View.GONE
         }
         val stale = action("有新消息 · 重新读取", quiet = true)
-        stale.visibility = View.GONE; newMessageNotice = stale
+        stale.visibility = View.GONE
+        var drawerBoundary = live.latestLoadedId
         results.addView(stale, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
         val suggestions = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         results.addView(suggestions)
@@ -371,16 +419,32 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         scroll.addView(results)
         body.addView(scroll, LinearLayout.LayoutParams(-1, -2, 1f))
         body.addView(generateButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        fun fillIntoEditor(text: String) {
+        fun fillIntoEditor(text: String, replaceDraft: String? = null) {
             if (!ownsDrawer()) { window.dismiss(); return }
             val input = editor() ?: run { toast("请先切换到文字输入"); return }
             val previous = input.text?.toString().orEmpty()
+            if (replaceDraft != null && replaceDraft != previous) { toast("输入框已变化，请重新选择"); return }
+            val split = composition.bubbles.size > 1
+            val boundary = if (split) MessageSniffer.replyBoundary() else null
+            if (split && (boundary == null || boundary != composition.fillBoundary)) {
+                toast("聊天有更新，请重新读取后再生成"); return
+            }
+            if (previous.isNotBlank() && previous != text && replaceDraft == null && (split || remembered?.filledAt != null)) {
+                detailDialog?.dismiss()
+                detailDialog = AlertDialog.Builder(activity).setTitle("换掉输入框里的草稿？")
+                    .setMessage("原草稿会复制到剪贴板。")
+                    .setNegativeButton("保留草稿", null)
+                    .setPositiveButton("替换") { _, _ -> fillIntoEditor(text, previous) }.show()
+                return
+            }
             if (previous.isNotBlank() && previous != text) {
                 (activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                     .setPrimaryClip(ClipData.newPlainText("言外原草稿", previous))
             }
             input.setText(text)
-            MyVoiceBridge.remember(activity, owner.account, text)
+            MyVoiceBridge.remember(activity, owner.account, selectedTalker, text)
+            if (boundary != null) composition.markFilled(boundary)
+            remember()
             input.setSelection(input.length())
             input.requestFocus()
             runCatching {
@@ -391,7 +455,8 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             runCatching { window.dismiss() }
         }
         val fill = action("填入微信", primary = true) {
-            composition.selectedText?.let { fillIntoEditor(it) }
+            if (composition.result?.filledAt != null && !editor()?.text.isNullOrEmpty()) window.dismiss()
+            else composition.selectedText?.let { fillIntoEditor(it) }
         }
         val copy = action("复制") {
             if (ownsDrawer()) composition.selectedText?.let { text ->
@@ -490,10 +555,29 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             saveIdentityButton.text = if (identitySaving) "保存中…" else "保存角色"
             regenerate.isEnabled = canRequest
             regenerate.text = if (composition.result?.topics == null) "重新生成" else "换个话题"
-            fill.isEnabled = drawerState.canUse(working, dirtyRole)
-            copy.isEnabled = fill.isEnabled
+            val split = composition.bubbles.size > 1
+            val returnToDraft = split && composition.result?.filledAt != null && !editor()?.text.isNullOrEmpty()
+            val chatChanged = split && drawerBoundary != composition.fillBoundary
+            fill.text = when {
+                !split -> "填入微信"
+                returnToDraft -> "返回草稿"
+                chatChanged -> "聊天已更新"
+                composition.selectedBubble < 0 -> "点选一条"
+                composition.selectedText == null && composition.canUse -> "已发完"
+                else -> "填入第 ${composition.selectedBubble + 1} 条"
+            }
+            copy.isEnabled = drawerState.canUse(working, dirtyRole) && composition.selectedText != null
+            fill.isEnabled = copy.isEnabled && (returnToDraft || !chatChanged)
+            copy.text = if (split) "复制此条" else "复制"
             state.visibility = if (state.text.isBlank()) View.GONE else View.VISIBLE
             if (window.isShowing) fitWindow()
+        }
+        onChatBoundary = { latest, changed ->
+            stale.visibility = if (changed) View.VISIBLE else View.GONE
+            if (drawerBoundary != latest) {
+                drawerBoundary = latest
+                controls(busy)
+            }
         }
         fun scrollToTop() = scroll.post { if (ownsDrawer()) scroll.scrollTo(0, 0) }
         modes.reply.setOnClickListener { drawerState.topicsMode = false; failed = false; controls(false) }
@@ -511,13 +595,15 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             topicTitle.text = batch?.let { "${it.current.title} · ${it.shownCount}/${it.items.size}" }
             topicTitle.visibility = if (batch == null) View.GONE else View.VISIBLE
             val choices = result.suggestion.parts
-            choices.forEachIndexed { index, text ->
+            choices.indices.forEach { index ->
                 if (index > 0) parts.addView(line(), LinearLayout.LayoutParams(-1, 1))
-                parts.addView(drawer.candidate(text, index, choices.size, composition.selectedPart == index) {
+                parts.addView(drawer.candidate(result.suggestion.bubbles(index), index, choices.size,
+                    composition.selectedPart == index, composition.selectedBubble) { bubble ->
                     if (!busy && ownsDrawer()) {
-                        composition.select(index)
+                        composition.select(index, bubble)
                         remember()
                         renderParts()
+                        controls(false)
                     }
                 }, LinearLayout.LayoutParams(-1, -2))
             }
@@ -864,8 +950,8 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             job = scope.launch {
                 try {
                     if (!verifyAccount()) { window.dismiss(); return@launch }
-                    val personalStyle = if (findTopics) "" else withContext(Dispatchers.IO) {
-                        runCatching { MyVoiceBridge.active(activity, owner.account) }.getOrDefault("")
+                    val writingContext = if (findTopics) current else withContext(Dispatchers.IO) {
+                        MyVoiceBridge.forReply(activity, owner.account, current)
                     }
                     val knowledge = withContext(Dispatchers.IO) {
                         ReplyKnowledge.loadFor(activity, relationship,
@@ -882,7 +968,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     val topics = if (findTopics) client.findTopics(config, current, baselineDraft, notes, knowledge, relationship,
                         requireNotNull(time), previousTopics, customRelationship) else null
                     // 流式：第一条候选写完整就先显示在状态栏，不必等 3–5 条全部生成。
-                    val suggestion = if (findTopics) null else client.generate(config, current.copy(personalStyle = personalStyle), baselineDraft, direction,
+                    val suggestion = if (findTopics) null else client.generate(config, writingContext, baselineDraft, direction,
                         knowledge, previous, focusId, relationship, customRelationship) { partial ->
                         activity.runOnUiThread {
                             if (job?.isActive == true && ownsDrawer() &&
@@ -935,6 +1021,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 if (result.topics == null) menu.add(0, 2, 1, "更简短").isEnabled = fill.isEnabled
                 menu.add(0, 3, 2, "查看参考消息")
                 if (result.suggestion.reason.isNotBlank()) menu.add(0, 4, 3, "查看建议理由")
+                menu.add(0, 5, 4, "位置与天气")
                 setOnMenuItemClickListener { item ->
                     if (busy || !ownsDrawer()) return@setOnMenuItemClickListener false
                     when (item.itemId) {
@@ -942,6 +1029,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                         2 -> generate(instruction.text.toString() + "\n保持原意，更简短一点")
                         3 -> showEvidence(result.context)
                         4 -> showDetail("建议理由", result.suggestion.reason)
+                        5 -> openSettings(environment = true)
                     }
                     true
                 }
@@ -949,7 +1037,10 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         }
         generateButton.setOnClickListener { requestSuggestions(drawerState.topicsMode) }
         regenerate.setOnClickListener { requestSuggestions(composition.result?.topics != null, regenerate = true) }
-        stale.setOnClickListener { prepareHistory(composition.historyLimit) }
+        stale.setOnClickListener {
+            drawerState.edit()
+            prepareHistory(composition.historyLimit)
+        }
         renderParts(); controls(false)
         window.setContentView(body)
         window.setOnDismissListener {
@@ -958,7 +1049,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             if (dialog !== window) return@setOnDismissListener
             remember(); job?.cancel(); historyJob?.cancel(); reference.cancel(); session.cancel()
             progress.showLoading(null)
-            if (dialog === window) { dialog = null; newMessageNotice = null; snapshot = null; invalidateRequest = null }
+            if (dialog === window) { dialog = null; onChatBoundary = null; snapshot = null; invalidateRequest = null }
         }
         window.window?.apply {
             setBackgroundDrawableResource(android.R.color.transparent); setGravity(Gravity.BOTTOM)
@@ -992,9 +1083,9 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         return "$source\n${contextSummary(context)}\n\n" +
             context.messages.joinToString("\n\n") { "${it.speaker} · ${ReplyProtocol.formatTime(it.time)}${if (it.voice != null) " · 语音转写" else ""}\n${it.text}" }
     }
-    private fun openSettings() = runCatching {
+    private fun openSettings(environment: Boolean = false) = runCatching {
         activity.startActivity(Intent().setComponent(ComponentName("dev.jev.wechatmood", "dev.jev.wechatmood.MainActivity"))
-            .putExtra("reply_tab", true))
+            .putExtra("reply_tab", true).putExtra("show_reply_environment", environment))
     }.onFailure { toast("请从桌面打开言外，进入回复建议") }
     fun hide() {
         plusEntry.clear()

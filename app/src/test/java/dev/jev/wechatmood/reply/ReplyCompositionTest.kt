@@ -6,6 +6,53 @@ import org.junit.Test
 class ReplyCompositionTest {
     private val context = ReplyContext("alice", listOf(ReplyMessage(1, "对方", 1, "明天见")))
     private val suggestion = ReplySuggestion(listOf("好呀", "明天见"), "回应约定")
+    private val split = ReplySuggestion.fromBubbles(listOf(listOf("好呀", "明天见"), listOf("行")), "")
+
+    private fun afterFill() = ReplyComposition().apply {
+        accept(context, split, "", null, ReplyRelationship.UNSPECIFIED)
+        markFilled(context.latestLoadedId)
+    }
+
+    @Test fun `only a confirmed send advances a split reply when reopened`() {
+        val local = afterFill()
+        val outgoing = ReplyMessage(2, "我", 2, "好呀", ownPlainText = true)
+        val sent = ReplyContext("alice", context.messages + outgoing)
+        val restored = ReplyComposition(local.result)
+        restored.resumeBubbles(sent, "好呀")
+        assertEquals("好呀", restored.selectedText)
+        restored.resumeBubbles(context, "")
+        assertEquals("好呀", restored.selectedText)
+        restored.resumeBubbles(sent, "")
+        assertEquals("明天见", restored.selectedText)
+        assertEquals(2L, restored.fillBoundary)
+        restored.markFilled(2)
+        restored.resumeBubbles(ReplyContext("alice", sent.messages + outgoing.copy(id = 3, text = "明天见")), "")
+        assertNull(restored.selectedText)
+        restored.select(1)
+        assertEquals("行", restored.selectedText)
+    }
+
+    @Test fun `new incoming messages and other chat or account never advance a sequence`() {
+        val local = afterFill()
+        val outgoing = ReplyMessage(2, "我", 2, "好呀", ownPlainText = true)
+        val incoming = ReplyMessage(3, "对方", 3, "那晚上呢")
+        local.resumeBubbles(ReplyContext("bob", listOf(outgoing)), "")
+        local.resumeBubbles(ReplyContext("alice", listOf(outgoing, incoming)), "")
+        local.resumeBubbles(ReplyContext("alice", listOf(incoming.copy(id = 2), outgoing.copy(id = 3))), "")
+        assertEquals(1L, local.fillBoundary)
+        assertEquals("好呀", local.selectedText)
+        val history = ReplyHistory()
+        history.remember(local.result!!, "accountA")
+        assertNull(history.recall("alice", accountScope = "accountB"))
+    }
+
+    @Test fun `edited outgoing text lets the user pick the next bubble explicitly`() {
+        val local = afterFill()
+        local.resumeBubbles(ReplyContext("alice", listOf(ReplyMessage(2, "我", 2, "好诶", ownPlainText = true))), "")
+        assertNull(local.selectedText)
+        local.select(0, 1)
+        assertEquals("明天见", local.selectedText)
+    }
 
     @Test fun `old reply is not a source of contact identity`() {
         val old = RememberedReply(context, suggestion, relationship = ReplyRelationship.FRIEND)

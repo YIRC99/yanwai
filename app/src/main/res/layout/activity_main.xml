@@ -77,6 +77,20 @@
                         </LinearLayout>
                         <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_chevron" android:importantForAccessibility="no" />
                     </LinearLayout>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp" android:padding="14dp" android:orientation="vertical" android:background="@drawable/surface_panel">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+                            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+                                <TextView style="@style/Yanwai.Body" android:textSize="16sp" android:fontFamily="sans-serif-medium" android:text="当地天气" />
+                                <TextView android:id="@+id/environmentStatus" style="@style/Yanwai.Caption" android:accessibilityLiveRegion="polite" />
+                            </LinearLayout>
+                            <com.google.android.material.button.MaterialButton android:id="@+id/environmentAction" style="@style/Yanwai.Button.Text"
+                                android:layout_width="wrap_content" android:text="启用" />
+                        </LinearLayout>
+                        <TextView style="@style/Yanwai.Caption" android:text="言外在前台用大致位置查询附近天气。城市和天气会随回复请求提供给模型；未授权时只附上手机时间。" />
+                        <TextView android:id="@+id/weatherCredit" style="@style/Yanwai.Caption" android:minHeight="40dp" android:gravity="center_vertical"
+                            android:clickable="true" android:focusable="true" android:textColor="@color/text_primary" android:text="天气数据 · Open-Meteo ↗" />
+                    </LinearLayout>
                     <include android:id="@+id/roleManager" layout="@layout/role_manager" />
                     <com.google.android.material.button.MaterialButton android:id="@+id/replyHelp" style="@style/Yanwai.Button.Text" android:text="查看微信使用指南" />
                 </LinearLayout>

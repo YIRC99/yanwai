@@ -121,7 +121,7 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
     }
 
     /**
-     * SSE 逐段读取。第一个候选一旦完整就先回调给界面，不必等整组 3–5 条都生成完。
+     * SSE 逐段读取。第一组的第一个气泡一旦完整就先回调给界面，不必等整组 3–5 条都生成完。
      * 返回体拼成普通 Chat Completions 响应，复用 [ReplyProtocol.parse] 与截断判断。
      */
     private fun streamBody(body: ResponseBody, onPartial: ((String) -> Unit)?): String {
@@ -165,38 +165,23 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
             .put("finish_reason", if (truncated) "length" else "stop"))).toString()
     }
 
-    /** 从还没写完的 JSON 里取出第一个已经闭合的 replies 元素。 */
     companion object {
+        private val firstBubbleStart = Regex("\"replies\"\\s*:\\s*\\[\\s*(?:\\[\\s*)?\"")
+
+        /** Read only the first complete string. Its closing candidate/array may arrive in later SSE frames. */
         internal fun firstReply(buffer: CharSequence): String? {
-        val key = buffer.indexOf("\"replies\"")
-        if (key < 0) return null
-        var index = buffer.indexOf('[', key)
-        if (index < 0) return null
-        index++
-        while (index < buffer.length && buffer[index].isWhitespace()) index++
-        if (index >= buffer.length || buffer[index] != '"') return null
-        index++
-        val out = StringBuilder()
-        while (index < buffer.length) {
-            when (val ch = buffer[index]) {
-                '\\' -> {
-                    if (index + 1 >= buffer.length) return null
-                    when (val next = buffer[index + 1]) {
-                        'n', 'r', 't', 'b', 'f' -> out.append(' ')
-                        'u' -> {
-                            if (index + 5 >= buffer.length) return null
-                            val code = buffer.substring(index + 2, index + 6).toIntOrNull(16) ?: return null
-                            out.append(code.toChar())
-                            index += 4
-                        }
-                        else -> out.append(next)
+            val start = firstBubbleStart.find(buffer)?.range?.last ?: return null
+            var index = start + 1
+            while (index < buffer.length) {
+                when (buffer[index]) {
+                    '\\' -> index += 2
+                    '"' -> {
+                        val token = buffer.substring(start, index + 1)
+                        return runCatching { JSONArray("[$token]").getString(0).trim() }.getOrNull()?.takeIf(String::isNotBlank)
                     }
-                    index += 2
+                    else -> index++
                 }
-                '"' -> return out.toString().trim().takeIf { it.isNotEmpty() }
-                else -> { out.append(ch); index++ }
             }
-        }
             return null
         }
     }

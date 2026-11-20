@@ -23,6 +23,34 @@ class VoiceEvidenceTest {
         assertTrue(observed.getJSONObject("recurring_endings").length() == 0)
     }
 
+    @Test fun learningAndReplyExamplesDoNotJoinMessagesHoursApartOrLearnAShortAiBubble() {
+        val page = ReplyContext("friend", listOf(
+            ReplyMessage(1, "对方", 1_000, "到了吗"),
+            ReplyMessage(2, "我", 2_000, "还没呀", ownPlainText = true),
+            ReplyMessage(3, "我", 4_000, "快了", ownPlainText = true),
+            ReplyMessage(4, "我", 3_604_000, "我还在外面", ownPlainText = true),
+            ReplyMessage(5, "我", 3_605_000, "行", ownPlainText = true)
+        ), generatedMessageIds = setOf(5L))
+        val samples = VoiceTurns.examples(page)
+        assertEquals(2, samples.length())
+        assertEquals(2, samples.getJSONObject(0).getJSONArray("my_bubbles").length())
+        assertEquals(1, samples.getJSONObject(1).getJSONArray("my_bubbles").length())
+        val config = ReplySettings.fromInput("https://example.com", "key", "model")
+        val lesson = VoiceLesson.create(page, config) { false }
+        val restored = VoiceLesson.decode(lesson.encode())
+        assertEquals(lesson, restored)
+        assertEquals("我（AI候选）", restored.turns.last().speaker)
+        val observed = VoiceStylePrompt.observations(restored.turns, true)
+        assertEquals(3, observed.getInt("written_messages"))
+        assertEquals(1, observed.getInt("multi_bubble_runs"))
+        assertEquals(1, observed.getJSONObject("bubbles_per_turn").getInt("1"))
+        assertEquals(1, observed.getJSONObject("bubbles_per_turn").getInt("2"))
+        val oldQueueEntry = lesson.encode()
+        val oldTurns = oldQueueEntry.getJSONArray("turns")
+        for (index in 0 until oldTurns.length()) oldTurns.getJSONObject(index).remove("time")
+        assertEquals(lesson.turns.map { it.copy(time = 0) }, VoiceLesson.decode(oldQueueEntry).turns)
+    }
+
     @Test fun contrastingWritersProduceDifferentEvidenceWithoutBorrowingTheOtherPersonsHabits() {
         val terse = listOf(LessonTurn("对方", "哈哈哈哈！"), LessonTurn("我", "行"), LessonTurn("我", "到啦🙂"))
         val detailed = listOf(LessonTurn("我", "我把东西都整理好了，等你方便的时候再过来。"),

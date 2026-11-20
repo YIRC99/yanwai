@@ -7,6 +7,8 @@ import android.view.WindowManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -18,6 +20,8 @@ import com.google.android.material.tabs.TabLayout
 import java.text.DateFormat
 import java.util.Date
 import dev.jev.wechatmood.core.MyVoiceTasks
+import dev.jev.wechatmood.core.ReplyEnvironment
+import dev.jev.wechatmood.R
 import dev.jev.wechatmood.databinding.ActivityMyVoiceBinding
 import dev.jev.wechatmood.reply.*
 import kotlinx.coroutines.*
@@ -222,6 +226,8 @@ class MyVoiceActivity : AppCompatActivity() {
         previewJob?.cancel()
         previewJob = null
         ui.example.text = ""
+        ui.example.isVisible = false
+        ui.previewChoices.removeAllViews()
         ui.preview.isEnabled = key.isNotBlank() && ui.incoming.text.isNotBlank() && currentText().isNotBlank()
     }
 
@@ -316,15 +322,44 @@ class MyVoiceActivity : AppCompatActivity() {
         hideKeyboard()
         clearPreview()
         ui.example.text = "正在试回…"
+        ui.example.isVisible = true
         ui.preview.isEnabled = false
         previewJob = scope.launch {
             try {
-                val page = ReplyContext("preview", listOf(ReplyMessage(1, "对方", 0, message)), personalStyle = style)
+                val page = ReplyContext("preview", listOf(ReplyMessage(1, "对方", 0, message)), personalStyle = style,
+                    ambient = ReplyEnvironment.snapshot(this@MyVoiceActivity))
                 val reply = ReplyHttpClient().generate(config, page, "", "", "")
-                if (key == account && currentText().trim() == style) ui.example.text = reply.parts.joinToString("\n\n")
+                if (key == account && currentText().trim() == style) showPreview(reply)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { if (key == account) ui.example.text = e.message ?: "试回失败" }
             finally { if (isActive) ui.preview.isEnabled = currentText().isNotBlank() && ui.incoming.text.isNotBlank() }
+        }
+    }
+
+    private fun showPreview(reply: ReplySuggestion) {
+        ui.example.isVisible = false
+        val list = ui.previewChoices
+        list.removeAllViews()
+        fun dp(value: Int) = (resources.displayMetrics.density * value + .5f).toInt()
+        for (index in reply.parts.indices) {
+            val bubbles = reply.bubbles(index)
+            list.addView(TextView(this).apply {
+                text = "回复 ${index + 1} · ${bubbles.size} 条"
+                setTextColor(getColor(R.color.text_secondary))
+                textSize = 13f
+                setPadding(0, dp(14), 0, dp(4))
+            })
+            for (bubble in bubbles) {
+                val message = TextView(this).apply {
+                    text = bubble
+                    textSize = 16f
+                    setTextColor(getColor(R.color.text_primary))
+                    setBackgroundResource(R.drawable.surface_panel)
+                    setPadding(dp(12), dp(8), dp(12), dp(8))
+                    setTextIsSelectable(true)
+                }
+                list.addView(message, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) })
+            }
         }
     }
 
