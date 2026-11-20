@@ -14,7 +14,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.button.MaterialButton
+import com.google.android.material.tabs.TabLayout
 import java.text.DateFormat
 import java.util.Date
 import dev.jev.wechatmood.core.MyVoiceTasks
@@ -27,11 +27,22 @@ class MyVoiceActivity : AppCompatActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var keys = emptyList<String>()
     private var key = ""
-    private var original = ""
+    private var tab = 0
+    private var editing = false
+    private var editingDraft = ""
     private var previewJob: Job? = null
     private val edits = mutableMapOf<String, String>()
+    private val draftOrigins = mutableMapOf<String, String>()
+    private var shown = MyVoice()
+    private var shownAccount = ""
+    private var shownText = ""
+    private var lessons = emptyList<VoiceLesson>()
     private val prefs by lazy { getSharedPreferences(MyVoiceTasks.FILE, MODE_PRIVATE) }
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> render() }
+    private val dates = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+    private val leaveEditor = object : androidx.activity.OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() { closeEditor() }
+    }
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
@@ -43,49 +54,120 @@ class MyVoiceActivity : AppCompatActivity() {
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             WindowInsetsCompat.CONSUMED
         }
+        onBackPressedDispatcher.addCallback(this, leaveEditor)
         key = saved?.getString("account").orEmpty()
         saved?.getString("edit")?.let { edits[key] = it }
-        ui.back.setOnClickListener { finish() }
+        editing = saved?.getBoolean("editing") == true
+        editingDraft = saved?.getString("editingDraft").orEmpty()
+        if (edits.containsKey(key)) draftOrigins[key] = editingDraft
+        tab = saved?.getInt("tab") ?: 0
+        listOf("口吻", "学习记录", "试回").forEach { ui.tabs.addTab(ui.tabs.newTab().setText(it), false) }
+        ui.tabs.getTabAt(tab)?.select()
+        ui.tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(item: TabLayout.Tab) {
+                tab = item.position
+                hideKeyboard()
+                render()
+            }
+            override fun onTabUnselected(item: TabLayout.Tab) = Unit
+            override fun onTabReselected(item: TabLayout.Tab) = Unit
+        })
+        ui.back.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
         ui.accounts.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 val selected = keys.getOrNull(position) ?: return
                 if (key == selected) return
                 key = selected
-                previewJob?.cancel()
-                ui.example.isVisible = false
+                editing = false
+                clearPreview()
+                ui.incoming.setText("忙了一天，刚到家。")
                 render()
             }
         }
+        ui.incoming.setText(saved?.getString("incoming") ?: "忙了一天，刚到家。")
+        ui.incoming.doAfterTextChanged { clearPreview() }
         ui.styleEditor.doAfterTextChanged {
-            if (it.toString() != original) edits[key] = it.toString() else edits.remove(key)
-            previewJob?.cancel()
-            ui.example.isVisible = false
+            if (editing) {
+                if (it.toString() == shown.draft.ifBlank { shown.active }) {
+                    edits.remove(key)
+                    draftOrigins.remove(key)
+                } else {
+                    edits[key] = it.toString()
+                    draftOrigins[key] = editingDraft
+                }
+            }
             ui.save.isEnabled = !it.isNullOrBlank()
-            ui.preview.isEnabled = !it.isNullOrBlank()
         }
-        ui.save.setOnClickListener {
+        if (editing && saved != null) {
+            shown = MyVoiceTasks.read(this, key)
+            ui.styleEditor.setText(saved.getString("editorText", currentText()))
+            val end = ui.styleEditor.length()
+            ui.styleEditor.setSelection(saved.getInt("cursorStart").coerceIn(0, end), saved.getInt("cursorEnd").coerceIn(0, end))
+        }
+        ui.edit.setOnClickListener { openEditor(currentText()) }
+        ui.save.setOnClickListener { act {
             val text = ui.styleEditor.text.toString().trim()
-            act {
-                require(text.isNotEmpty()) { "请填写口吻说明" }
-                MyVoiceTasks.change(this, key) { it.copy(active = text, draft = "") }
-                edits.remove(key)
-                render()
-                toast("已保存，下次生成回复时生效")
+            require(text.isNotEmpty()) { "请填写口吻说明" }
+            MyVoiceTasks.change(this, key) { voice ->
+                voice.copy(active = text, draft = if (voice.draft == editingDraft) "" else voice.draft)
+            }
+            edits.remove(key)
+            draftOrigins.remove(key)
+            closeEditor()
+            toast("已保存，下次生成回复时生效")
+        } }
+        ui.preview.setOnClickListener { preview() }
+        ui.more.setOnClickListener { openMenu() }
+        ui.history.adapter = object : android.widget.BaseAdapter() {
+            override fun getCount() = lessons.size
+            override fun getItem(position: Int) = lessons[position]
+            override fun getItemId(position: Int) = position.toLong()
+            override fun getView(position: Int, recycled: View?, parent: android.view.ViewGroup): View {
+                val row = recycled ?: layoutInflater.inflate(android.R.layout.simple_list_item_2, parent, false)
+                val entry = getItem(position)
+                val status = when { entry.pending -> "待完成"; entry.error.isNotEmpty() -> "失败"; else -> "已完成" }
+                row.findViewById<android.widget.TextView>(android.R.id.text1).text = dates.format(Date(entry.created)) + " · " + status
+                row.findViewById<android.widget.TextView>(android.R.id.text2).text = "实读 " + entry.count + " / " + entry.limit + " 条 · " + entry.model
+                return row
             }
         }
-        ui.samples.setOnClickListener { manageSamples() }
-        ui.retry.setOnClickListener { confirmAnalysis(MyVoiceTasks.read(this, key).samples, replace = true) }
-        ui.preview.setOnClickListener { preview() }
-        ui.deleteVoice.setOnClickListener {
-            val account = key
-            MaterialAlertDialogBuilder(this).setTitle("清除这份口吻、学习记录和样本？")
-                .setNegativeButton("取消", null).setPositiveButton("清除") { _, _ -> act {
-                    MyVoiceTasks.delete(this, account)
-                    edits.remove(account)
-                    render()
-                } }.show()
+        ui.history.setOnItemClickListener { _, _, position, _ ->
+            val entry = lessons[position]
+            val dialog = MaterialAlertDialogBuilder(this).setTitle("学习记录 · " + dates.format(Date(entry.created)))
+                .setMessage(if (entry.pending) "正在等待学习结果" else entry.error.ifEmpty { entry.summary }).setNegativeButton("关闭", null)
+            if (entry.summary.isNotEmpty()) dialog.setPositiveButton("编辑这份口吻") { _, _ ->
+                openEditor(entry.summary, if (entry.summary == shown.draft) shown.draft else "")
+            }
+            dialog.show()
         }
+    }
+
+    private fun openMenu() {
+        val voice = MyVoiceTasks.read(this, key)
+        android.widget.PopupMenu(this, ui.more).apply {
+            if (voice.active.isNotBlank()) menu.add("查看生效口吻").setOnMenuItemClickListener {
+                MaterialAlertDialogBuilder(this@MyVoiceActivity).setTitle("生效口吻").setMessage(voice.active)
+                    .setPositiveButton("关闭", null).show()
+                true
+            }
+            if (voice.samples.isNotEmpty()) {
+                menu.add("管理原话样本").setOnMenuItemClickListener { manageSamples(); true }
+                menu.add("重新分析原话").setOnMenuItemClickListener { confirmAnalysis(voice.samples, true); true }
+            }
+            menu.add("清除口吻和记录").setOnMenuItemClickListener {
+                val account = key
+                MaterialAlertDialogBuilder(this@MyVoiceActivity).setTitle("清除这份口吻和全部学习记录？")
+                    .setNegativeButton("取消", null).setPositiveButton("清除") { _, _ -> act {
+                        edits.remove(account)
+                        draftOrigins.remove(account)
+                        clearPreview()
+                        MyVoiceTasks.delete(this@MyVoiceActivity, account)
+                        render()
+                    } }.show()
+                true
+            }
+        }.show()
     }
 
     override fun onStart() {
@@ -98,76 +180,100 @@ class MyVoiceActivity : AppCompatActivity() {
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
     override fun onSaveInstanceState(state: Bundle) {
         state.putString("account", key)
+        state.putBoolean("editing", editing)
+        state.putString("editingDraft", if (editing) editingDraft else draftOrigins[key])
+        if (editing) {
+            state.putString("editorText", ui.styleEditor.text.toString())
+            state.putInt("cursorStart", ui.styleEditor.selectionStart)
+            state.putInt("cursorEnd", ui.styleEditor.selectionEnd)
+        }
+        state.putInt("tab", tab)
+        state.putString("incoming", ui.incoming.text.toString())
         edits[key]?.let { state.putString("edit", it) }
         super.onSaveInstanceState(state)
     }
 
+    private fun currentText(voice: MyVoice = shown) =
+        edits[key] ?: voice.draft.ifBlank { voice.active }
+
+    private fun hideKeyboard() {
+        (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+            .hideSoftInputFromWindow(ui.root.windowToken, 0)
+        ui.root.requestFocus()
+    }
+
+    private fun openEditor(text: String, origin: String = draftOrigins[key] ?: shown.draft) {
+        editingDraft = origin
+        editing = true
+        ui.styleEditor.setText(text)
+        render()
+        ui.styleEditor.requestFocus()
+    }
+
+    private fun closeEditor() {
+        hideKeyboard()
+        editing = false
+        ui.tabs.getTabAt(0)?.select()
+        clearPreview()
+        render()
+    }
+
+    private fun clearPreview() {
+        previewJob?.cancel()
+        previewJob = null
+        ui.example.text = ""
+        ui.preview.isEnabled = key.isNotBlank() && ui.incoming.text.isNotBlank() && currentText().isNotBlank()
+    }
+
     private fun render() {
         val accounts = MyVoiceTasks.accounts(this)
-        if (key !in accounts) key = accounts.firstOrNull().orEmpty()
+        if (key !in accounts) { key = accounts.firstOrNull().orEmpty(); editing = false }
         if (keys != accounts) {
             keys = accounts
             ui.accounts.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
-                keys.map { "微信账号 · " + it.takeLast(8) })
+                keys.map { "账号 · " + it.takeLast(8) })
             if (key.isNotEmpty()) ui.accounts.setSelection(keys.indexOf(key))
         }
-        ui.accounts.isVisible = keys.size > 1
-        ui.content.isVisible = key.isNotEmpty()
-        if (key.isEmpty()) {
-            ui.status.text = "暂无学习记录。在微信「帮忙回复」中选择聊天条数，点「一键学习口吻」，完成后可在这里查看提示词。"
-            return
-        }
         val voice = MyVoiceTasks.read(this, key)
-        val count = voice.samples.size
+        shown = voice
+        val text = currentText(voice)
+        if (shownAccount != key || shownText != text) clearPreview()
+        shownText = text
+        shownAccount = key
+        ui.title.text = if (editing) "编辑口吻" else "我的口吻"
+        leaveEditor.isEnabled = editing
+        ui.accounts.isVisible = keys.size > 1 && !editing
+        ui.more.isVisible = key.isNotEmpty() && !editing
+        ui.tabs.isVisible = !editing && key.isNotEmpty()
+        ui.editor.isVisible = editing
+        ui.overview.isVisible = !editing && (key.isEmpty() || tab == 0)
+        ui.trial.isVisible = !editing && key.isNotEmpty() && tab == 2
+        ui.history.isVisible = !editing && key.isNotEmpty() && tab == 1 && voice.lessons.isNotEmpty()
+        ui.noHistory.isVisible = !editing && key.isNotEmpty() && tab == 1 && voice.lessons.isEmpty()
+        if (lessons != voice.lessons.asReversed()) {
+            lessons = voice.lessons.asReversed()
+            (ui.history.adapter as? android.widget.BaseAdapter)?.notifyDataSetChanged()
+        }
         val pending = voice.lessons.count { it.pending }
         ui.status.text = when {
-            pending > 0 -> "待完成的学习任务 · $pending 次"
-            voice.ticket.isNotEmpty() -> "正在用 " + voice.model + " 学习 $count 条原话…"
-            voice.lessons.isNotEmpty() -> if (voice.draft.isNotEmpty()) "学习提示词可编辑，保存后用于回复" else "共 " + voice.lessons.size + " 次学习"
-            voice.error.isNotEmpty() -> "学习失败 · " + voice.error
-            voice.draft.isNotEmpty() -> "已从 $count 条原话生成总结，可编辑后保存"
-            else -> "已收录 $count 条原话"
+            key.isEmpty() -> "在微信「帮忙回复」里点「一键学习口吻」，完成后回这里查看。"
+            pending > 0 || voice.ticket.isNotEmpty() -> "有学习任务正在处理"
+            voice.error.isNotEmpty() -> voice.error
+            else -> "已记录 " + voice.lessons.size + " 次学习"
         }
-        ui.currentStyle.text = if (voice.active.isBlank()) "尚未启用通用口吻" else "当前生效\n" + voice.active
-        original = voice.draft.ifBlank { voice.active }
-        val editor = edits[key] ?: original
-        if (ui.styleEditor.text.toString() != editor) ui.styleEditor.setText(editor)
-        ui.save.isEnabled = editor.isNotBlank()
-        ui.preview.isEnabled = editor.isNotBlank() && previewJob?.isActive != true
-        ui.retry.isVisible = voice.ticket.isEmpty() && voice.samples.isNotEmpty()
-        ui.samples.isVisible = voice.samples.isNotEmpty()
-        ui.historyTitle.isVisible = voice.lessons.isNotEmpty()
-        ui.history.removeAllViews()
-        val dates = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-        for (entry in voice.lessons.asReversed()) {
-            val status = when {
-                entry.pending -> "待完成"
-                entry.error.isNotEmpty() -> "失败"
-                else -> "已完成"
-            }
-            val time = dates.format(Date(entry.created))
-            val row = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                isAllCaps = false
-                gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
-                text = "$time · $status\n实读 " + entry.count + " / 最近 " + entry.limit + " 条 · " + entry.model
-                setOnClickListener {
-                    val sheet = MaterialAlertDialogBuilder(this@MyVoiceActivity).setTitle("学习记录 · $time")
-                        .setMessage(when {
-                            entry.pending -> "任务已提交，完成后会在这里显示提示词。"
-                            entry.error.isNotEmpty() -> entry.error + "。可回到该聊天重新提交。"
-                            else -> entry.summary
-                        }).setNegativeButton("关闭", null)
-                    if (entry.summary.isNotBlank()) sheet.setPositiveButton("编辑这份提示词") { _, _ ->
-                        ui.styleEditor.setText(entry.summary)
-                        ui.styleEditor.requestFocus()
-                    }
-                    sheet.show()
-                }
-            }
-            ui.history.addView(row)
+        val label = when {
+            edits.containsKey(key) -> "编辑中的口吻"
+            voice.draft.isNotBlank() -> "待采用的口吻"
+            voice.active.isNotBlank() -> "生效口吻"
+            else -> "尚未生成口吻"
         }
+        ui.styleTitle.text = label
+        ui.styleTitle.isVisible = key.isNotBlank()
+        ui.currentStyle.text = text
+        ui.edit.isVisible = key.isNotBlank()
+        ui.trialLabel.text = "试回使用：" + label
+        ui.preview.isEnabled = previewJob?.isActive != true && text.isNotBlank() && ui.incoming.text.isNotBlank()
     }
-
     private fun manageSamples() {
         val words = MyVoiceTasks.read(this, key).samples
         val included = BooleanArray(words.size) { true }
@@ -201,23 +307,24 @@ class MyVoiceActivity : AppCompatActivity() {
     }
 
     private fun preview() = act {
-        val style = ui.styleEditor.text.toString().trim()
+        val style = currentText().trim()
         val account = key
         val config = MyVoiceTasks.settings(this)
         check(config.isConfigured) { "请先配置回复模型" }
-        val message = "忙了一天，刚到家。"
-        previewJob?.cancel()
-        ui.example.text = "示例来信：$message\n正在试回…"
-        ui.example.isVisible = true
+        val message = ui.incoming.text.toString().trim()
+        require(message.isNotEmpty() && style.isNotEmpty()) { "请填写来信并准备口吻" }
+        hideKeyboard()
+        clearPreview()
+        ui.example.text = "正在试回…"
         ui.preview.isEnabled = false
         previewJob = scope.launch {
             try {
                 val page = ReplyContext("preview", listOf(ReplyMessage(1, "对方", 0, message)), personalStyle = style)
                 val reply = ReplyHttpClient().generate(config, page, "", "", "")
-                if (key == account) ui.example.text = "示例来信：$message\n试回：" + reply.parts.first()
+                if (key == account && currentText().trim() == style) ui.example.text = reply.parts.joinToString("\n\n")
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { if (key == account) ui.example.text = e.message ?: "试回失败" }
-            finally { ui.preview.isEnabled = !ui.styleEditor.text.isNullOrBlank() }
+            finally { if (isActive) ui.preview.isEnabled = currentText().isNotBlank() && ui.incoming.text.isNotBlank() }
         }
     }
 

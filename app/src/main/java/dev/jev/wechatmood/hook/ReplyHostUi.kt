@@ -280,7 +280,10 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         val learnHint = theme.label("将此范围的双方对话发给 " + ModulePrefs.replySettings().model.ifBlank { "回复模型" }, 12f, theme.muted)
         form.addView(learnHint)
         form.addView(line(), LinearLayout.LayoutParams(-1, 1))
+        val instructionToggle = drawer.Selector("补充要求")
+        form.addView(instructionToggle)
         val instruction = EditText(activity).apply {
+            visibility = View.GONE
             hint = "补充要求（可选）"
             contentDescription = "本次补充要求，可选"
             textSize = 15f
@@ -298,6 +301,17 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             setOnFocusChangeListener { _, focused -> background = theme.shape(theme.card, 10, if (focused) theme.accent else theme.border) }
         }
         form.addView(instruction, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10); bottomMargin = dp(2) })
+        fun setInstructionExpanded(expanded: Boolean) {
+            if (!expanded && instruction.hasFocus()) {
+                body.requestFocus()
+                (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+                    ?.hideSoftInputFromWindow(instruction.windowToken, 0)
+            }
+            instruction.visibility = if (expanded) View.VISIBLE else View.GONE
+            instructionToggle.value.text = if (expanded) "收起" else instruction.text.toString().trim().ifEmpty { "展开" }
+        }
+        setInstructionExpanded(false)
+        instructionToggle.setOnClickListener { setInstructionExpanded(instruction.visibility != View.VISIBLE) }
         val generateButton = action("生成回复", primary = true)
         val state = theme.label("", 12f, theme.muted).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -405,6 +419,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         fun topicKey(current: ReplyContext, draft: String, date: String) = TopicKey(current.fingerprint, current.requestedMessages,
             composition.relationship, instruction.text.toString(), draft, date, composition.activeCustomRelationship)
         fun collapseEditors() {
+            setInstructionExpanded(false)
             roleExpanded = false
             if (customRole.hasFocus() || identityBackground.hasFocus() || instruction.hasFocus()) {
                 body.requestFocus()
@@ -455,6 +470,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             }
             generateButton.contentDescription = "${generateButton.text}，已读取 ${ready?.messages?.size ?: 0} 条消息"
             instruction.isEnabled = !generating
+            instructionToggle.isEnabled = !generating
             rolePicker.isEnabled = !generating
             historyPicker.isEnabled = !generating
             stale.isEnabled = !generating

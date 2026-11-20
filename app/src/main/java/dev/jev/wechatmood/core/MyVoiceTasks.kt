@@ -100,7 +100,8 @@ object MyVoiceTasks {
                             config.model == (lesson?.model ?: task.model)) {
                             "回复模型已改变，请确认模型后重试"
                         }
-                        val payload = lesson?.request(config, task.draft.ifBlank { task.active }) ?: MyVoice.request(config, task.samples)
+                        val prior = task.draft.ifBlank { task.active }
+                        val payload = lesson?.request(config, prior) ?: MyVoice.request(config, task.samples, prior)
                         ReplyHttpClient().request(config, payload, MyVoice::parse)
                     }
                     change(ctx, account) {

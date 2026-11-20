@@ -62,7 +62,10 @@ class MyVoiceTest {
         assertEquals("习惯用短句", input.getString("personal_style"))
         assertFalse(ReplyProtocol.evidence(page, "", "").has("personal_style"))
         val messages = MyVoice.request(config, listOf("好呀")).getJSONArray("messages")
-        assertEquals("[\"好呀\"]", messages.getJSONObject(1).getString("content"))
+        val data = org.json.JSONObject(messages.getJSONObject(1).getString("content"))
+        assertEquals(listOf("好呀"), data.getJSONArray("conversation").let { rows ->
+            (0 until rows.length()).map { rows.getJSONObject(it).getString("text") }
+        })
     }
 
     @Test fun learningResponseCanBeReviewedAndUsedOnTheNormalReplyRequest() = kotlinx.coroutines.runBlocking {
