@@ -8,58 +8,29 @@
             <LinearLayout android:id="@+id/pageColumn" android:layout_gravity="top|center_horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingTop="12dp" android:paddingBottom="32dp">
                 <LinearLayout android:id="@+id/homePanel" style="@style/Yanwai.Page">
                     <TextView style="@style/Yanwai.PageTitle" android:text="功能" />
-                    <LinearLayout android:id="@+id/entryAnalysis" style="@style/Yanwai.Entry"
-                        android:layout_marginTop="12dp" android:paddingHorizontal="20dp" android:paddingVertical="12dp"
-                        android:minHeight="104dp" android:background="@drawable/surface_intent"
-                        android:foreground="?attr/selectableItemBackground" android:gravity="center_vertical"
-                        android:contentDescription="意图分析，看看对方可能在表达什么">
-                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                            android:orientation="vertical" android:importantForAccessibility="noHideDescendants">
-                            <ImageView android:layout_width="57dp" android:layout_height="34dp" android:src="@drawable/art_intent" android:importantForAccessibility="no" />
-                            <TextView style="@style/Yanwai.PageTitle" android:textSize="25sp" android:layout_marginBottom="2dp" android:text="意图分析" />
-                            <TextView style="@style/Yanwai.Body" android:text="看看对方可能在表达什么" />
-                        </LinearLayout>
-                        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_arrow"
-                            app:tint="@color/brand_primary" android:importantForAccessibility="no" />
+                    <LinearLayout android:id="@+id/entryMemory" style="@style/Yanwai.FeatureCard"
+                        android:background="@drawable/surface_memory" android:contentDescription="对话记忆">
+                        <ImageView style="@style/Yanwai.FeatureIcon" android:src="@drawable/feature_memory" />
+                        <TextView style="@style/Yanwai.FeatureName" android:text="对话记忆" />
+                        <ImageView style="@style/Yanwai.FeatureArrow" />
                     </LinearLayout>
-                    <LinearLayout android:id="@+id/entryReply" style="@style/Yanwai.Entry"
-                        android:layout_marginTop="12dp" android:paddingHorizontal="20dp" android:paddingVertical="12dp"
-                        android:minHeight="104dp" android:background="@drawable/surface_reply"
-                        android:foreground="?attr/selectableItemBackground" android:gravity="center_vertical"
-                        android:contentDescription="帮忙回复，按角色和语境拟回复、找话题">
-                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                            android:orientation="vertical" android:importantForAccessibility="noHideDescendants">
-                            <ImageView android:layout_width="57dp" android:layout_height="34dp" android:src="@drawable/art_reply" android:importantForAccessibility="no" />
-                            <TextView style="@style/Yanwai.PageTitle" android:textSize="25sp" android:layout_marginBottom="2dp" android:text="帮忙回复" />
-                            <TextView style="@style/Yanwai.Body" android:text="按角色和语境拟回复、找话题" />
-                        </LinearLayout>
-                        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_arrow"
-                            app:tint="@color/brand_primary" android:importantForAccessibility="no" />
+                    <LinearLayout android:id="@+id/entryAnalysis" style="@style/Yanwai.FeatureCard"
+                        android:background="@drawable/surface_intent" android:contentDescription="意图分析">
+                        <ImageView style="@style/Yanwai.FeatureIcon" android:src="@drawable/feature_intent" />
+                        <TextView style="@style/Yanwai.FeatureName" android:text="意图分析" />
+                        <ImageView style="@style/Yanwai.FeatureArrow" />
                     </LinearLayout>
-                    <LinearLayout android:id="@+id/entryMyVoice" style="@style/Yanwai.Entry"
-                        android:layout_marginTop="12dp" android:paddingHorizontal="20dp" android:paddingVertical="12dp"
-                        android:minHeight="104dp" android:background="@drawable/surface_voice"
-                        android:foreground="?attr/selectableItemBackground" android:gravity="center_vertical"
-                        android:contentDescription="我的口吻，查看学习记录，编辑你的回复口吻">
-                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                            android:orientation="vertical" android:importantForAccessibility="noHideDescendants">
-                            <ImageView android:layout_width="57dp" android:layout_height="34dp" android:src="@drawable/art_voice" android:importantForAccessibility="no" />
-                            <TextView style="@style/Yanwai.PageTitle" android:textSize="25sp" android:layout_marginBottom="2dp" android:text="我的口吻" />
-                            <TextView style="@style/Yanwai.Body" android:text="查看学习记录，编辑你的回复口吻" />
-                        </LinearLayout>
-                        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_arrow"
-                            app:tint="@color/brand_primary" android:importantForAccessibility="no" />
+                    <LinearLayout android:id="@+id/entryReply" style="@style/Yanwai.FeatureCard"
+                        android:background="@drawable/surface_reply" android:contentDescription="帮忙回复">
+                        <ImageView style="@style/Yanwai.FeatureIcon" android:src="@drawable/feature_reply" />
+                        <TextView style="@style/Yanwai.FeatureName" android:text="帮忙回复" />
+                        <ImageView style="@style/Yanwai.FeatureArrow" />
                     </LinearLayout>
-                    <LinearLayout android:id="@+id/entryMemory" style="@style/Yanwai.Entry"
-                        android:layout_marginTop="12dp" android:minHeight="76dp" android:paddingHorizontal="20dp"
-                        android:background="@drawable/surface_panel" android:foreground="?attr/selectableItemBackground"
-                        android:gravity="center_vertical">
-                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                            <TextView style="@style/Yanwai.Section" android:text="对话记忆" />
-                            <TextView style="@style/Yanwai.Body" android:text="查看和纠正私聊中记住的事" />
-                        </LinearLayout>
-                        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_arrow"
-                            app:tint="@color/brand_primary" android:importantForAccessibility="no" />
+                    <LinearLayout android:id="@+id/entryMyVoice" style="@style/Yanwai.FeatureCard"
+                        android:background="@drawable/surface_voice" android:contentDescription="我的口吻">
+                        <ImageView style="@style/Yanwai.FeatureIcon" android:src="@drawable/feature_voice" />
+                        <TextView style="@style/Yanwai.FeatureName" android:text="我的口吻" />
+                        <ImageView style="@style/Yanwai.FeatureArrow" />
                     </LinearLayout>
                     <View style="@style/Yanwai.Hairline" android:layout_marginTop="24dp" />
                     <TextView style="@style/Yanwai.Section" android:layout_marginTop="16dp" android:textSize="18sp" android:text="微信模块" />
@@ -80,7 +51,7 @@
                 <LinearLayout android:id="@+id/replyPanel" style="@style/Yanwai.Page">
                     <TextView style="@style/Yanwai.PageTitle" android:text="帮忙回复" />
                     <TextView style="@style/Yanwai.Body" android:text="在微信聊天中展开「＋」，点「帮忙回复」。" />
-                    <ImageView android:layout_width="144dp" android:layout_height="96dp" android:layout_gravity="center_horizontal" android:src="@drawable/art_reply" android:importantForAccessibility="no" />
+                    <ImageView android:layout_width="144dp" android:layout_height="96dp" android:layout_gravity="center_horizontal" android:src="@drawable/feature_reply" android:importantForAccessibility="no" />
                     <LinearLayout android:id="@+id/openReplyModel" style="@style/Yanwai.Entry" android:minHeight="64dp" android:background="@drawable/surface_panel" android:foreground="?attr/selectableItemBackground" android:paddingHorizontal="16dp" android:gravity="center_vertical" android:orientation="horizontal">
                         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
                             <TextView style="@style/Yanwai.Body" android:textSize="16sp" android:textColor="@color/text_primary" android:fontFamily="sans-serif-medium" android:text="回复模型" />

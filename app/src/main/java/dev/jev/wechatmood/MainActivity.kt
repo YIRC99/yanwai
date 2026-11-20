@@ -19,6 +19,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import dev.jev.wechatmood.ui.ModelConnectionDraftState
+import dev.jev.wechatmood.ui.animatePageEntry
 import dev.jev.wechatmood.analysis.ChatAnalysis
 import dev.jev.wechatmood.analysis.JevHttpClient
 import dev.jev.wechatmood.core.ModulePrefs
@@ -57,7 +58,7 @@ class MainActivity : AppCompatActivity() {
             if (pageStack.size > 1) {
                 rememberPosition()
                 pageStack.removeAt(pageStack.lastIndex)
-                renderPage()
+                renderPage(forward = false)
             } else {
                 binding.navigation.selectedItemId = R.id.tabHome
             }
@@ -480,7 +481,7 @@ class MainActivity : AppCompatActivity() {
                 rememberPosition()
                 pageStack.clear()
                 pageStack.add(root)
-                renderPage()
+                renderPage(forward = root == R.id.aboutPanel)
             }
             true
         }
@@ -523,7 +524,7 @@ class MainActivity : AppCompatActivity() {
         rememberPosition()
         pageStack.add(id)
         pagePositions.remove(id)
-        renderPage()
+        renderPage(forward = true)
     }
 
     private fun restoreNavigation(state: Bundle?) {
@@ -545,7 +546,7 @@ class MainActivity : AppCompatActivity() {
         renderPage()
     }
 
-    private fun renderPage() {
+    private fun renderPage(forward: Boolean? = null) {
         val id = currentPage
         environmentUi.onPage(id == R.id.replyPanel)
         currentFocus?.clearFocus()
@@ -554,6 +555,7 @@ class MainActivity : AppCompatActivity() {
         binding.pageColumn.children.forEach { panel ->
             panel.visibility = if (panel.id == id) View.VISIBLE else View.GONE
         }
+        if (forward != null) binding.pageColumn.animatePageEntry(forward)
         val atRoot = pageStack.size == 1
         backToHome.isEnabled = !atRoot || id == R.id.aboutPanel
         binding.navigation.visibility = if (atRoot) View.VISIBLE else View.GONE

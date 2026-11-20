@@ -10,11 +10,15 @@ import org.w3c.dom.Element
 class SettingsLayoutTest {
     @Test fun learningIsAPrimaryHomeCardAndBothModelsShareOneSettingsEntry() {
         val views = elements("activity_main").associateBy { it.getAttribute("android:id").substringAfterLast("/") }
-        val learn = views.getValue("entryMyVoice")
         val analysis = views.getValue("entryAnalysis")
-        assertSame(analysis.parentNode, learn.parentNode)
-        assertEquals(analysis.getAttribute("style"), learn.getAttribute("style"))
-        assertEquals(analysis.getAttribute("android:minHeight"), learn.getAttribute("android:minHeight"))
+        val icons = listOf("entryMemory", "entryMyVoice", "entryAnalysis", "entryReply").map { id ->
+            val card = views.getValue(id)
+            assertSame(analysis.parentNode, card.parentNode)
+            assertEquals("@style/Yanwai.FeatureCard", card.getAttribute("style"))
+            assertEquals(1, card.getElementsByTagName("TextView").length)
+            (card.getElementsByTagName("ImageView").item(0) as Element).getAttribute("android:src")
+        }
+        assertEquals(4, icons.distinct().size)
         assertFalse(views.containsKey("buttonOpenWechat"))
         assertSame(views.getValue("aboutPanel"), views.getValue("openModels").parentNode)
         listOf("openAnalysisModel", "openReplyModelShortcut").forEach {

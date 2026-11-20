@@ -20,7 +20,7 @@ class ConversationMemoryTest {
     private val msg = MemoryMessage(12, 1000, "对方", "我现在住在杭州")
     private val fact = MemoryFact("居住地", "现居杭州", "现在住在杭州", "对方", msg.id, msg.time)
     private fun operation(source: MemoryMessage = msg, text: String = "现居杭州", op: String = "keep") =
-        JSONObject().put("topic", "居住地").put("text", text).put("id", source.id).put("quote", source.text).put("op", op)
+        JSONObject().put("topic", "居住地").put("subject", "contact").put("text", text).put("id", source.id).put("quote", source.text).put("op", op)
     private fun response(vararg ops: JSONObject): String {
         val result = JSONObject().put("replies", JSONArray(listOf(listOf("好呀"))))
             .put("memory_changes", JSONArray(ops.toList()))
@@ -47,6 +47,47 @@ class ConversationMemoryTest {
             val payload = next.decorate(LlmEmotionProtocol.payload(AnalysisInput(later.text, "friend"), config))
             val state = JSONObject(payload.getJSONArray("messages").getJSONObject(1).getString("content"))
             assertEquals("现居杭州", state.getJSONArray("contact_memory").getJSONObject(0).getString("text"))
+        }
+    }
+
+    @Test fun personalFactRequiresContactSelfReportAndWholeMessageContext() {
+        for (source in listOf(msg.copy(speaker = "我", text = "我不吃辣"),
+                msg.copy(text = "我妈不吃辣"), msg.copy(text = "如果我不吃辣会怎样？"),
+                msg.copy(text = "今天我不吃辣"), msg.copy(text = "你不吃辣吧"),
+                msg.copy(text = "我不是不吃辣"))) {
+            val turn = MemoryTurn(emptyList(), listOf(source))
+            turn.capture(response(operation(source, "对方不吃辣").put("quote", "不吃辣")))
+            assertTrue(source.text, turn.changes.isEmpty())
+        }
+    }
+
+    @Test fun agreementRequiresProposalAndLaterAcceptanceFromDifferentPeople() {
+        val proposal = msg.copy(text = "周六三点在书店见？", speaker = "我")
+        val confirmation = msg.copy(id = 13, time = 2000, text = "好，三点书店见")
+        val op = operation(confirmation, "双方约好周六三点在书店见").put("subject", "shared").put("topic", "约定·书店")
+        val turn = MemoryTurn(emptyList(), listOf(proposal, confirmation))
+        turn.capture(response(op))
+        assertTrue(turn.changes.isEmpty())
+        op.put("proposal_id", proposal.id).put("proposal_quote", proposal.text)
+        turn.capture(response(op))
+        assertEquals(1, turn.changes.size)
+        val stored = MemoryBook().apply { apply(turn.changes, turn.checked) }
+        assertEquals(proposal, MemoryBook.read(stored.json()).facts.values.single().proposal)
+        val sameSpeaker = MemoryTurn(emptyList(), listOf(proposal.copy(speaker = "对方"), confirmation))
+        sameSpeaker.capture(response(op))
+        assertTrue(sameSpeaker.changes.isEmpty())
+        val refusal = confirmation.copy(text = "好，不过我来不了")
+        val rejected = MemoryTurn(emptyList(), listOf(proposal, refusal))
+        rejected.capture(response(op.put("quote", refusal.text)))
+        assertTrue(rejected.changes.isEmpty())
+    }
+
+    @Test fun nativeClassifierCannotPromoteThirdPartyOrTemporaryDetail() {
+        for (text in listOf("我妈不吃辣", "今天我不吃辣", "哈哈哈", "要不要明天见？")) {
+            val source = msg.copy(text = text)
+            val turn = MemoryTurn(emptyList(), listOf(source))
+            turn.captureNative("""{"answers":{"memory_change":{"choice":"detail"}}}""", source.id)
+            assertTrue(text, turn.changes.isEmpty())
         }
     }
 

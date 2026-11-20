@@ -81,7 +81,6 @@ object SignalAnalyzer {
             val memory = if (verifiedAccount) dev.jev.wechatmood.memory.HostMemory.analysis(prepared) else null
             val turn = memory?.turn
             val interpreter = if (turn == null) llmClient else dev.jev.wechatmood.reply.ReplyHttpClient(memory = turn)
-            if (snapshot.emotion.source != EmotionSource.LLM && snapshot.intent.route == IntentRoute.JEV) turn?.localFallback()
             val mood = AnalysisRouter.analyze(prepared, snapshot,
                 { payload ->
                     payload.optJSONObject("state")?.let { turn?.addContext(it) }

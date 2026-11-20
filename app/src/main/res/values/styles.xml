@@ -56,6 +56,36 @@
         <item name="android:layout_marginTop">0dp</item>
         <item name="android:layout_marginBottom">8dp</item>
     </style>
+    <style name="Yanwai.FeatureCard" parent="Yanwai.Entry">
+        <item name="android:minHeight">90dp</item>
+        <item name="android:layout_marginTop">10dp</item>
+        <item name="android:paddingVertical">8dp</item>
+        <item name="android:paddingHorizontal">16dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:foreground">?attr/selectableItemBackground</item>
+        <item name="android:clipToOutline">true</item>
+    </style>
+    <style name="Yanwai.FeatureIcon" parent="">
+        <item name="android:layout_width">72dp</item>
+        <item name="android:layout_height">72dp</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+    <style name="Yanwai.FeatureName" parent="Yanwai.PageTitle">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginStart">14dp</item>
+        <item name="android:layout_marginBottom">0dp</item>
+        <item name="android:textSize">23sp</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+    <style name="Yanwai.FeatureArrow" parent="">
+        <item name="android:layout_width">22dp</item>
+        <item name="android:layout_height">22dp</item>
+        <item name="android:src">@drawable/ic_arrow</item>
+        <item name="android:tint">@color/brand_primary</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
     <style name="Yanwai.Entry" parent="">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>

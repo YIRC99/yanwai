@@ -69,9 +69,12 @@ class MyVoiceActivity : AppCompatActivity() {
         ui.tabs.getTabAt(tab)?.select()
         ui.tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(item: TabLayout.Tab) {
+                val forward = item.position > tab
                 tab = item.position
                 hideKeyboard()
                 render()
+                listOf(ui.overview, ui.history, ui.noHistory, ui.trial)
+                    .firstOrNull { it.isVisible }?.animatePageEntry(forward)
             }
             override fun onTabUnselected(item: TabLayout.Tab) = Unit
             override fun onTabReselected(item: TabLayout.Tab) = Unit
@@ -211,6 +214,7 @@ class MyVoiceActivity : AppCompatActivity() {
         editing = true
         ui.styleEditor.setText(text)
         render()
+        ui.editor.animatePageEntry(forward = true)
         ui.styleEditor.requestFocus()
     }
 
@@ -220,6 +224,7 @@ class MyVoiceActivity : AppCompatActivity() {
         ui.tabs.getTabAt(0)?.select()
         clearPreview()
         render()
+        ui.overview.animatePageEntry(forward = false)
     }
 
     private fun clearPreview() {

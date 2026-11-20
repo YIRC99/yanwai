@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.YanwaiBase" parent="Theme.Material3.Light.NoActionBar">
+        <item name="android:windowAnimationStyle">@style/Yanwai.WindowAnimations</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:statusBarColor">@color/page_background</item>
@@ -22,6 +23,12 @@
         <item name="colorOnPrimaryContainer">@color/brand_primary</item>
         <item name="colorError">@color/status_error</item>
         <item name="colorErrorContainer">@color/status_error_bg</item>
+    </style>
+    <style name="Yanwai.WindowAnimations" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/page_open</item>
+        <item name="android:activityOpenExitAnimation">@anim/page_recede</item>
+        <item name="android:activityCloseEnterAnimation">@anim/page_return</item>
+        <item name="android:activityCloseExitAnimation">@anim/page_close</item>
     </style>
     <style name="Theme.WeChatMood" parent="Theme.YanwaiBase" />
 </resources>

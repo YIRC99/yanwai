@@ -29,6 +29,8 @@ import java.util.Date
 class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceChangeListener {
     private lateinit var ui: ActivityMemoryBinding
     private var selected: String? = null
+    private var displayedContact: String? = null
+    private var displayed = false
     private var refresh: Job? = null
     private val dates = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
     private val leaveContact = object : OnBackPressedCallback(false) {
@@ -86,7 +88,8 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             val rows = if (contact == null) contacts.map {
                 it.label to ("微信账号 · " + it.account + "　" + it.book.facts.size + " 条记忆")
             } else facts.map { it.text to (it.topic + " · " + dates.format(Date(it.time)) + if (it.manual) " · 已纠正" else "") }
-            val position = ui.list.firstVisiblePosition
+            val changedPage = displayed && displayedContact != selected
+            val position = if (changedPage) 0 else ui.list.firstVisiblePosition
             ui.list.adapter = object : ArrayAdapter<Pair<String, String>>(this@MemoryActivity,
                 android.R.layout.simple_list_item_2, android.R.id.text1, rows) {
                 override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
@@ -96,6 +99,9 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
                     }
             }
             ui.list.setSelection(position.coerceAtMost((rows.size - 1).coerceAtLeast(0)))
+            if (changedPage) (if (rows.isEmpty()) ui.empty else ui.list).animatePageEntry(contact != null)
+            displayedContact = selected
+            displayed = true
             ui.list.setOnItemClickListener { _, _, index, _ ->
                 if (contact == null) { selected = contacts[index].key; render() }
                 else detail(contact, facts[index])
@@ -114,7 +120,11 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             }
         }
         MaterialAlertDialogBuilder(this).setTitle(fact.topic)
-            .setMessage(fact.text + "\n\n" + dates.format(Date(fact.time)) + " · " + fact.speaker + "\n「" + fact.quote + "」")
+            .setMessage(buildString {
+                append(fact.text)
+                fact.proposal?.let { append("\n\n" + dates.format(Date(it.time)) + " · " + it.speaker + "\n「" + it.text + "」") }
+                append("\n\n" + dates.format(Date(fact.time)) + " · " + fact.speaker + "\n「" + fact.quote + "」")
+            })
             .setPositiveButton("纠正") { _, _ -> edit("纠正记忆", fact.text, 120) { change(it) } }
             .setNeutralButton("忘掉") { _, _ ->
                 MaterialAlertDialogBuilder(this).setTitle("忘掉这条记忆？").setMessage(fact.text)

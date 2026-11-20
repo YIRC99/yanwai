@@ -81,6 +81,10 @@ object MemoryStorage {
             val fact = MemoryFact.read(it)
             require(fact.topic.length in 1..64 && fact.text.length <= 120 && fact.quote.length in 1..160 &&
                 fact.messageId > 0 && fact.time > 0 && !fact.manual && fact.speaker in setOf("我", "对方"))
+            fact.proposal?.let { source ->
+                require(source.id > 0 && source.id != fact.messageId && source.time in 1..fact.time &&
+                    source.speaker in setOf("我", "对方") && source.text.length in 1..160)
+            }
             MemoryChange(fact, it.optBoolean("remove"))
         }
         val checked = args.getLongArray("checked")?.toList().orEmpty()
@@ -136,7 +140,7 @@ class HostMemory private constructor(val turn: MemoryTurn, private val context: 
                 if (data?.getBoolean("enabled") != true) return null
                 val facts = JSONArray(data.getString("facts")).objects().map(MemoryFact::read)
                 val seen = data.getLongArray("seen")?.toSet().orEmpty()
-                HostMemory(MemoryTurn(facts, sources.filter { it.id !in seen }.takeLast(24)),
+                HostMemory(MemoryTurn(facts, sources.filter { it.id !in seen }.takeLast(24), sources),
                     ctx.applicationContext, requireNotNull(account), talker, data.getLong("epoch"), data.getBoolean("needsName"))
             }.onFailure { MoodLog.w("MEMORY_READ_FAILED " + it.javaClass.simpleName) }.getOrNull()
         }
