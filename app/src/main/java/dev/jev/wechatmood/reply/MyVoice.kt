@@ -12,8 +12,26 @@ data class MyVoice(
     val ticket: String = "",
     val endpoint: String = "",
     val model: String = "",
-    val error: String = ""
+    val error: String = "",
+    val lessons: List<VoiceLesson> = emptyList()
 ) {
+    val nextLesson: VoiceLesson? get() = lessons.firstOrNull { it.pending }
+
+    fun enqueue(lesson: VoiceLesson): MyVoice {
+        require(lesson.pending && ReplyHistoryLimit.valid(lesson.limit) && lesson.count in 1..lesson.limit &&
+            lesson.turns.size == lesson.count && lesson.turns.any { it.speaker == "我" && it.text.isNotBlank() })
+        if (lessons.any { it.id == lesson.id }) return this
+        return copy(lessons = lessons + lesson)
+    }
+
+    fun finishLesson(id: String, result: Result<String>): MyVoice {
+        val task = lessons.firstOrNull { it.id == id && it.pending } ?: return this
+        val finished = result.fold({ task.copy(turns = emptyList(), summary = it) }, {
+            task.copy(turns = emptyList(), error = it.message?.take(180)?.ifBlank { null } ?: "学习失败")
+        })
+        return copy(lessons = lessons.map { if (it.id == id) finished else it },
+            draft = finished.summary.ifBlank { draft })
+    }
     fun submit(words: List<String>, endpoint: String, model: String): MyVoice {
         require(words.isNotEmpty() && words.all { it.isNotBlank() && it.length <= MAX_WORD }) { "每条原话限 500 字" }
         val merged = (samples + words.map(String::trim)).distinct()
@@ -23,7 +41,8 @@ data class MyVoice(
     }
 
     fun encode(): String = JSONObject().put("samples", JSONArray(samples)).put("active", active)
-        .put("draft", draft).put("ticket", ticket).put("endpoint", endpoint).put("model", model).put("error", error).toString()
+        .put("draft", draft).put("ticket", ticket).put("endpoint", endpoint).put("model", model).put("error", error)
+        .put("lessons", JSONArray(lessons.map { it.encode() })).toString()
 
     fun finish(expected: String, result: Result<String>): MyVoice {
         if (expected.isEmpty() || ticket != expected) return this
@@ -43,9 +62,10 @@ data class MyVoice(
         fun decode(text: String): MyVoice {
             val obj = JSONObject(text)
             val words = obj.getJSONArray("samples")
+            val history = obj.optJSONArray("lessons") ?: JSONArray()
             return MyVoice((0 until words.length()).map(words::getString), obj.getString("active"),
                 obj.getString("draft"), obj.getString("ticket"), obj.getString("endpoint"),
-                obj.getString("model"), obj.getString("error"))
+                obj.getString("model"), obj.getString("error"), (0 until history.length()).map { VoiceLesson.decode(history.getJSONObject(it)) })
         }
 
         fun choices(messages: List<ReplyMessage>, generated: (String) -> Boolean): List<String> =

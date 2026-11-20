@@ -8,6 +8,19 @@ import org.w3c.dom.Element
 
 /** Resource contracts: choices remain accessible, keys stay out of saved view state. */
 class SettingsLayoutTest {
+    @Test fun learningIsAPrimaryHomeCardAndBothModelsShareOneSettingsEntry() {
+        val views = elements("activity_main").associateBy { it.getAttribute("android:id").substringAfterLast("/") }
+        val learn = views.getValue("entryMyVoice")
+        val analysis = views.getValue("entryAnalysis")
+        assertSame(analysis.parentNode, learn.parentNode)
+        assertEquals(analysis.getAttribute("style"), learn.getAttribute("style"))
+        assertEquals(analysis.getAttribute("android:minHeight"), learn.getAttribute("android:minHeight"))
+        assertFalse(views.containsKey("buttonOpenWechat"))
+        assertSame(views.getValue("aboutPanel"), views.getValue("openModels").parentNode)
+        listOf("openAnalysisModel", "openReplyModelShortcut").forEach {
+            assertSame(views.getValue("modelSettingsPanel"), views.getValue(it).parentNode)
+        }
+    }
     @Test fun analysisAndReplyHaveSeparateFormsWithNoStandaloneJevDestination() {
         val main = elements("activity_main").associateBy { it.getAttribute("android:id") }
         val analysis = main.getValue("@+id/analysisModelPanel")

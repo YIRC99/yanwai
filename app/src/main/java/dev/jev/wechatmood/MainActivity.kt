@@ -160,7 +160,6 @@ class MainActivity : AppCompatActivity() {
             binding.providerHelpPanel.visibility = if (open) View.VISIBLE else View.GONE
             binding.buttonProviderHelp.text = if (open) "收起 Key 获取方法" else "没有 Key？查看获取方法"
         }
-        binding.buttonOpenWechat.setOnClickListener { openWechat() }
         binding.buttonRefreshLog.setOnClickListener { refresh() }
         binding.buttonCopyLog.setOnClickListener { Diagnostics.copy(this) }
         binding.buttonExportLog.setOnClickListener { Diagnostics.export(this) }
@@ -486,6 +485,7 @@ class MainActivity : AppCompatActivity() {
             binding.entryContact to R.id.contactPanel,
             binding.entrySource to R.id.sourcePanel,
             binding.intentSettings.openModelSettings to R.id.analysisModelPanel,
+            binding.openModels to R.id.modelSettingsPanel,
             binding.openAnalysisModel to R.id.analysisModelPanel,
             binding.analysisOptions.configureReply to R.id.replyModelPanel,
             binding.openReplyModel to R.id.replyModelPanel,
@@ -603,15 +603,6 @@ class MainActivity : AppCompatActivity() {
         binding.textTestResult.text = message
         binding.textTestResult.visibility = View.VISIBLE
         tintStatus(binding.textTestResult, tone)
-    }
-
-    private fun openWechat() {
-        runCatching {
-            startActivity(requireNotNull(packageManager.getLaunchIntentForPackage("com.tencent.mm")) { "未找到当前空间的微信" })
-        }.onFailure {
-            openPage(R.id.setupGuidePanel)
-            Toast.makeText(this, "无法打开微信，请检查是否安装在同一空间", Toast.LENGTH_LONG).show()
-        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

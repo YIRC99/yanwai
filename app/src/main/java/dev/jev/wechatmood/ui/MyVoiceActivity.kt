@@ -14,6 +14,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.button.MaterialButton
+import java.text.DateFormat
+import java.util.Date
 import dev.jev.wechatmood.core.MyVoiceTasks
 import dev.jev.wechatmood.databinding.ActivityMyVoiceBinding
 import dev.jev.wechatmood.reply.*
@@ -76,7 +79,7 @@ class MyVoiceActivity : AppCompatActivity() {
         ui.preview.setOnClickListener { preview() }
         ui.deleteVoice.setOnClickListener {
             val account = key
-            MaterialAlertDialogBuilder(this).setTitle("清除这份口吻和全部原话？")
+            MaterialAlertDialogBuilder(this).setTitle("清除这份口吻、学习记录和样本？")
                 .setNegativeButton("取消", null).setPositiveButton("清除") { _, _ -> act {
                     MyVoiceTasks.delete(this, account)
                     edits.remove(account)
@@ -111,13 +114,16 @@ class MyVoiceActivity : AppCompatActivity() {
         ui.accounts.isVisible = keys.size > 1
         ui.content.isVisible = key.isNotEmpty()
         if (key.isEmpty()) {
-            ui.status.text = "在微信聊天中打开「帮忙回复」，点「学习我的口吻」，勾选你想学的原话。可以从多个聊天分别提交。"
+            ui.status.text = "暂无学习记录。在微信「帮忙回复」中选择聊天条数，点「一键学习口吻」，完成后可在这里查看提示词。"
             return
         }
         val voice = MyVoiceTasks.read(this, key)
         val count = voice.samples.size
+        val pending = voice.lessons.count { it.pending }
         ui.status.text = when {
+            pending > 0 -> "待完成的学习任务 · $pending 次"
             voice.ticket.isNotEmpty() -> "正在用 " + voice.model + " 学习 $count 条原话…"
+            voice.lessons.isNotEmpty() -> if (voice.draft.isNotEmpty()) "学习提示词可编辑，保存后用于回复" else "共 " + voice.lessons.size + " 次学习"
             voice.error.isNotEmpty() -> "学习失败 · " + voice.error
             voice.draft.isNotEmpty() -> "已从 $count 条原话生成总结，可编辑后保存"
             else -> "已收录 $count 条原话"
@@ -129,6 +135,37 @@ class MyVoiceActivity : AppCompatActivity() {
         ui.save.isEnabled = editor.isNotBlank()
         ui.preview.isEnabled = editor.isNotBlank() && previewJob?.isActive != true
         ui.retry.isVisible = voice.ticket.isEmpty() && voice.samples.isNotEmpty()
+        ui.samples.isVisible = voice.samples.isNotEmpty()
+        ui.historyTitle.isVisible = voice.lessons.isNotEmpty()
+        ui.history.removeAllViews()
+        val dates = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+        for (entry in voice.lessons.asReversed()) {
+            val status = when {
+                entry.pending -> "待完成"
+                entry.error.isNotEmpty() -> "失败"
+                else -> "已完成"
+            }
+            val time = dates.format(Date(entry.created))
+            val row = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                isAllCaps = false
+                gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
+                text = "$time · $status\n实读 " + entry.count + " / 最近 " + entry.limit + " 条 · " + entry.model
+                setOnClickListener {
+                    val sheet = MaterialAlertDialogBuilder(this@MyVoiceActivity).setTitle("学习记录 · $time")
+                        .setMessage(when {
+                            entry.pending -> "任务已提交，完成后会在这里显示提示词。"
+                            entry.error.isNotEmpty() -> entry.error + "。可回到该聊天重新提交。"
+                            else -> entry.summary
+                        }).setNegativeButton("关闭", null)
+                    if (entry.summary.isNotBlank()) sheet.setPositiveButton("编辑这份提示词") { _, _ ->
+                        ui.styleEditor.setText(entry.summary)
+                        ui.styleEditor.requestFocus()
+                    }
+                    sheet.show()
+                }
+            }
+            ui.history.addView(row)
+        }
     }
 
     private fun manageSamples() {

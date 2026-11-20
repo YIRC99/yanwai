@@ -24,9 +24,12 @@
                 android:layout_marginTop="12dp" android:text="保存并用于回复" />
             <com.google.android.material.button.MaterialButton android:id="@+id/preview" style="@style/Yanwai.Button.Outline" android:text="用示例来信试回" />
             <TextView android:id="@+id/example" style="@style/Yanwai.Body" android:visibility="gone" android:accessibilityLiveRegion="polite" />
+            <TextView android:id="@+id/historyTitle" style="@style/Yanwai.Section" android:text="学习记录" />
+            <LinearLayout android:id="@+id/history" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" />
             <com.google.android.material.button.MaterialButton android:id="@+id/samples" style="@style/Yanwai.Button.Text" android:text="管理原话样本" />
             <com.google.android.material.button.MaterialButton android:id="@+id/retry" style="@style/Yanwai.Button.Outline" android:text="重新分析" />
-            <com.google.android.material.button.MaterialButton android:id="@+id/deleteVoice" style="@style/Yanwai.Button.Text" android:text="清除这份口吻和样本" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/deleteVoice" style="@style/Yanwai.Button.Text" android:text="清除口吻和学习记录" />
         </LinearLayout>
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

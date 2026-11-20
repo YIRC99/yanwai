@@ -10,7 +10,7 @@
                     <TextView style="@style/Yanwai.PageTitle" android:text="功能" />
                     <LinearLayout android:id="@+id/entryAnalysis" style="@style/Yanwai.Entry"
                         android:layout_marginTop="12dp" android:paddingHorizontal="20dp" android:paddingVertical="12dp"
-                        android:minHeight="124dp" android:background="@drawable/surface_intent"
+                        android:minHeight="104dp" android:background="@drawable/surface_intent"
                         android:foreground="?attr/selectableItemBackground" android:gravity="center_vertical"
                         android:contentDescription="意图分析，看看对方可能在表达什么">
                         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
@@ -24,7 +24,7 @@
                     </LinearLayout>
                     <LinearLayout android:id="@+id/entryReply" style="@style/Yanwai.Entry"
                         android:layout_marginTop="12dp" android:paddingHorizontal="20dp" android:paddingVertical="12dp"
-                        android:minHeight="124dp" android:background="@drawable/surface_reply"
+                        android:minHeight="104dp" android:background="@drawable/surface_reply"
                         android:foreground="?attr/selectableItemBackground" android:gravity="center_vertical"
                         android:contentDescription="帮忙回复，按角色和语境拟回复、找话题">
                         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
@@ -36,8 +36,20 @@
                         <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_arrow"
                             app:tint="@color/brand_primary" android:importantForAccessibility="no" />
                     </LinearLayout>
-                    <TextView android:id="@+id/entryMyVoice" style="@style/Yanwai.MenuRow" android:layout_marginTop="12dp"
-                        android:drawableStart="@drawable/ic_settings" android:text="我的口吻" />
+                    <LinearLayout android:id="@+id/entryMyVoice" style="@style/Yanwai.Entry"
+                        android:layout_marginTop="12dp" android:paddingHorizontal="20dp" android:paddingVertical="12dp"
+                        android:minHeight="104dp" android:background="@drawable/surface_voice"
+                        android:foreground="?attr/selectableItemBackground" android:gravity="center_vertical"
+                        android:contentDescription="我的口吻，查看学习记录，编辑你的回复口吻">
+                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                            android:orientation="vertical" android:importantForAccessibility="noHideDescendants">
+                            <ImageView android:layout_width="57dp" android:layout_height="34dp" android:src="@drawable/art_voice" android:importantForAccessibility="no" />
+                            <TextView style="@style/Yanwai.PageTitle" android:textSize="25sp" android:layout_marginBottom="2dp" android:text="我的口吻" />
+                            <TextView style="@style/Yanwai.Body" android:text="查看学习记录，编辑你的回复口吻" />
+                        </LinearLayout>
+                        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_arrow"
+                            app:tint="@color/brand_primary" android:importantForAccessibility="no" />
+                    </LinearLayout>
                     <View style="@style/Yanwai.Hairline" android:layout_marginTop="24dp" />
                     <TextView style="@style/Yanwai.Section" android:layout_marginTop="16dp" android:textSize="18sp" android:text="微信模块" />
                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
@@ -45,7 +57,6 @@
                             <TextView android:id="@+id/textHostBadge" style="@style/Yanwai.Badge" />
                             <TextView android:id="@+id/textFrameworkStatus" style="@style/Yanwai.Caption" android:layout_marginTop="4dp" />
                         </LinearLayout>
-                        <com.google.android.material.button.MaterialButton android:id="@+id/buttonOpenWechat" style="@style/Yanwai.Button" android:layout_width="wrap_content" android:text="打开微信" />
                     </LinearLayout>
                     <com.google.android.material.button.MaterialButton android:id="@+id/buttonSetupGuide" style="@style/Yanwai.Button.Text" android:layout_width="wrap_content" android:text="使用指南" />
                 </LinearLayout>
@@ -114,15 +125,20 @@
                     <include android:id="@+id/replySettings" layout="@layout/reply_settings" />
                 </LinearLayout>
 
+                <LinearLayout android:id="@+id/modelSettingsPanel" style="@style/Yanwai.Page">
+                    <TextView style="@style/Yanwai.PageTitle" android:text="模型配置" />
+                    <TextView android:id="@+id/openAnalysisModel" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_settings" android:text="分析模型" />
+                    <View style="@style/Yanwai.Hairline" />
+                    <TextView android:id="@+id/openReplyModelShortcut" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_settings" android:text="回复模型" />
+                </LinearLayout>
+
                 <LinearLayout android:id="@+id/aboutPanel" style="@style/Yanwai.Page">
                     <TextView style="@style/Yanwai.PageTitle" android:text="更多" />
                     <TextView android:id="@+id/entryDisplay" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_card" android:text="卡片显示" />
                     <View style="@style/Yanwai.Hairline" />
                     <TextView android:id="@+id/entryGuide" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_guide" android:text="使用指南" />
                     <View style="@style/Yanwai.Hairline" />
-                    <TextView android:id="@+id/openAnalysisModel" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_settings" android:text="分析模型" />
-                    <View style="@style/Yanwai.Hairline" />
-                    <TextView android:id="@+id/openReplyModelShortcut" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_settings" android:text="回复模型" />
+                    <TextView android:id="@+id/openModels" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_settings" android:text="模型配置" />
                     <View style="@style/Yanwai.Hairline" />
                     <TextView android:id="@+id/entryLogs" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_log" android:text="运行日志" />
                     <View style="@style/Yanwai.Hairline" />

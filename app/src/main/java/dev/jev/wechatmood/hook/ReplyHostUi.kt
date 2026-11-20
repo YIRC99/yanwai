@@ -275,25 +275,10 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         roleEditor.addView(saveIdentityButton, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
         form.addView(line(), LinearLayout.LayoutParams(-1, 1))
         form.addView(historyPicker)
-        form.addView(action("学习我的口吻", quiet = true) {
-            if (!ownsDrawer() || busy) return@action
-            val account = owner.account ?: run { toast("微信账号尚未确认，请重新打开聊天"); return@action }
-            val config = ModulePrefs.replySettings()
-            if (!config.isConfigured) { configure(); return@action }
-            val page = reference.context ?: live
-            detailDialog?.dismiss()
-            detailDialog = MyVoicePicker.select(activity, account, page, config) { words ->
-                scope.launch {
-                    try {
-                        if (!verifyAccount()) return@launch
-                        withContext(Dispatchers.IO) { MyVoicePicker.submit(activity, account, words, config) }
-                        if (ownsDrawer()) toast("学习任务已提交，可到言外「我的口吻」查看")
-                    } catch (e: CancellationException) { throw e }
-                    catch (e: Exception) { if (ownsDrawer()) toast(e.message ?: "提交失败，请重试") }
-                }
-            }
-            if (detailDialog == null) toast("当前参考记录中没有可选的本人文字，可调整聊天记录条数")
-        })
+        val learnVoice = action("一键学习口吻")
+        form.addView(learnVoice)
+        val learnHint = theme.label("将此范围的双方对话发给 " + ModulePrefs.replySettings().model.ifBlank { "回复模型" }, 12f, theme.muted)
+        form.addView(learnHint)
         form.addView(line(), LinearLayout.LayoutParams(-1, 1))
         val instruction = EditText(activity).apply {
             hint = "补充要求（可选）"
@@ -381,7 +366,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     .setPrimaryClip(ClipData.newPlainText("言外原草稿", previous))
             }
             input.setText(text)
-            MyVoicePicker.remember(activity, owner.account, text)
+            MyVoiceBridge.remember(activity, owner.account, text)
             input.setSelection(input.length())
             input.requestFocus()
             runCatching {
@@ -792,6 +777,39 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 }
             }.show()
         }
+        learnVoice.setOnClickListener {
+            if (busy || !ownsDrawer()) return@setOnClickListener
+            val account = owner.account ?: run { toast("账号尚未确认，请重新打开聊天"); return@setOnClickListener }
+            val config = ModulePrefs.replySettings()
+            if (!config.isConfigured) { configure(); return@setOnClickListener }
+            val limit = composition.historyLimit
+            learnVoice.isEnabled = false
+            scope.launch {
+                try {
+                    val latest = MessageSniffer.replyBoundary()
+                    val prepared = reference.context
+                    if (!reference.loading && (prepared == null || prepared.requestedMessages != limit ||
+                            (latest != null && latest != prepared.latestLoadedId && prepared.messages.none { it.id == latest }))) {
+                        prepareHistory(limit)
+                    }
+                    if (reference.loading) {
+                        learnVoice.text = "读取最近 " + limit + " 条消息…"
+                        historyJob?.join()
+                    }
+                    if (!ownsDrawer() || composition.historyLimit != limit) return@launch
+                    val page = reference.context
+                    check(page != null && page.requestedMessages == limit) { "聊天读取未完成，请重试" }
+                    check(verifyAccount()) { "聊天或账号已切换，请重新提交" }
+                    learnVoice.text = "正在提交…"
+                    withContext(Dispatchers.IO) { MyVoiceBridge.submit(activity, account, page, config) }
+                    if (ownsDrawer()) toast("已提交 " + page.messages.size + " 条，到言外「我的口吻」查看学习记录")
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) { if (ownsDrawer()) toast(e.message ?: "提交失败，请重试") }
+                finally {
+                    if (ownsDrawer()) { learnVoice.isEnabled = true; learnVoice.text = "一键学习口吻" }
+                }
+            }
+        }
         fun generate(direction: String = "", findTopics: Boolean = false) {
             if (busy || reference.loading) return
             if (hasUnsavedIdentityBackground()) { toast("请先保存身份和背景"); return }
@@ -831,7 +849,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 try {
                     if (!verifyAccount()) { window.dismiss(); return@launch }
                     val personalStyle = if (findTopics) "" else withContext(Dispatchers.IO) {
-                        runCatching { MyVoicePicker.active(activity, owner.account) }.getOrDefault("")
+                        runCatching { MyVoiceBridge.active(activity, owner.account) }.getOrDefault("")
                     }
                     val knowledge = withContext(Dispatchers.IO) {
                         ReplyKnowledge.loadFor(activity, relationship,

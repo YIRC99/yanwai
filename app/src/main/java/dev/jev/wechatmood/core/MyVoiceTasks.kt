@@ -5,6 +5,8 @@ import android.os.Bundle
 import dev.jev.wechatmood.reply.MyVoice
 import dev.jev.wechatmood.reply.ReplyHttpClient
 import dev.jev.wechatmood.reply.ReplySettings
+import dev.jev.wechatmood.reply.VoiceLesson
+import org.json.JSONObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -64,6 +66,16 @@ object MyVoiceTasks {
         val key = MyVoice.accountKey(caller, account)
         if (method == "my_voice_get") return Bundle().apply { putString("style", read(ctx, key).active) }
         val data = requireNotNull(extras)
+        if (method == "my_voice_learn") {
+            val lesson = VoiceLesson.decode(JSONObject(requireNotNull(data.getString("lesson"))))
+            val config = settings(ctx)
+            check(config.isConfigured && config.endpoint == lesson.endpoint && config.model == lesson.model) {
+                "回复模型已变更，请重新提交"
+            }
+            change(ctx, key) { it.enqueue(lesson) }
+            start(ctx.applicationContext, key)
+            return Bundle().apply { putBoolean("submitted", true) }
+        }
         submit(ctx, key, requireNotNull(data.getStringArrayList("words")),
             requireNotNull(data.getString("endpoint")), requireNotNull(data.getString("model")))
         return Bundle().apply { putBoolean("submitted", true) }
@@ -74,20 +86,26 @@ object MyVoiceTasks {
     }
 
     @Synchronized private fun start(ctx: Context, account: String) {
-        if (read(ctx, account).ticket.isEmpty() || !running.add(account)) return
+        val state = read(ctx, account)
+        if ((state.ticket.isEmpty() && state.nextLesson == null) || !running.add(account)) return
         worker.launch {
             try {
                 while (true) {
                     val task = read(ctx, account)
-                    if (task.ticket.isEmpty()) break
+                    val lesson = if (task.ticket.isEmpty()) task.nextLesson else null
+                    if (task.ticket.isEmpty() && lesson == null) break
                     val result = runCatching {
                         val config = settings(ctx)
-                        check(config.isConfigured && config.endpoint == task.endpoint && config.model == task.model) {
+                        check(config.isConfigured && config.endpoint == (lesson?.endpoint ?: task.endpoint) &&
+                            config.model == (lesson?.model ?: task.model)) {
                             "回复模型已改变，请确认模型后重试"
                         }
-                        ReplyHttpClient().request(config, MyVoice.request(config, task.samples), MyVoice::parse)
+                        val payload = lesson?.request(config, task.draft.ifBlank { task.active }) ?: MyVoice.request(config, task.samples)
+                        ReplyHttpClient().request(config, payload, MyVoice::parse)
                     }
-                    change(ctx, account) { it.finish(task.ticket, result) }
+                    change(ctx, account) {
+                        if (lesson == null) it.finish(task.ticket, result) else it.finishLesson(lesson.id, result)
+                    }
                 }
             } catch (e: Exception) {
                 MoodLog.w("MY_VOICE_SAVE_FAILED " + e.javaClass.simpleName)
