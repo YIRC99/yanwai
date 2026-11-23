@@ -17,6 +17,8 @@ import dev.jev.wechatmood.core.MoodLog
 import dev.jev.wechatmood.core.AnalysisInput
 import dev.jev.wechatmood.core.ManualAnalysis
 import dev.jev.wechatmood.reply.ReplyContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.luckypray.dexkit.DexKitBridge
 import java.lang.ref.WeakReference
 import java.lang.reflect.Field
@@ -216,9 +218,12 @@ object MessageSniffer {
         visibleKeys = emptySet()
         active = WeakReference(activity)
         main.post(tick)
+        // 停在聊天页一会儿就顺手整理一次，不必打开「帮我回」。
+        RelationAutoRefresh.schedule(activity)
     }
 
     fun pause(activity: Activity) {
+        RelationAutoRefresh.cancel()
         if (active.get() !== activity) return
         ReplyDatabaseHistory.resetAccountScope()
         main.removeCallbacks(tick)
@@ -243,7 +248,7 @@ object MessageSniffer {
         if (!isVisible(view)) return null
         val scope = chatNodes(activity.window.decorView)
         if (view !in scope) return null
-        val current = records(scope)
+        val current = records(scope, useCache = false)
         val talker = conversation(activity, scope, current) ?: return null
         val ancestors = generateSequence(view) { it.parent as? View }.toSet()
         return current.filter { it.first in ancestors }.mapNotNull { it.second.input }
@@ -254,6 +259,7 @@ object MessageSniffer {
         val input = inputForView(view) ?: return false
         val identity = ManualAnalysis.identity(input) ?: return false
         if (identity != ManualAnalysis.identity(expected) || !ModulePrefs.selectMessage(input)) return false
+        // 手动重试要重新打开悬浮窗：之前被关掉或已被别的结果占位时，offer 会拒绝显示。
         val analysisKey = ModulePrefs.analysisInput(input).key
         BubbleDecorator.request(analysisKey)
         SignalAnalyzer.retryFailure(analysisKey)
@@ -264,17 +270,45 @@ object MessageSniffer {
     fun replyTargetForView(view: View): MessageMetadata? {
         val activity = active.get() ?: return null
         val scope = chatNodes(activity.window.decorView)
-        val current = records(scope)
+        val current = records(scope, useCache = false)
         val talker = conversation(activity, scope, current) ?: return null
         val ancestors = generateSequence(view) { it.parent as? View }.toSet()
         return current.filter { it.first in ancestors }.mapNotNull { it.second.metadata }
             .filter { it.talker == talker && it.isReplyTarget(allowMedia = true) }.distinct().singleOrNull()
     }
 
+    /** 长按的合并转发消息：自己发出去的也要能取，所以不按接收方向过滤。 */
+    fun forwardForView(view: View): MessageMetadata? {
+        val activity = active.get() ?: return null
+        val scope = chatNodes(activity.window.decorView)
+        val current = records(scope)
+        val ancestors = generateSequence(view) { it.parent as? View }.toSet()
+        // 不限接收方向、也不依赖会话名：长按的 view 本身已经定位到消息。
+        val candidates = current.filter { it.first in ancestors }.mapNotNull { it.second.metadata }
+            .filter { it.type == 49 && dev.jev.wechatmood.reply.ForwardDigest.isForward(it.content) }
+            .distinct()
+        MoodLog.i("FORWARD_LOOKUP ancestors=${ancestors.size} rows=${current.size} matched=${candidates.size} " +
+            "types=" + current.filter { it.first in ancestors }.mapNotNull { it.second.metadata?.type }.distinct())
+        return candidates.singleOrNull()
+    }
+
+    /** 长按没出菜单时用：只记数量与哈希，不记聊天内容。 */
+    fun describeTarget(view: View): String = runCatching {
+        val activity = active.get() ?: return "no_activity"
+        val scope = chatNodes(activity.window.decorView)
+        if (scope.isEmpty()) return "no_scope"
+        val current = records(scope, useCache = false)
+        val talker = conversation(activity, scope, current) ?: return "no_talker rows=${current.size}"
+        val ancestors = generateSequence(view) { it.parent as? View }.toSet()
+        val candidates = current.filter { it.first in ancestors }.mapNotNull { it.second.metadata }
+        "talker=${talker.hashCode()} rows=${current.size} matched=${candidates.size} " +
+            "targets=${candidates.count { it.isReplyTarget(allowMedia = true) }}"
+    }.getOrElse { "error=" + it.javaClass.simpleName }
+
     fun suggestReply(view: View, expected: MessageMetadata): Boolean {
         val target = replyTargetForView(view) ?: return false
         if (target != expected) return false
-        // 图片/表情从已渲染的气泡取图，避开发送前还要解密微信文件。
+        // 图片/表情从已经渲染的气泡取图，绕开微信的 .dat 加密文件。
         val image = if (target.type == 3 || target.type == 47) MediaImage.capture(view) else null
         return ui?.suggestReply(target.messageId, image) == true
     }
@@ -297,7 +331,7 @@ object MessageSniffer {
         val adapter: Any
         val read: (Int) -> MessageMetadata?
         val count: Int
-        val scrollingView: View
+        var scrollingView: View? = null
         if (list != null) {
             adapter = list.adapter
             count = list.count
@@ -313,12 +347,22 @@ object MessageSniffer {
             count = counter.invoke(adapter) as Int
             val getItem = adapter.javaClass.getMethod("getItem", Int::class.javaPrimitiveType)
             read = { index -> MessageMetadata.read(runCatching { getItem.invoke(adapter, index) }.getOrNull()) }
-            val row = rows.firstOrNull { it.second.adapter?.get() === adapter }?.first ?: error("聊天已变化")
-            scrollingView = generateSequence(row.parent as? View) { it.parent as? View }.firstOrNull { view ->
-                generateSequence(view.javaClass as Class<*>) { it.superclass }.any { it.name.endsWith(".RecyclerView") }
-            } ?: error("未识别聊天滚动区域")
+            // 从「＋」面板进来时，之前绑定过的消息 View 可能已经被回收（parent 断开、isAttachedToWindow=false），
+            // 不能拿它去找滚动区域；优先用还挂在窗口里的那一行。类名也不要求正好以 .RecyclerView 结尾，
+            // 微信的聊天列表是自定义子类。
+            val candidates = rows.filter { it.second.adapter?.get() === adapter }.map { it.first }
+            scrollingView = candidates.asSequence().filter { it.isAttachedToWindow }.mapNotNull { row ->
+                generateSequence(row.parent as? View) { it.parent as? View }.firstOrNull { view ->
+                    generateSequence(view.javaClass as Class<*>) { it.superclass }.any { it.name.contains("RecyclerView") }
+                }
+            }.firstOrNull()
         }
-        if (requireBottom && scrollingView.canScrollVertically(1)) error("请先回到聊天底部，再生成这次的回复")
+        // 只有要求「先回到聊天底部」时才必须拿到滚动区域；打开面板读取历史不需要它，
+        // 面板盖住列表时找不到也不该让整个读取失败。
+        if (requireBottom) {
+            val scrolling = scrollingView ?: error("未识别聊天滚动区域")
+            if (scrolling.canScrollVertically(1)) error("请先回到聊天底部，再生成这次的回复")
+        }
         val messages = mutableListOf<MessageMetadata>()
         var textCount = 0
         for (index in (count - 1) downTo (count - 400).coerceAtLeast(0)) {
@@ -329,9 +373,9 @@ object MessageSniffer {
         }
         val result = ReplyContext.collect(talker, messages.asReversed())
         check(result.historyAnchor != null || result.messages.isNotEmpty()) { "暂时无法核对当前聊天，请重新进入后重试" }
-        // 图片/表情本身不进 messages，只记下目标类型，供请求层提示模型。
+        // 图片/表情的正文是占位，长按目标另外记下类型与引用里的媒体，供请求层提示模型。
         val target = if (focusId > 0) messages.firstOrNull { it.messageId == focusId } else null
-        val targetMedia = when {
+        var targetMedia = when {
             target == null -> null
             target.type == 3 -> "图片"
             target.type == 47 -> "表情"
@@ -342,8 +386,41 @@ object MessageSniffer {
             }
             else -> null
         }
-        return result.copy(trimmed = result.trimmed || messages.size < count, focusMessageId = focusId, targetMedia = targetMedia)
+        // 目标消息可能不在最近 N 条里，单独带一份正文，避免模型只能看到别的消息。
+        val focusText = target?.let { record ->
+            val own = record.plainText()
+            val quoted = record.quotedMessage()
+            when {
+                own == null -> quoted?.text
+                quoted?.text != null -> "【引用${quoted.displayName.orEmpty()}：${quoted.text}】$own"
+                else -> own
+            }
+        }
+        // 从「＋」横条进来时没有长按目标。只有对方最后一条消息本身就是图片或表情，
+        // 才把它当作本轮重点；以前在最近 400 条里找「最后一张图」，切到别的聊天会挑出
+        // 一张与当前对话无关的旧图，面板就显示成「回复 22:17：一张图片」。
+        // 这里只记目标，不取图：截图要在主线程碰 View，压缩要在后台，放到
+        // captureMediaImage 里异步做，避免点开面板时卡一下。
+        var focusForReply = focusId
+        if (target == null) {
+            // messages 按 adapter 从新到旧追加，first 才是对方最后一条；用 last 会取到窗口里最旧的那条。
+            val last = messages.firstOrNull { it.isSend == 0 && it.type != 10000 && it.type != 10002 }
+            if (last != null && last.type in setOf(3, 47)) {
+                targetMedia = if (last.type == 3) "图片" else "表情"
+                focusForReply = last.messageId
+            }
+        }
+        return result.copy(trimmed = result.trimmed || messages.size < count, focusMessageId = focusForReply,
+            targetMedia = targetMedia, focusText = focusText)
     }
+
+    /** 主线程取图、后台压缩：拿某条消息气泡里的图片，取不到返回 null。 */
+    suspend fun captureMediaImage(messageId: Long): String? = withContext(Dispatchers.Main.immediate) {
+        val activity = active.get() ?: return@withContext null
+        val scope = chatNodes(activity.window.decorView)
+        records(scope).firstOrNull { it.second.metadata?.messageId == messageId }?.first
+            ?.let(MediaImage::captureBitmap)
+    }?.let { bitmap -> withContext(Dispatchers.Default) { MediaImage.encode(bitmap) } }
 
     /** Cheap live boundary check, without re-reading 100 messages on every scan. */
     fun replyBoundary(): Long? {
@@ -404,7 +481,7 @@ object MessageSniffer {
         return ConversationIdentity.resolve(records.map { it.second.talker }, footerTalker, dedicated)
     }
 
-    private fun records(scope: List<View>): List<Pair<View, BoundMessage>> {
+    private fun records(scope: List<View>, useCache: Boolean = true): List<Pair<View, BoundMessage>> {
         val lists = scope.filterIsInstance<ListView>()
         var signature = 17L
         for (list in lists) {
@@ -419,7 +496,8 @@ object MessageSniffer {
             bindings.keys.forEach { signature = signature * 31 + System.identityHashCode(it) }
             signature = signature * 31 + bindings.size
         }
-        recordsSnapshot?.takeIf { it.signature == signature }?.let { return it.rows }
+        // 长按是对着具体 View 找行的，缓存里的旧 View 引用可能已经被回收复用，必须重建。
+        if (useCache) recordsSnapshot?.takeIf { it.signature == signature }?.let { return it.rows }
         val records = mutableListOf<Pair<View, BoundMessage>>()
         for (list in lists) {
             for (index in 0 until list.childCount) {

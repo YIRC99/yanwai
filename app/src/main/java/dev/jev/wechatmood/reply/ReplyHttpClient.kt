@@ -20,9 +20,19 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
         relationship: ReplyRelationship = ReplyRelationship.UNSPECIFIED, customRelationship: String = "",
         onPartial: ((String) -> Unit)? = null): ReplySuggestion {
         check(settings.isConfigured) { "请先在言外的「回复建议」中保存地址、API Key 和模型名" }
+        // 不逐条展示，就不要流式：少带一个 stream_options，也免得网关不支持时多一次重试。
         val payload = ReplyProtocol.payload(settings, context, draft, direction, knowledge, previous, focusMessageId,
-            relationship, customRelationship, stream = true)
-        return request(settings, payload, ReplyProtocol::parse, onPartial)
+            relationship, customRelationship, stream = false)
+        return request(settings, payload, ReplyProtocol::parse, null)
+    }
+
+    /** 一次小请求：图片 → 一句话描述。失败抛异常，由 ImageDigest 兜住。 */
+    suspend fun describeImage(settings: ReplySettings, dataUri: String): String {
+        check(settings.isConfigured) { "请先配置回复模型" }
+        // 不能用「去掉图片再试一次」：真的把图去掉，模型只会答「没有收到图片」，
+        // 那句话会被当成描述缓存下来。宁可失败，也不要假描述。
+        return request(settings, ReplyProtocol.digestPayload(settings, dataUri), ReplyProtocol::parseDigest,
+            imageFallback = false)
     }
 
     suspend fun findTopics(settings: ReplySettings, context: ReplyContext, draft: String, notes: String,
@@ -33,17 +43,26 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
     }
 
     internal suspend fun <T> request(settings: ReplySettings, payload: JSONObject, parse: (String) -> T,
-        onPartial: ((String) -> Unit)? = null): T =
+        onPartial: ((String) -> Unit)? = null, imageFallback: Boolean = true): T =
         try {
             once(settings, payload, parse, onPartial)
         } catch (error: IllegalStateException) {
             // 输出被截断说明 max_tokens 不够，放宽上限重试一次，比让用户手动点重试好。
             if (error.message?.contains("截断") == true) {
                 once(settings, JSONObject(payload.toString()).put("max_tokens", 2400), parse, onPartial)
-            } else if (hasImage(payload)) {
-                // 模型不接受图片（常见 400）时退回纯文本，功能不至于整块失败。
+            } else if (imageFallback && hasImage(payload)) {
+                // 图片必须最先回退：若先去掉 response_format / stream_options，重试仍带着图片，
+                // 再失败就直接抛错，纯文本兜底永远走不到。
                 MoodLog.w("REPLY_FALLBACK_TEXT 模型不接受图片，已回退纯文本：${error.message?.take(60)}")
                 once(settings, withoutImage(payload), parse, onPartial)
+            } else if (payload.has("response_format")) {
+                // 一些服务不支持 response_format，会直接 400；去掉再试。
+                MoodLog.w("RESPONSE_FORMAT_UNSUPPORTED 去掉 response_format 重试")
+                once(settings, JSONObject(payload.toString()).apply { remove("response_format") }, parse, onPartial)
+            } else if (payload.has("stream_options")) {
+                // 一些网关不认 stream_options，直接 400；去掉参数再试，不影响回复本身。
+                MoodLog.w("REPLY_STREAM_OPTIONS_UNSUPPORTED 去掉 stream_options 重试")
+                once(settings, JSONObject(payload.toString()).apply { remove("stream_options") }, parse, onPartial)
             } else throw error
         }
 
@@ -58,7 +77,7 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
         return false
     }
 
-    /** 把多模态 user 消息还原成纯文本，作为不支持图片时的兜底。 */
+    /** 把多模态 user 消息还原成纯文本，作为模型不支持图片时的兜底。 */
     private fun withoutImage(payload: JSONObject): JSONObject {
         val copy = JSONObject(payload.toString())
         val messages = copy.optJSONArray("messages") ?: return copy
@@ -91,7 +110,10 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
                                     401, 403 -> "API Key 或模型权限不可用，请检查模型配置"
                                     402 -> "模型账户额度不足"
                                     429 -> "请求过于频繁，请稍后重试"
-                                    400, 422 -> "上下文超出模型长度上限：把「参考最近」调小，或换上下文更大的模型"
+                                    400, 422 -> if (hasImage(payload))
+                                        "模型没有接受这次请求：可能是不支持图片，或上下文超出长度上限。先换支持图片的模型，或把「参考最近」调小"
+                                    else
+                                        "上下文超出模型长度上限：把「参考最近」调小，或换上下文更大的模型"
                                     404 -> "接口地址或模型名不对，请检查回复模型配置"
                                     in 300..399 -> "接口发生重定向，请填写最终地址"
                                     else -> "模型服务暂不可用（HTTP ${reply.code}）"
@@ -113,11 +135,21 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
             })
         }
 
+    /** usage 只在服务返回时才有；流式拼出来的响应没有 usage，至少要记一次请求。 */
+    private fun reportUsage(body: String) {
+        val usage = runCatching { JSONObject(body).optJSONObject("usage") }.getOrNull()
+        dev.jev.wechatmood.core.UsageReporter.report(
+            usage?.optLong("prompt_tokens", 0L) ?: 0L,
+            usage?.optLong("completion_tokens", 0L) ?: 0L)
+    }
+
     private fun readWhole(body: ResponseBody): String {
         val source = body.source()
         source.request(1024 * 1024L + 1)
         check(source.buffer.size <= 1024 * 1024L) { "模型响应过长，请换一个模型后重试" }
-        return source.readUtf8()
+        val text = source.readUtf8()
+        reportUsage(text)
+        return text
     }
 
     /**
@@ -132,6 +164,8 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
         var size = 0L
         val startedAt = System.currentTimeMillis()
         var firstAt = 0L
+        var usagePrompt = 0L
+        var usageCompletion = 0L
         while (true) {
             val line = source.readUtf8Line() ?: break
             size += line.length
@@ -140,6 +174,10 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
             val data = line.substring(5).trim()
             if (data.isEmpty() || data == "[DONE]") continue
             val json = runCatching { JSONObject(data) }.getOrNull() ?: continue
+            json.optJSONObject("usage")?.let { usage ->
+                usagePrompt = usage.optLong("prompt_tokens", 0L)
+                usageCompletion = usage.optLong("completion_tokens", 0L)
+            }
             val choices = json.optJSONArray("choices") ?: continue
             if (choices.length() == 0) continue
             val choice = choices.optJSONObject(0) ?: continue
@@ -159,7 +197,8 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
         check(content.isNotEmpty()) { "模型没有返回内容，请重试" }
         // 只记耗时和长度，不记内容：用于确认流式是否真的生效。
         dev.jev.wechatmood.core.MoodLog.i(
-            "REPLY_STREAM ok chars=${content.length} first=${if (firstAt == 0L) -1 else firstAt - startedAt}ms total=${System.currentTimeMillis() - startedAt}ms")
+            "REPLY_STREAM ok chars=${content.length} first=${if (firstAt == 0L) -1 else firstAt - startedAt}ms total=${System.currentTimeMillis() - startedAt}ms usage=${usagePrompt}+${usageCompletion}")
+        dev.jev.wechatmood.core.UsageReporter.report(usagePrompt, usageCompletion)
         return JSONObject().put("choices", JSONArray().put(JSONObject()
             .put("message", JSONObject().put("content", content.toString()).put("refusal", JSONObject.NULL))
             .put("finish_reason", if (truncated) "length" else "stop"))).toString()

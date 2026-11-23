@@ -25,15 +25,18 @@ import dev.jev.wechatmood.BuildConfig
 import dev.jev.wechatmood.core.ModulePrefs
 import dev.jev.wechatmood.core.MoodLog
 import dev.jev.wechatmood.core.ReplyIdentityBridge
+import dev.jev.wechatmood.core.RelationFactBridge
 import dev.jev.wechatmood.core.ReplyLimitBridge
 import dev.jev.wechatmood.reply.*
 import kotlinx.coroutines.*
 
 /** Native widgets only: module resource IDs are not valid inside the host's resource table. */
-class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> View) {
+class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> View,
+    private val openPanel: () -> Unit = {}) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val session = ReplySession()
     private val history = ReplyHistory.process
+    // 横条只留「附加」一个入口：分析开关、统计、档案、待办都在同一个面板里。
     private val plusEntry = ReplyPlusRow(activity, createAnalysisControl) { open() }
     private var job: Job? = null
     private var historyJob: Job? = null
@@ -44,8 +47,20 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
     private var talker: String? = null
     private var dialog: Dialog? = null
     private var snapshot: ReplyContext? = null
+    /** 依据弹窗改为异步读缓存后再显示，同一个面板只留一个。 */
+    private var evidenceDialog: AlertDialog? = null
     private var newMessageNotice: TextView? = null
     private var invalidateRequest: (() -> Unit)? = null
+    /** 长按图片/表情时记住目标消息与已取的图，重新读取历史后也要留住。 */
+    private var targetFocusId: Long = 0
+    private var targetImage: String? = null
+    /** 从「＋」面板进来、没有长按目标：目标跟随对方最后一条消息，重新读取时要重算。 */
+    private var autoTarget = false
+    /** 当前会话的关系档案，生成回复时随上下文一起给模型。 */
+    private var facts: List<RelationFact> = emptyList()
+    private var draftTargetMedia: String? = null
+    private var draftText: String = ""
+    private var draftLastIncoming: String? = null
 
     fun update(currentTalker: String?) {
         if (dialog?.isShowing == true && savingRoleWindow !== dialog && drawerRolesRevision != ModulePrefs.analysisSettings()?.rolesRevision) hide()
@@ -92,16 +107,44 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         return found
     }
 
-    fun open(focusMessageId: Long? = null, imageDataUri: String? = null): Boolean {
+    fun open(focusMessageId: Long? = null, imageDataUri: String? = null, autoTopics: Boolean = false): Boolean {
+        MoodLog.i("REPLY_OPEN_ENTER focus=${focusMessageId ?: 0} knownTalker=${talker != null} " +
+            "dialog=${dialog?.isShowing == true} visible=${dialog?.window?.decorView?.isShown == true} " +
+            "opening=${openingJob?.isActive == true}")
+        targetFocusId = focusMessageId ?: 0
+        targetImage = imageDataUri
+        autoTarget = focusMessageId == null
         val selectedTalker = talker ?: return false
-        if (MessageSniffer.currentReplyTalker() != selectedTalker) return false
-        if (dialog?.isShowing == true || openingJob?.isActive == true) return true
+        // 附加面板关闭的瞬间 ChatFooter 可能读不到聊天：读到不同聊天才拒绝，读不到就继续，
+        // 后面读到 live.talker 时还会再核对一次。否则第一次点「帮我回」会静默无反应。
+        val current = MessageSniffer.currentReplyTalker()
+        if (current != null && current != selectedTalker) {
+            MoodLog.i("REPLY_OPEN_REJECT reason=talker_mismatch")
+            return false
+        }
+        if (dialog?.isShowing == true || openingJob?.isActive == true) {
+            MoodLog.i("REPLY_OPEN_SKIP showing=${dialog?.isShowing == true} opening=${openingJob?.isActive == true}")
+            return true
+        }
         val epoch = ReplyDatabaseHistory.pendingAccountScope()
         ownerEpoch = epoch
-        val live = runCatching { MessageSniffer.replyContext(requireBottom = false, focusId = focusMessageId ?: 0) }.getOrElse {
+        val live = runCatching { MessageSniffer.replyContext(requireBottom = false, focusId = targetFocusId) }.getOrElse {
             toast(it.message ?: "读取聊天失败"); return true
         }
-        if (live.talker != selectedTalker) return false
+        // 从附加面板进来没有长按目标：默认回对方最后一条消息。
+        // 以前要求「正文非空」，会把最后一条是图片/语音时跳过它，转而去回更早那句；
+        // 现在按消息取，占位由 replyTargetText 说明类型。
+        if (focusMessageId == null) {
+            live.messages.lastOrNull { it.speaker != "我" && it.id > 0 }?.let { target ->
+                targetFocusId = target.id
+                MoodLog.i("REPLY_AUTO_TARGET ready=${target.id > 0} placeholder=${target.placeholder}")
+            }
+        }
+        if (live.talker != selectedTalker) {
+            MoodLog.i("REPLY_OPEN_REJECT reason=live_mismatch")
+            toast("聊天已切换，请重新打开")
+            return false
+        }
         openingJob = scope.launch {
             try {
                 // A cold host may not have finished connecting yet. Load before capturing ownership.
@@ -114,27 +157,26 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 val owner = ReplyIdentityOwner(epoch, account, selectedTalker)
                 val identity = owner.key?.let { ReplyIdentityBridge.load(activity, it) } ?: ReplyIdentitySetting()
                 val background = owner.key?.let { ReplyIdentityBridge.loadBackground(activity, it) } ?: ContactBackground()
+                val loadedFacts = owner.key?.let { key -> withContext(Dispatchers.IO) { RelationFactBridge.load(activity, key) } }.orEmpty()
                 val preferredLimit = ReplyLimitBridge.load(activity, account)
                 ensureActive()
                 if (generation != ModulePrefs.analysisSettings()?.generation || rolesRevision != ModulePrefs.analysisSettings()?.rolesRevision) return@launch
                 if (!owner.isCurrent(ReplyDatabaseHistory.pendingAccountScope(), MessageSniffer.currentReplyTalker())) return@launch
-                val latestPage = MessageSniffer.replyContext(requireBottom = false)
+                val latestPage = MessageSniffer.replyContext(requireBottom = false, focusId = targetFocusId)
                 val latestAccount = withContext(Dispatchers.IO) { ReplyDatabaseHistory.replyAccount(latestPage) }
                 if (generation != ModulePrefs.analysisSettings()?.generation || rolesRevision != ModulePrefs.analysisSettings()?.rolesRevision ||
                     !owner.isCurrent(ReplyDatabaseHistory.pendingAccountScope(), MessageSniffer.currentReplyTalker()) ||
                     !owner.acceptsAccount(latestAccount)) return@launch
                 // All reads finish before the editor is created, so a late load cannot erase typed text.
-                openResolved(focusMessageId, live, owner, identity, preferredLimit, background, imageDataUri)
+                openResolved(focusMessageId, live, owner, identity, preferredLimit, background, imageDataUri, loadedFacts, autoTopics)
             } catch (e: CancellationException) { throw e }
             catch (error: Exception) {
                 MoodLog.e("REPLY_SETTINGS_READ_FAILED", error)
                 if (epoch == ReplyDatabaseHistory.pendingAccountScope() && talker == selectedTalker) {
                     // 不再弹「去开自启动」的对话框；本地已有回退，失败只记日志。
-                    if (error is dev.jev.wechatmood.core.SettingsConnectionUnavailableException || !ModulePrefs.bridgeAvailable) {
-                        dev.jev.wechatmood.core.MoodLog.w("REPLY_OPEN_WITHOUT_BRIDGE 未能连接言外")
-                        // 首次使用没有可用快照时不能只写日志，否则用户点「帮我回」没有任何反应。
-                        toast("未能连接言外设置，请打开言外主应用后重试")
-                    } else toast("回复设置读取失败，请重试；长按分析开关可导出日志")
+                    if (error is dev.jev.wechatmood.core.SettingsConnectionUnavailableException || !ModulePrefs.bridgeAvailable)
+                        dev.jev.wechatmood.core.MoodLog.w("REPLY_OPEN_WITHOUT_BRIDGE 未能连接言外，已按本地缓存继续")
+                    else toast("回复设置读取失败，请重试；长按分析开关可导出日志")
                 }
             }
         }
@@ -143,7 +185,9 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
 
     private fun openResolved(focusMessageId: Long?, live: ReplyContext, owner: ReplyIdentityOwner,
         identity: ReplyIdentitySetting, preferredLimit: Int, contactBackground: ContactBackground,
-        imageDataUri: String? = null): Boolean {
+        imageDataUri: String? = null, loadedFacts: List<RelationFact> = emptyList(),
+        autoTopics: Boolean = false): Boolean {
+        facts = loadedFacts
         val selectedTalker = owner.talker
         val generation = ModulePrefs.analysisSettings()?.generation
         var rolesRevision = ModulePrefs.analysisSettings()?.rolesRevision
@@ -156,12 +200,51 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         val reference = ReplyHistorySelection(selectedTalker, remembered?.context?.takeIf { it.requestedMessages == preferredLimit })
         // Reopening saved content must not depend on scrolling to the latest message or text input mode.
         val captured = (remembered?.context ?: live).let { ctx ->
-            if (imageDataUri != null && ctx.targetImageDataUri == null) ctx.copy(targetImageDataUri = imageDataUri) else ctx
+            val image = imageDataUri ?: targetImage
+            if (image != null && ctx.targetImageDataUri == null) ctx.copy(targetImageDataUri = image) else ctx
         }
         if (captured.talker != selectedTalker) return false
         val initialEditor = editor()
         if (remembered == null && initialEditor == null) { toast("请先切换到文字输入"); return true }
-        val focusId = remembered?.focusMessageId ?: focusMessageId
+        // 默认目标模式不沿用上次面板里的 focus：那可能是几小时前的一条，重新打开应该看最新一条。
+        val focusId = if (autoTarget) targetFocusId else remembered?.focusMessageId ?: focusMessageId
+        /** 「这一轮在回哪条」：有目标就写时间和摘要，没有就说自由发挥。 */
+        fun replyTargetText(ctx: ReplyContext): String {
+            val id = (if (autoTarget) 0L else ctx.focusMessageId).takeIf { it > 0 } ?: targetFocusId
+            val target = ctx.messages.firstOrNull { it.id == id }
+                ?: ctx.messages.lastOrNull { it.speaker != "我" && it.text.isNotBlank() }
+            if (target == null) return "自由发挥：按最近对话接一句"
+            val clock = if (target.time > 0) java.text.SimpleDateFormat("HH:mm", java.util.Locale.CHINA)
+                .format(java.util.Date(target.time)) else ""
+            // 图片、表情的正文只是占位：直接显示「【图片】」看不出在回什么。
+            // 有缓存描述就写描述，没有就说明生成时会先看图。
+            // 本轮刚生成的描述在 ctx 里；重开面板时 ctx 没有，去缓存里找同一张图的描述。
+            val digest = ctx.targetImageDigest?.takeIf { it.isNotBlank() && ctx.focusMessageId == target.id }
+                ?: if (target.placeholder) ImageDigest.cached(activity, ctx.talker, target.id) else null
+            val text = when {
+                target.placeholder -> when {
+                    digest != null -> "「${digest.take(30)}」"
+                    target.text.contains("表情") -> "一个表情（生成时会先看它）"
+                    target.text.contains("图片") -> "一张图片（生成时会先看它）"
+                    else -> target.text.trim('【', '】')
+                }
+                // 语音：转写过就显示内容，跳过和失败要分开说，别让用户以为没语音。
+                target.voice != null -> when (target.voiceState) {
+                    VoiceState.READY -> target.text.take(30)
+                    VoiceState.SKIPPED -> "一条语音（本轮未转写）"
+                    VoiceState.FAILED -> "一条语音（未能转写）"
+                    else -> "一条语音"
+                }
+                // 合并转发：正文是摊平的长文本，这里只说清「回的是哪段记录」。
+                target.text.startsWith("【合并转发") -> {
+                    val title = Regex("【合并转发：([^】]*)】").find(target.text)?.groupValues?.get(1).orEmpty()
+                    if (title.isBlank()) "一段聊天记录" else "一段聊天记录：${title.take(20)}"
+                }
+                else -> target.text.replace("\n", " ").take(30)
+            }
+            return if (target.speaker == "我") "接着我${if (clock.isBlank()) "" else " $clock"}的话：$text"
+            else "回复${if (clock.isBlank()) "" else " $clock"}：$text"
+        }
         snapshot = reference.context
         initialEditor?.let { (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
             ?.hideSoftInputFromWindow(it.windowToken, 0) }
@@ -219,12 +302,18 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         val roleRow = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
         fun roleLabel() = if (composition.relationship == ReplyRelationship.UNSPECIFIED) "选择对方身份 ▾"
             else "${composition.relationship.displayLabel(composition.customRelationship)} ▾"
-        val rolePicker = action(roleLabel()).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        val rolePicker = action(roleLabel()).apply { maxLines = 1 }
         rolePicker.contentDescription = "选择对方身份，当前${composition.relationship.displayLabel(composition.customRelationship)}"
-        val historyPicker = action("参考最近 ${composition.historyLimit} 条 ▾")
-        listOf(rolePicker, historyPicker).forEach { it.textSize = 13f; it.setPadding(dp(8), dp(6), dp(8), dp(6)) }
+        val historyPicker = action("参考最近 ${composition.historyLimit} 条 ▾").apply { maxLines = 1 }
+        // 两格等宽；字号在 10–13sp 之间自适应，避免长身份名被截断。
+        listOf(rolePicker, historyPicker).forEach { button ->
+            button.textSize = 12f
+            button.setPadding(dp(6), dp(6), dp(4), dp(6))
+            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                button, 10, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }
         roleRow.addView(rolePicker, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) })
-        roleRow.addView(historyPicker, LinearLayout.LayoutParams(0, -2, 1.2f))
+        roleRow.addView(historyPicker, LinearLayout.LayoutParams(0, -2, 1f))
         results.addView(roleRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         var roleExpanded = composition.relationship == ReplyRelationship.OTHER && composition.customRelationship.isBlank()
         var instructionExpanded = false
@@ -262,7 +351,9 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             setText(composition.background.text)
         }
         roleEditor.addView(identityBackground, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
-        val saveIdentityButton = action("保存角色")
+        var refreshFacts: (Boolean) -> Unit = {}
+        roleEditor.addView(action("更新关系档案", quiet = true) { refreshFacts(false) },
+            LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(6) })
         val instruction = EditText(activity).apply {
             hint = "这次想怎么回？如：委婉拒绝、别太正式（选填）"
             textSize = 14f; setTextColor(theme.ink); setHintTextColor(theme.muted)
@@ -270,15 +361,54 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             setPadding(dp(10), dp(10), dp(10), dp(10)); background = theme.shape(theme.card, 12, theme.border)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             filters = arrayOf(InputFilter.LengthFilter(2000)); isSaveEnabled = false
-            setText(remembered?.direction.orEmpty())
+            // 不再回填上次的补充要求：旧版本曾把模型输出写进这里，回填后会被当成要求发给模型。
+            setText("")
             setOnFocusChangeListener { _, focused -> background = theme.shape(theme.card, 12, if (focused) theme.accent else theme.border) }
         }
         results.addView(instruction, LinearLayout.LayoutParams(-1, -2))
+        // 草稿体检：只在输入框有文字时出现，点一下看这句会不会说错。
+        var lastRewrite: String? = null
+        var checkDraftAction: (() -> Unit)? = null
+        var backgroundSaveJob: Job? = null
+        val draftPanel = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = theme.shape(theme.card, 12, theme.accent)
+            visibility = View.GONE
+        }
+        val draftIssues = theme.label("", 13f, theme.ink)
+        val draftRewrite = theme.label("", 15f, theme.ink).apply { setPadding(0, dp(6), 0, 0) }
+        val draftUse = action("用这条替换") {
+            val rewrite = lastRewrite
+            if (rewrite.isNullOrBlank()) return@action
+            val target = editor()
+            if (target == null) {
+                toast("找不到微信输入框，请切回文字输入再试")
+                return@action
+            }
+            // 写的是微信聊天输入框，不是抽屉里的「本次补充」。
+            target.setText(rewrite)
+            target.setSelection(rewrite.length)
+            hide()
+            toast("已替换，自己确认后再发送")
+        }
+        draftPanel.addView(draftIssues)
+        draftPanel.addView(draftRewrite)
+        draftPanel.addView(draftUse, LinearLayout.LayoutParams(-2, dp(44)).apply { topMargin = dp(10) })
+        results.addView(draftPanel)
+        val checkDraft = action("检查输入框这句") { checkDraftAction?.invoke() }.apply { visibility = View.GONE }
+        // 把「这一轮在回哪条」摆在按钮上方：没有长按的时候，用户也能看出默认目标是什么。
+        val targetLine = theme.label(replyTargetText(captured), 12f, theme.muted).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(0, dp(2), 0, dp(2))
+        }
+        results.addView(targetLine, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
         val generateButton = action("生成回复", primary = true)
         val topicButton = action("找找话题")
         val shorter = action("更简短", quiet = true)
         val generationActions = LinearLayout(activity)
-        listOf(saveIdentityButton, generateButton, topicButton).forEachIndexed { index, button ->
+        listOf(generateButton, topicButton, checkDraft).forEachIndexed { index, button ->
             button.textSize = 13f; button.setPadding(dp(4), dp(6), dp(4), dp(6))
             // Let large system fonts wrap instead of clipping an action or shrinking the touch target.
             generationActions.addView(button, LinearLayout.LayoutParams(0, -1, 1f).apply { if (index < 2) rightMargin = dp(6) })
@@ -289,41 +419,6 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             setPadding(0, dp(6), 0, dp(6))
         }
         results.addView(state)
-        // 流式：第一条候选先以可复制卡片出现，同时标明其余还在生成。
-        val streamCard = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = theme.shape(theme.card, 12, theme.accent)
-            visibility = View.GONE
-            isClickable = true; isFocusable = true
-        }
-        val streamTitle = theme.label("正在生成其余候选 · 点这条复制", 12f, theme.muted)
-        val streamText = theme.label("", 16f, theme.ink).apply { setPadding(0, dp(4), 0, 0) }
-        streamCard.addView(streamTitle)
-        streamCard.addView(streamText)
-        streamCard.setOnClickListener {
-            val text = streamText.text?.toString().orEmpty()
-            if (text.isBlank()) return@setOnClickListener
-            (activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                .setPrimaryClip(ClipData.newPlainText("言外回复建议", text))
-            toast("已复制这一条")
-        }
-        results.addView(streamCard, results.indexOfChild(state) + 1)
-        // 候选都很短，首条和其余通常只差几百毫秒；先等一会儿再显示，避免卡片闪一下。
-        var streamPending: Runnable? = null
-        fun showStream(text: String) {
-            if (!ownsDrawer()) return
-            streamText.text = text
-            if (streamCard.visibility == View.VISIBLE) return
-            val reveal = Runnable { if (ownsDrawer()) streamCard.visibility = View.VISIBLE }
-            streamPending = reveal
-            streamCard.postDelayed(reveal, 700)
-        }
-        fun hideStream() {
-            streamPending?.let { streamCard.removeCallbacks(it) }
-            streamPending = null
-            streamCard.visibility = View.GONE
-        }
         val stale = action("有新消息 · 重新读取", quiet = true)
         stale.visibility = View.GONE; newMessageNotice = stale
         results.addView(stale, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
@@ -390,10 +485,8 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         var findingTopics = false
         var applyingRole = false
         var identitySaving = false
-        fun hasUnsavedIdentityBackground() = !group && composition.relationship != ReplyRelationship.UNSPECIFIED &&
-            (identityBackground.text.toString() != composition.background.text ||
-                composition.relationship != selectedIdentity.relationship ||
-                composition.activeCustomRelationship != selectedIdentity.relationship.customValue(selectedIdentity.customText))
+        fun hasUnsavedIdentityBackground() = false
+        // 背景改为停止输入后自动保存，不再需要「未保存」拦截。
         fun topicKey(current: ReplyContext, draft: String, date: String) = TopicKey(current.fingerprint, current.requestedMessages,
             composition.relationship, instruction.text.toString(), draft, date, composition.activeCustomRelationship)
         fun preview(text: CharSequence, empty: String) = text.toString().trim().replace(Regex("\\s+"), " ").take(22).ifBlank { empty }
@@ -465,10 +558,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             instructionToggle.contentDescription = "本次补充，${if (instructionExpanded) "已展开，点击收起" else "已收起，点击展开"}"
             generateButton.contentDescription = "${generateButton.text}，已读取 ${ready?.messages?.size ?: 0} 条消息"
             identityBackground.visibility = if (editingIdentity) View.VISIBLE else View.GONE
-            saveIdentityButton.visibility = if (!group && composition.relationship != ReplyRelationship.UNSPECIFIED) View.VISIBLE else View.GONE
             identityBackground.isEnabled = !generating
-            saveIdentityButton.isEnabled = !generating && composition.hasValidRelationship
-            saveIdentityButton.text = if (identitySaving) "保存中…" else "保存角色"
             rolePicker.text = roleLabel()
             rolePicker.contentDescription = "选择对方身份，当前${composition.relationship.displayLabel(composition.customRelationship)}"
             historyPicker.isEnabled = !generating
@@ -483,6 +573,8 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 else "填入后可自由修改，发送永远由你点"
             state.visibility = if (state.text.isBlank()) View.GONE else View.VISIBLE
             if (window.isShowing) fitWindow()
+            // GONE 时剩下的两格按 weight 平分整行；有文字时三格三等分。
+            checkDraft.visibility = if (!generatingRequest && editor()?.text?.isNullOrBlank() == false) View.VISIBLE else View.GONE
         }
         roleToggle.setOnClickListener {
             if (!ownsDrawer() || busy) return@setOnClickListener
@@ -494,6 +586,140 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             val expand = !instructionExpanded
             collapseEditors(); instructionExpanded = expand; controls(false)
         }
+
+        fun doRefreshFacts(auto: Boolean) {
+            if (!auto && busy) return@doRefreshFacts
+            val key = owner.key
+            if (key == null) {
+                if (!auto) toast("账号或联系人尚未确认，暂时不能整理档案")
+                return@doRefreshFacts
+            }
+            val settings = ModulePrefs.replySettings()
+            if (!settings.isConfigured) {
+                if (!auto) toast("请先在「回复」里配置模型")
+                return@doRefreshFacts
+            }
+            if (!auto) state.text = "正在整理关系档案…"
+            // 独立 scope：关掉抽屉或切走聊天都不会把这次请求掐断。
+            // 但抽取必须用打开时的账号、联系人与消息：异步等待期间切到别的聊天，
+            // 再从头读屏幕就会把 B 的消息按 A 的键存下去。
+            val snapshot = owner.account?.let { account ->
+                RelationFactRefresher.Snapshot(account, owner.talker, live.messages)
+            }
+            val started = RelationFactRefresher.launch(activity, key, settings, snapshot = snapshot) { result, error ->
+                when {
+                    error != null -> {
+                        MoodLog.w("RELATION_FACTS_FAILED " + error.javaClass.simpleName)
+                        if (!auto && ownsDrawer()) state.text = "关系档案更新失败：" + (error.message ?: "请重试")
+                    }
+                    result == null -> Unit
+                    result.nothingNew -> if (!auto && ownsDrawer()) state.text = "最近没有新消息，不用整理"
+                    result.facts.isEmpty() -> if (!auto && ownsDrawer()) state.text = "这次没有提取到新的事实"
+                    else -> if (ownsDrawer()) {
+                        facts = result.facts
+                        if (!auto) state.text = "关系档案已更新：${result.facts.size} 条"
+                    }
+                }
+            }
+            if (!started && !auto && ownsDrawer()) state.text = "正在整理，稍等…"
+        }
+        fun showDraftCheck(check: DraftCheck) {
+            if (!check.parsed) {
+                draftPanel.visibility = View.GONE
+                state.text = "没看懂模型的返回，点一次重试；连续失败就看下模型配置"
+                return
+            }
+            if (check.isEmpty) {
+                draftPanel.visibility = View.GONE
+                if (check.verdict == null) {
+                    // 模型两次都没给结构时用本地判断兜底，避免只给一句「不擅长」。
+                    state.text = DraftFallback.hint(draftText, draftLastIncoming)
+                    return
+                }
+                state.text = "参考最近 ${check.referenceCount} 条 · 模型判断：" + check.verdict
+                return
+            }
+            state.text = check.verdict?.let { "模型判断：$it" }.orEmpty()
+            draftIssues.text = check.issues.joinToString("\n")
+            lastRewrite = check.rewrite
+            draftRewrite.text = check.rewrite?.let { "可以改成：$it" }.orEmpty()
+            draftRewrite.visibility = if (check.rewrite == null) View.GONE else View.VISIBLE
+            draftUse.visibility = if (check.rewrite == null) View.GONE else View.VISIBLE
+            draftPanel.visibility = View.VISIBLE
+        }
+        fun runDraftCheck() {
+            if (busy) { MoodLog.i("DRAFT_CHECK_SKIP busy"); return }
+            // 检查的是微信聊天输入框里已经写好的话，不是抽屉里的「本次补充要求」。
+            val text = editor()?.text?.toString()?.trim().orEmpty()
+            if (text.isEmpty()) {
+                MoodLog.i("DRAFT_CHECK_SKIP empty_input")
+                toast("先在微信输入框里写好要发的话")
+                return
+            }
+            // 脏话这类明显问题本地先兜一层，不依赖模型。
+            DraftGuard.hint(text)?.let { hint ->
+                MoodLog.i("DRAFT_CHECK_LOCAL_HIT chars=${text.length}")
+                showDraftCheck(DraftCheck(listOf(hint), null))
+                return
+            }
+            val settings = ModulePrefs.replySettings()
+            if (!settings.isConfigured) { MoodLog.i("DRAFT_CHECK_SKIP unconfigured"); toast("请先配置回复模型"); return }
+            // 手动点检查就给新结果：缓存会让同一句反复测试时一直显示旧结论。
+            val current = reference.context
+            draftTargetMedia = current?.targetMedia
+            draftText = text
+            draftLastIncoming = current?.messages?.lastOrNull { it.speaker != "我" }?.text
+            if (current == null) {
+                MoodLog.i("DRAFT_CHECK_SKIP no_context")
+                toast("先点一次「重新读取聊天记录」，再检查")
+                return
+            }
+            state.text = "正在检查这句…"
+            // 先清掉上一次的卡片，避免新结果和旧结论混在一起。
+            draftPanel.visibility = View.GONE
+            draftIssues.text = ""
+            draftRewrite.text = ""
+            lastRewrite = null
+            busy = true; controls(true)
+            scope.launch {
+                try {
+                    val payload = DraftCheckProtocol.payload(settings, current.copy(facts = facts), text,
+                        composition.relationship, composition.activeCustomRelationship, current.targetImageDataUri)
+                    val client = ReplyHttpClient()
+                    val lastIncoming = current.messages.lastOrNull { it.speaker != "我" }?.text
+                    val focus = current.focusText ?: lastIncoming
+                    var check = withContext(Dispatchers.IO) { client.request(settings, payload, DraftCheckProtocol::parse) }
+                    // 目标校验：模型说回应的片段要和 focus 或对方最后一句对得上，否则重问一次。
+                    check.responded?.let { responded ->
+                        if (focus != null && RelationFacts.similarity(responded, focus) < 0.2) {
+                            MoodLog.i("DRAFT_CHECK_TARGET_MISMATCH len=${responded.length}")
+                            check = withContext(Dispatchers.IO) { client.request(settings, payload, DraftCheckProtocol::parse) }
+                        }
+                    }
+                    // 模型偶尔不回结构：自动重试一次，别让用户再点。
+                    if (check.isEmpty && check.verdict == null) {
+                        MoodLog.i("DRAFT_CHECK_RETRY 首次没有判断依据")
+                        check = withContext(Dispatchers.IO) { client.request(settings, payload, DraftCheckProtocol::parse) }
+                    }
+                    // 两次都不给结构：换成「只要一句改写」的简单问法，至少拿到能用的建议。
+                    if (check.isEmpty && check.verdict == null) {
+                        MoodLog.i("DRAFT_CHECK_SIMPLE 换简化问法")
+                        val simple = DraftCheckProtocol.simplePayload(settings, text, focus, lastIncoming)
+                        val rewrite = withContext(Dispatchers.IO) {
+                            client.request(settings, simple, DraftCheckProtocol::simpleParse)
+                        }
+                        if (rewrite != null) {
+                            check = DraftCheck(emptyList(), rewrite, verdict = "模型没给出判断，只给了一条改写")
+                        }
+                    }
+                    showDraftCheck(check.copy(referenceCount = current.messages.size))
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) { state.text = "检查失败：" + (e.message ?: "请重试") }
+                finally { busy = false; controls(false) }
+            }
+        }
+        checkDraftAction = { runDraftCheck() }
+        refreshFacts = ::doRefreshFacts
         fun revealReply() {
             collapseEditors(); controls(false)
             scroll.post { if (ownsDrawer()) scroll.smoothScrollTo(0, replyTitle.top) }
@@ -538,45 +764,24 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 }
             }
         }
-        saveIdentityButton.setOnClickListener {
-            if (!ownsDrawer() || busy || group) return@setOnClickListener
-            if (!composition.hasValidRelationship) { customRole.requestFocus(); toast("请先填写对方身份"); return@setOnClickListener }
-            if (owner.key == null) { toast("账号或联系人尚未确认，请重新打开后保存"); return@setOnClickListener }
-            val identityValue = ReplyIdentitySetting(composition.relationship, composition.customRelationship,
-                selectedIdentity.roleId, selectedIdentity.roleRevision)
-            val backgroundText = identityBackground.text.toString()
-            ++saveRevision
-            savingRoleWindow = window
-            identitySaving = true; controls(false)
-            scope.launch {
-                try {
-                    check(verifyAccount()) { "当前聊天或账号已变化" }
-                    val saved = ReplyIdentityBridge.saveRole(activity, owner, identityValue, backgroundText,
-                        { ReplyDatabaseHistory.replyAccount(live) })
-                    if (window === dialog && generation == ModulePrefs.analysisSettings()?.generation &&
-                        owner.isCurrent(ReplyDatabaseHistory.pendingAccountScope(), MessageSniffer.currentReplyTalker())) {
-                        rolesRevision = saved.catalogRevision
-                        drawerRolesRevision = rolesRevision
-                    }
-                    if (ownsDrawer()) {
-                        selectedIdentity = saved.identity
-                        composition.background = saved.background
-                        collapseEditors()
-                        renderParts(); toast("角色和背景已保存")
-                    }
-                } catch (e: CancellationException) { throw e }
-                catch (_: Exception) { if (ownsDrawer()) toast("身份或背景保存失败，请重试") }
-                finally {
-                    if (savingRoleWindow === window) savingRoleWindow = null
-                    identitySaving = false
-                    if (ownsDrawer()) controls(false) else if (window === dialog) hide()
-                }
-            }
-        }
         identityBackground.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) { if (ownsDrawer()) controls(busy) }
+            override fun afterTextChanged(s: Editable?) {
+                if (ownsDrawer()) controls(busy)
+                if (applyingRole) return
+                // 停止输入 800ms 后自动存到当前联系人，不写角色库、不影响其他聊天。
+                backgroundSaveJob?.cancel()
+                backgroundSaveJob = scope.launch {
+                    delay(800)
+                    val key = owner.key ?: return@launch
+                    if (!ownsDrawer()) return@launch
+                    runCatching {
+                        ReplyIdentityBridge.saveBackground(activity, owner, s?.toString().orEmpty(),
+                            { ReplyDatabaseHistory.replyAccount(live) })
+                    }.onSuccess { saved -> composition.background = saved }
+                }
+            }
         })
         customRole.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -678,20 +883,37 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             failed = false
             state.text = ""; state.setTextColor(theme.muted)
             renderParts(); controls(false)
-            val loaded = runCatching { MessageSniffer.replyContext(requireBottom = false, focusId = focusMessageId ?: 0) }.getOrElse {
+            // 默认目标模式下不能拿打开面板时记住的 targetFocusId 去读：新消息进来后它会一直指向旧的那条，
+            // 重新读取也就永远显示同一条。这里重新按「对方最后一条」算一次目标。
+            val loaded = runCatching {
+                MessageSniffer.replyContext(requireBottom = false, focusId = if (autoTarget) 0 else targetFocusId)
+            }.getOrElse {
                 reference.fail(ticket); state.text = it.message ?: "读取聊天失败，请重试"; controls(false); return
-            }.let { it.copy(focusMessageId = focusMessageId ?: it.latestLoadedId,
-                targetImageDataUri = imageDataUri ?: it.targetImageDataUri) }
+            }.let { ctx ->
+                if (autoTarget) ctx.messages.lastOrNull { it.speaker != "我" && it.id > 0 }?.let { target ->
+                    targetFocusId = target.id
+                    MoodLog.i("REPLY_AUTO_TARGET refresh ready=${target.id > 0} placeholder=${target.placeholder}")
+                }
+                targetImage?.let { if (ctx.targetImageDataUri == null) ctx.copy(targetImageDataUri = it) else ctx } ?: ctx
+            }
             if (loaded.talker != selectedTalker) { reference.cancel(); window.dismiss(); return }
             historyJob = scope.launch {
                 try {
                     if (!verifyAccount()) { window.dismiss(); return@launch }
-                    val pending = ReplyDatabaseHistory.load(loaded, limit)
-                    val voiceCount = pending.messages.count { it.voice != null }
+                    // 面板打开时的取图移到后台：主线程只碰 View 拿 bitmap，压缩和编码在 IO。
+                    val withImage = if (loaded.targetImageDataUri != null || loaded.targetMedia == null || loaded.focusMessageId <= 0) loaded
+                        else runCatching { MessageSniffer.captureMediaImage(loaded.focusMessageId) }.getOrNull()
+                            ?.let { loaded.copy(targetImageDataUri = it) } ?: loaded
+                    val pending = ReplyDatabaseHistory.load(withImage, limit, owner.account)
+                    // 分母只用真正要调原生转写的条数：已有微信转写的不占额度，超过上限的也不转。
+                    var voiceCount = 0
                     var voiceIndex = 0
-                    val current = VoicePreparation.reply(pending) { source ->
+                    val current = VoicePreparation.reply(pending,
+                        existing = { source -> NativeVoiceBridge.existingText(source) },
+                        onPlan = { voiceCount = it }) { source ->
                         ensureActive()
-                        state.text = "正在转写语音 ${++voiceIndex}/$voiceCount…"
+                        state.text = if (voiceCount > 0) "正在转写语音 ${++voiceIndex}/$voiceCount…"
+                            else "正在转写语音…"
                         NativeVoiceBridge.transcribe(source) {
                             ownsDrawer() && ModulePrefs.canGenerateReply && reference.isCurrent(ticket)
                         }
@@ -699,19 +921,22 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     ensureActive()
                     if (!ownsDrawer() || !ModulePrefs.canGenerateReply) return@launch
                     if (!verifyAccount()) { window.dismiss(); return@launch }
-                    if (current.messages.isEmpty() || current.messages.all { it.voiceState == VoiceState.FAILED }) {
-                        if (current.targetMedia == null) {
-                            reference.fail(ticket)
-                            state.text = "尚无可用正文，语音可能未能转写，请在条数菜单中重试"
-                            return@launch
-                        }
-                        state.text = "本轮目标是一张${current.targetMedia}，暂不识别内容，按上下文拟回复。"
+                    if (current.messages.isEmpty() ||
+                        current.messages.all { it.voiceState == VoiceState.FAILED || it.voiceState == VoiceState.SKIPPED }) {
+                        reference.fail(ticket)
+                        state.text = "尚无可用正文，语音可能未能转写，请在条数菜单中重试"
+                        return@launch
                     }
-                    if (!reference.complete(ticket, current, MessageSniffer.currentReplyTalker())) return@launch
+                    if (!reference.complete(ticket, current.copy(facts = facts), MessageSniffer.currentReplyTalker())) return@launch
                     snapshot = current
+                    targetLine.text = replyTargetText(current)
                     state.text = when {
                         current.messages.any { it.voiceState == VoiceState.FAILED } ->
                             "${current.messages.count { it.voiceState == VoiceState.FAILED }} 条语音未能转写，将明确标注缺失；可在条数菜单中重试。"
+                        current.messages.any { it.voiceState == VoiceState.SKIPPED } ->
+                            "${current.messages.count { it.voiceState == VoiceState.SKIPPED }} 条语音本轮未转写（已到上限），切到更大条数可再读一次。"
+                        current.targetMedia != null && current.targetImageDataUri == null ->
+                            "对方这条${current.targetMedia}没有取到内容，回复会只按上下文判断。"
                         current.historyFailure != null -> "仅读取到页面 ${current.messages.size} 条。历史暂不可用，可切换条数重试。"
                         current.messages.size < limit -> "本次读取到 ${current.messages.size} 条消息（含语音转写），将按实际内容回复。"
                         else -> ""
@@ -721,7 +946,10 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 catch (_: Exception) {
                     if (reference.isCurrent(ticket) && ownsDrawer()) state.text = "历史读取失败，请重试"
                 } finally {
-                    if (reference.isCurrent(ticket) && ownsDrawer()) { reference.fail(ticket); controls(busy) }
+                    // 无论界面是否还开着都要清 loading，否则 reference.loading 卡住后，
+                    // 生成、找话题、重新读取都会被开头的 loading 判断直接挡掉。
+                    reference.fail(ticket)
+                    if (reference.isCurrent(ticket) && ownsDrawer()) controls(busy)
                 }
             }
         }
@@ -795,7 +1023,13 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             if (!composition.hasValidRelationship) { customRole.requestFocus(); toast("请先填写对方身份"); return }
             if (!ownsDrawer()) { window.dismiss(); return }
             if (!canGenerate()) { configure(); return }
-            val current = reference.context?.copy(background = composition.background) ?: run { prepareHistory(composition.historyLimit); return }
+            val current = reference.context?.let { ctx ->
+                // 历史重建后 focus 可能丢，按打开抽屉时记住的目标补回来。
+                ctx.copy(background = composition.background, facts = facts,
+                    focusMessageId = if (ctx.focusMessageId > 0) ctx.focusMessageId else targetFocusId,
+                    targetImageDataUri = ctx.targetImageDataUri ?: targetImage)
+            } ?: run { prepareHistory(composition.historyLimit); return }
+            targetLine.text = replyTargetText(current)
             val latest = MessageSniffer.replyBoundary()
             if (latest != null && latest != current.latestLoadedId && current.messages.none { it.id == latest }) {
                 prepareHistory(composition.historyLimit); toast("聊天有更新，读取完成后再点生成"); return
@@ -814,6 +1048,8 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 renderParts(); revealReply(); remember(); return
             }
             job?.cancel()
+            // 生成前清掉上一次的检查卡片，避免和新结果混在一起。
+            draftPanel.visibility = View.GONE
             val config = ModulePrefs.replySettings()
             val ticket = session.begin(current.talker, current.fingerprint)
             val previous = if (composition.result?.topics == null) composition.previousText else ""
@@ -828,6 +1064,16 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             job = scope.launch {
                 try {
                     if (!verifyAccount()) { window.dismiss(); return@launch }
+                    // 长按图片时先让视觉模型看一句描述（同图只调用一次），
+                    // 拿到就随提示词带上；失败不影响生成，退回「没取到内容」的措辞。
+                    val digested = if (current.targetImageDataUri == null || current.targetImageDigest != null) current
+                    else {
+                        state.text = "正在看这张${current.targetMedia ?: "图片"}…"
+                        state.setTextColor(theme.muted)
+                        ImageDigest.describe(activity, config, current.talker, current.focusMessageId,
+                            current.targetImageDataUri!!)
+                            ?.let { current.copy(targetImageDigest = it) } ?: current
+                    }
                     val knowledge = withContext(Dispatchers.IO) {
                         ReplyKnowledge.loadFor(activity, relationship,
                             current.messages.joinToString("\n") { it.text } + "\n" + baselineDraft + "\n" + notes)
@@ -842,14 +1088,11 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     val client = ReplyHttpClient()
                     val topics = if (findTopics) client.findTopics(config, current, baselineDraft, notes, knowledge, relationship,
                         requireNotNull(time), previousTopics, customRelationship) else null
-                    // 流式：第一条候选写完整就先显示在状态栏，不必等 3–5 条全部生成。
-                    val suggestion = if (findTopics) null else client.generate(config, current, baselineDraft, direction,
-                        knowledge, previous, focusId, relationship, customRelationship) { partial ->
-                        activity.runOnUiThread {
-                            if (job?.isActive == true && ownsDrawer() &&
-                                session.accepts(ticket, MessageSniffer.currentReplyTalker())) showStream(partial)
-                        }
-                    }
+                    // 一次性返回：用户不需要逐条蹦出的过程，关掉流式以后也少一次参数兼容重试。
+                    state.text = if (findTopics) "正在找话题…" else "正在生成回复…"
+                    state.setTextColor(theme.muted)
+                    val suggestion = if (findTopics) null else client.generate(config, digested, baselineDraft, direction,
+                        knowledge, previous, focusId, relationship, customRelationship)
                     val activeConfig = ModulePrefs.replySettings()
                     if (!session.accepts(ticket, MessageSniffer.currentReplyTalker()) || !ownsDrawer() || !ModulePrefs.canGenerateReply) return@launch
                     if (!verifyAccount()) { window.dismiss(); return@launch }
@@ -860,7 +1103,6 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                         else composition.accept(current, requireNotNull(suggestion), notes, focusId, relationship, customRelationship)
                     if (!accepted) return@launch
                     snapshot = current
-                    hideStream()
                     reason.visibility = View.GONE; reasonToggle.text = "为什么这样回 ▾"; renderParts()
                     state.text = ""
                     revealReply()
@@ -874,7 +1116,6 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                         toast(e.message ?: "暂时无法生成，请重试")
                     }
                 } finally {
-                    hideStream()
                     if (session.accepts(ticket, talker) && ownsDrawer()) controls(false)
                 }
             }
@@ -905,6 +1146,29 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); setDimAmount(0.32f)
         }
         window.show()
+        if (autoTopics) generate("", true)
+        // 开关打开时按条件静默整理一次：距上次超过 3 天，或这段时间新增了 30 条以上消息。
+        val factsKey = owner.key
+        val factsEnabled = RelationFactBridge.enabled(activity)
+        // 这里以前什么都不记，出问题时只能看到「档案没更新」。两个前置条件都写进日志。
+        MoodLog.i("RELATION_FACT_AUTO enabled=$factsEnabled key=${factsKey != null}")
+        if (factsEnabled && factsKey != null) {
+            scope.launch {
+                val meta = withContext(Dispatchers.IO) { RelationFactBridge.meta(activity, factsKey) }
+                val gap = System.currentTimeMillis() - meta.lastAt
+                // 页面只加载十几条，拿它数增量永远到不了 30 条；与进聊天那处统一，按库里的真实新增算。
+                val window = withContext(Dispatchers.IO) {
+                    runCatching { ReplyDatabaseHistory.load(live, ReplyContext.MAX_MESSAGES) }
+                        .getOrNull()?.messages
+                }.orEmpty()
+                val fresh = window.count { it.id > meta.lastMessageId }
+                // 之前先判「不到 24 小时就返回」，导致新增几十条也永远不抽；两个条件应当并列。
+                val due = gap > 3 * 24 * 3600_000L || fresh >= 30
+                MoodLog.i("RELATION_FACT_AUTO meta_last=${meta.lastAt} gap_hours=${gap / 3600_000L} " +
+                    "fresh=$fresh window=${window.size} due=$due")
+                if (due) refreshFacts(true)
+            }
+        }
         fitWindow()
         body.requestFocus(); updateNotice()
         if (reference.context == null && canGenerate()) prepareHistory(composition.historyLimit)
@@ -922,15 +1186,45 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         fun time(value: Long) = if (value <= 0) "时间未知" else java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA).format(java.util.Date(value))
         val voices = context.messages.count { it.voiceState == VoiceState.READY }
         val missing = context.messages.count { it.voiceState == VoiceState.FAILED }
-        return "${time(first)} — ${time(last)} · 含 $voices 条语音转写${if (missing > 0) " · $missing 条转写失败" else ""}${if (context.trimmed) " · 已截取" else ""}" +
+        val skipped = context.messages.count { it.voiceState == VoiceState.SKIPPED }
+        return "${time(first)} — ${time(last)} · 含 $voices 条语音转写${if (missing > 0) " · $missing 条转写失败" else ""}" +
+            (if (skipped > 0) " · $skipped 条未转写" else "") + "${if (context.trimmed) " · 已截取" else ""}" +
             (context.historyFailure?.let { "\n$it" } ?: "")
     }
     private fun showEvidence(context: ReplyContext) {
-        val source = if (context.source == ReplyContextSource.LOCAL_HISTORY) "本机聊天历史 · 选择最近 ${context.requestedMessages} 条，实际 ${context.messages.size} 条文字或语音"
+        val source = if (context.source == ReplyContextSource.LOCAL_HISTORY) "本机聊天历史 · 选择最近 ${context.requestedMessages} 条，实际 ${context.messages.size} 条"
             else "仅页面已加载片段 · 跳过 ${context.omittedMedia} 条其他媒体"
-        val info = "$source\n${contextSummary(context)}\n\n" +
-            context.messages.joinToString("\n\n") { "${it.speaker} · ${ReplyProtocol.formatTime(it.time)}${if (it.voice != null) " · 语音转写" else ""}\n${it.text}" }
-        AlertDialog.Builder(activity).setTitle("本次参考的聊天").setMessage(info).setPositiveButton("关闭", null).show()
+        val header = "$source\n${contextSummary(context)}\n\n"
+        // 图片和表情的描述缓存在 SharedPreferences 里，读盘放后台，别卡住聊天页。
+        scope.launch {
+            val body = withContext(Dispatchers.IO) {
+                context.messages.joinToString("\n\n") { message ->
+                    "${message.speaker} · ${ReplyProtocol.formatTime(message.time)}" +
+                        "${if (message.voice != null) " · 语音转写" else ""}\n${evidenceText(context, message)}"
+                }
+            }
+            // 读缓存期间抽屉已关或换了页面就不再弹，避免旧聊天的依据挡住当前聊天。
+            if (activity.isFinishing || activity.isDestroyed || dialog?.isShowing != true) return@launch
+            evidenceDialog?.dismiss()
+            val shown = AlertDialog.Builder(activity).setTitle("本次参考的聊天").setMessage(header + body)
+                .setPositiveButton("关闭", null).create()
+            evidenceDialog = shown
+            shown.setOnDismissListener { if (evidenceDialog === shown) evidenceDialog = null }
+            shown.show()
+        }
+    }
+
+    /**
+     * 依据弹窗里的正文：图片、表情这类占位不能只写【图片】，要让人知道这次到底有没有取到内容。
+     * 有缓存描述就显示描述，没有就明确写「本次没取到内容」。
+     */
+    private fun evidenceText(context: ReplyContext, message: ReplyMessage): String {
+        if (!message.placeholder) return message.text
+        // 只有图片和表情会去取图和生成描述；名片、视频、位置本来就不取，别写成「没取到」。
+        if (message.type != 3 && message.type != 47) return message.text
+        val label = ReplyContext.mediaLabel(message.type)
+        val digest = runCatching { ImageDigest.cached(activity, context.talker, message.id) }.getOrNull()
+        return if (!digest.isNullOrBlank()) "【$label：$digest】" else "【$label（本次没取到内容）】"
     }
     private fun openSettings() = runCatching {
         activity.startActivity(Intent().setComponent(ComponentName("dev.jev.wechatmood", "dev.jev.wechatmood.MainActivity"))
@@ -941,6 +1235,12 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         openingJob?.cancel(); ownerEpoch = null
         dialog?.dismiss(); job?.cancel(); historyJob?.cancel(); session.cancel()
         talker = null
+        // 目标（尤其是长按的那张图）只属于打开它的聊天，切走后不能留给下一个群。
+        targetFocusId = 0
+        targetImage = null
+        draftTargetMedia = null
+        draftText = ""
+        draftLastIncoming = null
     }
     fun dispose() { hide(); scope.cancel() }
     private fun views(root: View): List<View> = buildList {
