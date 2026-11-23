@@ -37,7 +37,7 @@ class VoiceLessonTest {
         assertNull(finished.nextLesson)
         assertEquals("习惯说呀", finished.lessons.first().summary)
         assertEquals("额度不足", finished.lessons.last().error)
-        assertEquals(previous.active, finished.active)
+        assertEquals("习惯说呀", finished.active)
         assertFalse(finished.encode().contains("刚好忙完呀"))
         assertEquals(finished, MyVoice.decode(finished.encode()))
     }

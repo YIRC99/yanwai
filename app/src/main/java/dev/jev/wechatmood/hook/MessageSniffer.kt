@@ -66,6 +66,7 @@ object MessageSniffer {
     fun install(context: Context) {
         if (installed) return
         installed = true
+        AutoVoiceCollector.start(context.applicationContext ?: context)
         val loader = context.classLoader
         val paths = listOf(context.applicationInfo.sourceDir) + context.applicationInfo.splitSourceDirs.orEmpty()
         Thread({

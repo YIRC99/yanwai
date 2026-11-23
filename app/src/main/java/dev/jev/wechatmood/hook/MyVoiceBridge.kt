@@ -23,7 +23,7 @@ internal object MyVoiceBridge {
         prefs.edit().putString(key, records).apply()
     }
 
-    private fun markFilled(ctx: Context, account: String?, page: ReplyContext): ReplyContext {
+    internal fun markFilled(ctx: Context, account: String?, page: ReplyContext): ReplyContext {
         if (account == null) return page
         val prefs = ctx.getSharedPreferences(FINGERPRINTS, 0)
         val legacyHashes = prefs.getString(account, "").orEmpty().lineSequence().filter(String::isNotBlank).toSet()

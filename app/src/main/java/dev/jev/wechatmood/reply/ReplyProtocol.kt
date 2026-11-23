@@ -34,7 +34,7 @@ object ReplyProtocol {
         val expression = if (context.personalStyle.isBlank()) {
             "先参考 style_examples 中本人原话的长短、措辞和停顿。没有口吻也没有本人原话时，默认 30 个字以内，一句够了就停。"
         } else {
-            "personal_style 是用户采用的口吻，用户明确写的偏好优先。参照 style_examples 里相似场景的本人原话，" +
+            "personal_style 是当前生效的口吻，用户明确写的偏好优先。参照 style_examples 里相似场景的本人原话，" +
                 "照顾此人起句、停顿和收住的方式。只学表达，别搬用例子里的事实或整句；偶尔用过的词不必处处出现。"
         }
         val instructions = """
@@ -101,7 +101,7 @@ object ReplyProtocol {
         })).put("draft", draft.take(2000)).put("direction", direction.take(2000))
             .put("previous_suggestion", previous.take(2000)).put("focus_message_id", focusMessageId ?: JSONObject.NULL)
             .apply {
-                if (context.personalStyle.isNotBlank()) put("personal_style", context.personalStyle.take(MyVoice.MAX_STYLE))
+                if (context.personalStyle.isNotBlank()) put("personal_style", context.personalStyle.take(5000))
             }
             .put("style_examples", VoiceTurns.examples(context))
             .put("reply_target", when {

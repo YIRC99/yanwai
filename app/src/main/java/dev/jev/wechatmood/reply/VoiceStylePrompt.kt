@@ -19,9 +19,10 @@ internal object VoiceStylePrompt {
         把反复出现的做法写成条件规则：「遇到哪类来信 → 通常先说什么、接着怎么说或在哪里收住」。
         区分经常、偶尔和仅见一次；不要因为一句『好呀』就要求句句带呀。样本很少时仅写已观察到的，保留 prior_style 的其他习惯和用户明确的偏好。
         写出能区分此人的两三条习惯，可带有依据的短语或句尾。证据够时用一个全新日常场景示范这些规则，
-        示例保持原有节奏、标点；如果示范连发，用「｜」标出气泡边界。换掉人物、事实与话题，不抄整条聊天，不带姓名、地点、隐私或承诺。
-        避免“自然、温柔、有共情”等空泛人设，不推断人格或关系。新证据只修订它支持的部分。返回 JSON，仅含字符串 style，
-        写成简洁的第二人称写作指引，少于 600 个中文字，不解释分析过程。
+        示例保持原有节奏、标点；new_turn 表示独立话轮的开始，相邻话轮可能来自不同聊天，不可串联上下文。如果示范连发，用「｜」标出气泡边界。换掉人物、事实与话题，不抄整条聊天，不带姓名、地点、隐私或承诺。
+        避免“自然、温柔、有共情”等空泛人设，不推断人格或关系。新证据只修订它支持的部分。返回 JSON：{"style":"口吻说明","phrases":[{"scene":"场景与意图","word":"惯用原话"}]}。
+        phrases 只报本批本人原创文字中重复且适合该场景的短语，沿用已有场景名；不同场景可有不同说法。证据不足给空数组。
+        style 写成简洁的第二人称写作指引，少于 600 个中文字，不解释分析过程。
     """.trimIndent()
 
     fun observations(turns: List<LessonTurn>, conversation: Boolean): JSONObject {
@@ -49,6 +50,7 @@ internal object VoiceStylePrompt {
                 run = 0
             }
             for (turn in turns) {
+                if (turn.newTurn) finishRun()
                 if (!eligible(turn)) finishRun()
                 else {
                     if (!VoiceTurns.adjacent(previous, turn.time)) finishRun()

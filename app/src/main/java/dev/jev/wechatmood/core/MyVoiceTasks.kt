@@ -7,6 +7,9 @@ import dev.jev.wechatmood.reply.ReplyHttpClient
 import dev.jev.wechatmood.reply.ReplySettings
 import dev.jev.wechatmood.reply.VoiceLesson
 import org.json.JSONObject
+import org.json.JSONArray
+import dev.jev.wechatmood.reply.AutomaticVoice
+import dev.jev.wechatmood.reply.VoiceSample
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -62,9 +65,37 @@ object MyVoiceTasks {
         start(ctx.applicationContext, account)
     }
 
+    @Synchronized private fun register(ctx: Context, account: String) {
+        val prefs = ctx.getSharedPreferences(FILE, 0)
+        if (!prefs.contains(account)) check(prefs.edit().putString(account, MyVoice().encode()).commit())
+    }
+
+    fun toggleAuto(ctx: Context, account: String, enabled: Boolean) = change(ctx, account) { voice ->
+        if (enabled == (voice.automatic.since > 0)) voice else voice.copy(
+            automatic = AutomaticVoice(since = if (enabled) System.currentTimeMillis() else 0),
+            lessons = voice.lessons.filterNot { it.pending && it.autoUntil > 0 })
+    }
+
     fun dispatch(ctx: Context, caller: Int, method: String, account: String?, extras: Bundle?): Bundle {
         val key = MyVoice.accountKey(caller, account)
-        if (method == "my_voice_get") return Bundle().apply { putString("style", read(ctx, key).active) }
+        if (method == "my_voice_auto_state" || method == "my_voice_auto_collect") {
+            if (method == "my_voice_auto_state") register(ctx, key)
+            val now = System.currentTimeMillis()
+            change(ctx, key) { voice ->
+                if (voice.automatic.since == 0L) return@change voice
+                val updated = if (method == "my_voice_auto_collect" && extras != null &&
+                    extras.getLong("since") == voice.automatic.since) {
+                    val rows = JSONArray(extras.getString("rows"))
+                    voice.copy(automatic = voice.automatic.append(extras.getLong("from"), extras.getLong("until"),
+                        (0 until rows.length()).map { VoiceSample.decode(rows.getJSONArray(it)) }))
+                } else voice
+                if (updated.automatic.ready(now)) updated.scheduleAutomatic(settings(ctx), now) else updated
+            }
+            val state = read(ctx, key)
+            if (state.nextLesson != null) start(ctx.applicationContext, key)
+            return Bundle().apply { putLong("since", state.automatic.since); putLong("from", state.automatic.cursor) }
+        }
+        if (method == "my_voice_get") return Bundle().apply { putString("style", read(ctx, key).writingStyle()) }
         val data = requireNotNull(extras)
         if (method == "my_voice_learn") {
             val lesson = VoiceLesson.decode(JSONObject(requireNotNull(data.getString("lesson"))))
@@ -100,12 +131,17 @@ object MyVoiceTasks {
                             config.model == (lesson?.model ?: task.model)) {
                             "回复模型已改变，请确认模型后重试"
                         }
-                        val prior = task.draft.ifBlank { task.active }
+                        val prior = task.writingStyle(task.draft.ifBlank { task.active })
                         val payload = lesson?.request(config, prior) ?: MyVoice.request(config, task.samples, prior)
-                        ReplyHttpClient().request(config, payload, MyVoice::parse)
+                        val authored = lesson?.turns?.filter { it.speaker == "我" && !it.text.startsWith("【引用") }?.map { it.text } ?: task.samples
+                        ReplyHttpClient().request(config, payload, { body ->
+                            MyVoice.parse(body) to MyVoice.learnedWords(body, authored)
+                        })
                     }
                     change(ctx, account) {
-                        if (lesson == null) it.finish(task.ticket, result) else it.finishLesson(lesson.id, result)
+                        val style = result.map { learned -> learned.first }
+                        val words = result.getOrNull()?.second.orEmpty()
+                        if (lesson == null) it.finish(task.ticket, style, words) else it.finishLesson(lesson.id, style, words)
                     }
                 }
             } catch (e: Exception) {

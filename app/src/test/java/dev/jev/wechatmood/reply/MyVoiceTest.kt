@@ -10,8 +10,8 @@ class MyVoiceTest {
         assertEquals(second, second.finish(first.ticket, Result.success("过期")))
         assertEquals(MyVoice(), MyVoice().finish(second.ticket, Result.success("已清除")))
         val ready = second.finish(second.ticket, Result.success("句尾会加哈"))
-        assertEquals("已保存", ready.active)
-        assertEquals("句尾会加哈", ready.draft)
+        assertEquals("句尾会加哈", ready.active)
+        assertEquals("", ready.draft)
         val next = ready.submit(listOf("明天见"), "service", "model")
         val failed = next.finish(next.ticket, Result.failure(IllegalStateException("网络异常")))
         assertEquals(ready.draft, failed.draft)
@@ -68,7 +68,7 @@ class MyVoiceTest {
         })
     }
 
-    @Test fun learningResponseCanBeReviewedAndUsedOnTheNormalReplyRequest() = kotlinx.coroutines.runBlocking {
+    @Test fun learningResponseImmediatelyAppliesToTheNormalReplyRequest() = kotlinx.coroutines.runBlocking {
         val server = okhttp3.mockwebserver.MockWebServer()
         server.start()
         try {
@@ -83,9 +83,8 @@ class MyVoiceTest {
             respond("""{"style":"常用短句，句尾带呀"}""")
             val client = ReplyHttpClient()
             val summary = client.request(settings, MyVoice.request(settings, task.samples), MyVoice::parse)
-            val draft = task.finish(task.ticket, Result.success(summary))
-            assertEquals("", draft.active)
-            val saved = draft.copy(active = draft.draft, draft = "")
+            val saved = task.finish(task.ticket, Result.success(summary))
+            assertEquals(summary, saved.active)
             val current = ReplyContext("new-chat", listOf(ReplyMessage(2, "对方", 1, "今天忙吗")), personalStyle = saved.active)
             respond("""{"replies":["还好呀","刚忙完"],"reason":"自然接话"}""")
             client.generate(settings, current, "", "", "")

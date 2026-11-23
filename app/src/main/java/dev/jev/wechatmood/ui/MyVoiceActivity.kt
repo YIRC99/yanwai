@@ -112,12 +112,27 @@ class MyVoiceActivity : AppCompatActivity() {
             val end = ui.styleEditor.length()
             ui.styleEditor.setSelection(saved.getInt("cursorStart").coerceIn(0, end), saved.getInt("cursorEnd").coerceIn(0, end))
         }
+        ui.autoLearn.setOnClickListener { act {
+            val account = key
+            val voice = MyVoiceTasks.read(this, account)
+            if (voice.automatic.since > 0) {
+                MyVoiceTasks.toggleAuto(this, account, false)
+            } else {
+                val model = MyVoiceTasks.settings(this)
+                check(model.isConfigured) { "请先配置回复模型" }
+                MaterialAlertDialogBuilder(this).setTitle("为这个微信账号开启自动学习？")
+                    .setMessage("从现在起积累你新发的原创文字和紧邻的来信。攒够 80 条本人发言后，将相关话轮发给当前配置的回复模型整理；以后每轮至少间隔 24 小时。新口吻会直接用于回复。")
+                    .setNegativeButton("取消", null).setPositiveButton("开启") { _, _ -> act {
+                        MyVoiceTasks.toggleAuto(this, account, true)
+                    } }.show()
+            }
+        } }
         ui.edit.setOnClickListener { openEditor(currentText()) }
         ui.save.setOnClickListener { act {
             val text = ui.styleEditor.text.toString().trim()
             require(text.isNotEmpty()) { "请填写口吻说明" }
             MyVoiceTasks.change(this, key) { voice ->
-                voice.copy(active = text, draft = if (voice.draft == editingDraft) "" else voice.draft)
+                voice.copy(active = text, explicitStyle = text, draft = if (voice.draft == editingDraft) "" else voice.draft)
             }
             edits.remove(key)
             draftOrigins.remove(key)
@@ -135,7 +150,9 @@ class MyVoiceActivity : AppCompatActivity() {
                 val entry = getItem(position)
                 val status = when { entry.pending -> "待完成"; entry.error.isNotEmpty() -> "失败"; else -> "已完成" }
                 row.findViewById<android.widget.TextView>(android.R.id.text1).text = dates.format(Date(entry.created)) + " · " + status
-                row.findViewById<android.widget.TextView>(android.R.id.text2).text = "实读 " + entry.count + " / " + entry.limit + " 条 · " + entry.model
+                row.findViewById<android.widget.TextView>(android.R.id.text2).text = if (entry.autoUntil > 0)
+                    "自动 · 80 条本人发言 · " + entry.model
+                else "手动 · 实读 " + entry.count + " / " + entry.limit + " 条 · " + entry.model
                 return row
             }
         }
@@ -248,8 +265,9 @@ class MyVoiceActivity : AppCompatActivity() {
         val voice = MyVoiceTasks.read(this, key)
         shown = voice
         val text = currentText(voice)
-        if (shownAccount != key || shownText != text) clearPreview()
-        shownText = text
+        val appliedText = voice.writingStyle(text)
+        if (shownAccount != key || shownText != appliedText) clearPreview()
+        shownText = appliedText
         shownAccount = key
         ui.title.text = if (editing) "编辑口吻" else "我的口吻"
         leaveEditor.isEnabled = editing
@@ -267,7 +285,7 @@ class MyVoiceActivity : AppCompatActivity() {
         }
         val pending = voice.lessons.count { it.pending }
         ui.status.text = when {
-            key.isEmpty() -> "在微信「帮忙回复」里点「一键学习口吻」，完成后回这里查看。"
+            key.isEmpty() -> "请先打开微信聊天，识别账号后即可开启自动学习。也可在「帮忙回复」中点「一键学习口吻」。"
             pending > 0 || voice.ticket.isNotEmpty() -> "有学习任务正在处理"
             voice.error.isNotEmpty() -> voice.error
             else -> "已记录 " + voice.lessons.size + " 次学习"
@@ -278,6 +296,15 @@ class MyVoiceActivity : AppCompatActivity() {
             voice.active.isNotBlank() -> "生效口吻"
             else -> "尚未生成口吻"
         }
+        ui.autoLearn.isVisible = key.isNotEmpty()
+        ui.autoLearn.text = if (voice.automatic.since > 0) "关闭自动学习" else "开启自动学习"
+        ui.autoProgress.isVisible = voice.automatic.since > 0
+        ui.autoProgress.text = "已积累 ${voice.automatic.samples.size} 条本人发言 · 满 80 条后按间隔整理"
+        ui.words.isVisible = voice.phrases.isNotEmpty()
+        ui.wordsTitle.isVisible = voice.phrases.isNotEmpty()
+        ui.fixedStyle.isVisible = voice.explicitStyle.isNotEmpty() && voice.explicitStyle != voice.active
+        ui.fixedStyle.text = "手动指定（优先使用）\n" + voice.explicitStyle
+        ui.words.text = voice.vocabulary()
         ui.styleTitle.text = label
         ui.styleTitle.isVisible = key.isNotBlank()
         ui.currentStyle.text = text
@@ -311,7 +338,7 @@ class MyVoiceActivity : AppCompatActivity() {
         val config = MyVoiceTasks.settings(this)
         check(config.isConfigured) { "请先配置回复模型" }
         MaterialAlertDialogBuilder(this).setTitle("重新学习口吻")
-            .setMessage("将选定的样本发给 " + config.model + "，当前口吻继续生效。")
+            .setMessage("将选定的样本发给 " + config.model + "，整理完成后自动用于回复。")
             .setNegativeButton("取消", null).setPositiveButton("开始分析") { _, _ -> act {
                 MyVoiceTasks.resubmit(this, account, words, config, if (replace) previous else null)
             } }.show()
@@ -323,6 +350,7 @@ class MyVoiceActivity : AppCompatActivity() {
         val config = MyVoiceTasks.settings(this)
         check(config.isConfigured) { "请先配置回复模型" }
         val message = ui.incoming.text.toString().trim()
+        val prompt = shown.writingStyle(style)
         require(message.isNotEmpty() && style.isNotEmpty()) { "请填写来信并准备口吻" }
         hideKeyboard()
         clearPreview()
@@ -331,10 +359,10 @@ class MyVoiceActivity : AppCompatActivity() {
         ui.preview.isEnabled = false
         previewJob = scope.launch {
             try {
-                val page = ReplyContext("preview", listOf(ReplyMessage(1, "对方", 0, message)), personalStyle = style,
+                val page = ReplyContext("preview", listOf(ReplyMessage(1, "对方", 0, message)), personalStyle = prompt,
                     ambient = ReplyEnvironment.snapshot(this@MyVoiceActivity))
                 val reply = ReplyHttpClient().generate(config, page, "", "", "")
-                if (key == account && currentText().trim() == style) showPreview(reply)
+                if (key == account && shown.writingStyle(currentText().trim()) == prompt) showPreview(reply)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { if (key == account) ui.example.text = e.message ?: "试回失败" }
             finally { if (isActive) ui.preview.isEnabled = currentText().isNotBlank() && ui.incoming.text.isNotBlank() }
