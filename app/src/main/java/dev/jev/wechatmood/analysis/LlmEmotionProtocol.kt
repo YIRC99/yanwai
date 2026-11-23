@@ -18,10 +18,11 @@ object LlmEmotionProtocol {
             这些标签是未经校准的文字解读，不是情绪概率或心理诊断；不生成任何概率、百分比或数字评分。
             intent、concern、tone 分别解释可能的意图、可能在意的点、文字情绪倾向；各一句短句，尽量20至40字，最多60字，不换行。
             用“可能”“更像”等措辞说明依据，无法确定则直说；不生成回复建议。
-            无论显示开关如何，总是返回全部四个字段，不输出 Markdown 或思考过程。
-            只返回 JSON：{"emotion":"不明确","intent":"可能的意图及依据","concern":"可能在意的点或无法判断","tone":"文字情绪倾向及依据"}。
+            无论显示开关如何，总是返回上述解读字段，不输出 Markdown 或思考过程。
+            按应用提供的 output_example 返回一个完整 JSON 对象，输出其中每个字段。
         """.trimIndent()
         val evidence = AnalysisState.build(input).put("contact_background", JSONObject(input.background.encode()))
+            .put("output_example", JSONObject("""{"emotion":"不明确","intent":"可能的意图及依据","concern":"可能在意的点或无法判断","tone":"文字情绪倾向及依据"}"""))
         return AnalysisThinking.apply(settings, JSONObject().put("model", settings.model).put("stream", false)
             .put("messages", JSONArray().put(JSONObject().put("role", "system").put("content", prompt))
                 .put(JSONObject().put("role", "user").put("content", evidence.toString()))))

@@ -91,6 +91,64 @@ class ConversationMemoryTest {
         }
     }
 
+    @Test fun fallbackRequiresLiteralFoodAndDoesNotTreatIdiomsAsDiet() {
+        for (line in listOf("我不吃这一套", "我不吃哑巴亏", "我不吃激将法")) {
+            val turn = MemoryTurn(emptyList(), listOf(msg.copy(text = line)))
+            turn.localFallback()
+            assertTrue(line, turn.changes.isEmpty())
+        }
+    }
+
+    @Test fun confirmedTaskCanUseACommitmentInsteadOfTheWordOkay() {
+        val offer = msg.copy(speaker = "我", text = "周四能把图纸交到办公室吗？")
+        val accept = msg.copy(id = 13, time = 2000, text = "我来送，午休就到。")
+        val turn = MemoryTurn(emptyList(), listOf(offer, accept))
+        turn.capture(response(operation(accept, "对方已答应周四午休送图纸", "add").put("topic", "交图纸")
+            .put("subject", "shared").put("proposal_id", offer.id).put("proposal_quote", offer.text)))
+        assertEquals(offer, turn.changes.single().fact.proposal)
+        turn.localFallback()
+        assertEquals(offer.id, turn.changes.single().fact.proposal?.id)
+        turn.capture(response())
+        assertEquals(offer.id, turn.changes.single().fact.proposal?.id)
+        val otherQuestion = offer.copy(id = 20, text = "顺便问下，刚发的文件收到了吗？")
+        val interrupted = MemoryTurn(emptyList(), listOf(offer, otherQuestion, accept.copy(id = 21, text = "好，文件收到了。")))
+        interrupted.localFallback()
+        assertTrue(interrupted.changes.isEmpty())
+    }
+
+    @Test fun separatesExplicitSelfReportFromAnotherPersonsPreference() {
+        val mixed = msg.copy(text = "我哥喜欢奶茶，我自己一直喝黑咖啡。")
+        val turn = MemoryTurn(emptyList(), listOf(mixed))
+        turn.capture(response(operation(mixed, "对方一直喝黑咖啡").put("topic", "咖啡").put("quote", "我自己一直喝黑咖啡。")))
+        assertEquals("我自己一直喝黑咖啡。", turn.changes.single().fact.quote)
+    }
+
+    @Test fun repeatedFactDoesNotReplaceOriginalEvidence() {
+        val later = msg.copy(id = 14, time = 3000)
+        val turn = MemoryTurn(listOf(fact), listOf(later))
+        turn.capture(response(operation(later)))
+        assertTrue(turn.changes.isEmpty())
+    }
+
+    @Test fun recurringContactInstructionsSurviveAnEmptyArrayButSingleDayRequestsDoNot() {
+        val rule = msg.copy(text = "开会时请给我发短信。")
+        for (content in listOf(rule, rule.copy(id = 88, text = "今天开会时请给我发短信。"))) {
+            val turn = MemoryTurn(emptyList(), listOf(content))
+            turn.capture(response())
+            assertEquals(content == rule, turn.changes.isNotEmpty())
+        }
+    }
+
+    @Test fun withdrawalOfKnownResidenceRemovesOnlyWhenThereIsNoReplacement() {
+        val old = fact.copy(text = "对方现居杭州")
+        for ((line, removed) in listOf("我已经不住杭州了。" to true, "我已经不住杭州了，现在住嘉兴。" to false)) {
+            val source = msg.copy(id = 13, text = line)
+            val turn = MemoryTurn(listOf(old), listOf(source))
+            turn.capture(response(operation(source, line)))
+            assertEquals(removed, turn.changes.single().remove)
+        }
+    }
+
     @Test fun sourceMustBeFromThisTurnAndQuoteMustBeLiteral() {
         val turn = MemoryTurn(emptyList(), listOf(msg))
         turn.capture(response(operation().put("id", 22), operation().put("quote", "草稿里的话")))

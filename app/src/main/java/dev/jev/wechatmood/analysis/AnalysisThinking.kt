@@ -28,6 +28,9 @@ object AnalysisThinking {
         settings.endpoint.toHttpUrl().host == "api.openai.com" && settings.model.lowercase() in setOf(
             "gpt-5.1", "gpt-5.2", "gpt-5.4", "gpt-5.4-2026-03-05", "gpt-5.5", "gpt-6-sol", "gpt-6-luna")
     fun apply(settings: ReplySettings, payload: JSONObject): JSONObject = payload.apply {
+        if (settings.endpoint.isNotBlank() && settings.endpoint.toHttpUrl().host == "api.deepseek.com") {
+            put("response_format", JSONObject().put("type", "json_object"))
+        }
         if (canDisable(settings)) put("thinking", JSONObject().put("type", "disabled"))
         else if (openAiNone(settings)) put("reasoning_effort", "none")
     }

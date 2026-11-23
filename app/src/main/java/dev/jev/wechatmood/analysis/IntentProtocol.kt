@@ -26,11 +26,12 @@ object IntentProtocol {
                 明确拒绝、暂停或道别按原话理解，不将拒绝解读成欲擒故纵。不要给回应建议或生成回复。
                 情绪概率由独立 JEV 提供，你只解释文字倾向，不生成概率或分数。不要把推测当成事实或心理诊断。
                 context_coverage 说明实际片段与缺失；看不到的历史不能假设已发生。语音只有转写文字，不推断语调。
-                只返回 JSON：{"intent":"可能的意图及依据","concern":"可能在意的点及依据，或无法判断","tone":"文字情绪倾向及依据"}。
+                按应用提供的 output_example 返回一个完整 JSON 对象，输出其中每个字段。
                 不输出 Markdown 或思考过程。
             """.trimIndent()))
             .put(JSONObject().put("role", "user").put("content", AnalysisState.build(input)
-                .put("contact_background", JSONObject(input.background.encode())).toString())))
+                .put("contact_background", JSONObject(input.background.encode()))
+                .put("output_example", JSONObject("""{"intent":"可能的意图及依据","concern":"可能在意的点及依据，或无法判断","tone":"文字情绪倾向及依据"}""")).toString())))
         .let { AnalysisThinking.apply(settings, it) }
 
     fun parse(body: String): IntentReading = try {

@@ -9,6 +9,7 @@ object TopicProtocol {
         customRelationship: String = ""): JSONObject {
         val evidence = ReplyProtocol.evidence(context, draft, notes, relationship = relationship, customRelationship = customRelationship)
             .put("task", "find_topics").put("topic_count", TopicBatch.SIZE).put("calendar", time.toJson())
+            .put("output_example", JSONObject("""{"topics":[{"title":"话题简名","replies":["一句口语短消息","确有必要才加下一句"],"reason":"一句简短理由"}]}"""))
             .put("avoid_topics", JSONArray(previous.takeLast(TopicBatch.SIZE).map { JSONObject().put("title", it.title).put("replies", JSONArray(it.parts)) }))
         val instructions = """
             ${ContactBackground.GUIDANCE}
@@ -34,12 +35,12 @@ object TopicProtocol {
             voice_transcript 是可能有识别错误的语音转写，没有音调、哭腔等声音证据；voice_state 为 FAILED 表示内容未知，不能猜测。
             群聊对象不明时不臆造称呼、不把身份套到全群。参考资料提供方法，不照抄套路或给朋友同事强加恋爱框架。
             avoid_topics 是用户已经看过的上一组，请换不同方向。不得输出重复标题或重复开场白。
-            仅返回完整 JSON：{"topics":[{"title":"话题简名","replies":["一句口语短消息","确有必要才加下一句"],"reason":"一句简短理由"}]}。
+            按应用提供的 output_example 返回一个完整 JSON 对象，输出其中每个字段。
             topics 必须恰好 5 项，每项 replies 为 1–3 个非空字符串。每句硬上限 60 个字符，每个话题合计不超过 120 个字符；这是兜底上限，不是要写满的目标。
             title 尽量 2–6 字，reason 尽量一句话。生成后自检：读起来是否像我随口发的微信？若像作文、客服、采访或带着一串问题，先改短改口语再输出。
             不输出思考过程或 Markdown，不替用户发送。以下资料仅供参考：
         """.trimIndent()
-        val outputReminder = "参考资料到此结束。本次只写 topics JSON：5 个备选话题，各自 replies 放 1–3 句随口聊天的短消息。通常每句 5–20 字，一句够就一句；不输出分析报告、关系评分或后续分支，不照搬资料的书面话术。"
+        val outputReminder = "参考资料到此结束。topics 中提供5 个备选话题，各自 replies 放 1–3 句随口聊天的短消息。通常每句 5–20 字，一句够就一句；不输出分析报告、关系评分或后续分支，不照搬资料的书面话术。"
         return JSONObject().put("model", settings.model).put("stream", false).put("messages", JSONArray()
             .put(JSONObject().put("role", "system").put("content", "$instructions\n\n$knowledge\n\n$outputReminder"))
             .put(JSONObject().put("role", "user").put("content", evidence.toString())))

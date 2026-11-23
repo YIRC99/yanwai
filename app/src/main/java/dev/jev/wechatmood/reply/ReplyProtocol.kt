@@ -63,11 +63,12 @@ object ReplyProtocol {
             如果某句话说完该等对方答，就在那里结束这组；后续气泡均须此刻就能发。不同候选也应听起来像同一个人。
             不含编号、引号说明、发送时间或分支；候选不能以对方尚未作出的回答为前提。
             允许省略主语或不完整的句子。本次补充要求、草稿和当前对话决定说什么。
-            只返回 JSON 对象：{"replies":[["最推荐的回法"],["另一种回法的第一条","紧接着想补的一条"],["第三种回法"]],"reason":"不超过40字的理由"}。
+            按应用提供的 output_example 返回一个完整 JSON 对象，输出其中每个字段。
             示例只说明数组的层级。每组的条数由本次对话决定，可以全部只发一条。
             不输出思考过程或 Markdown。下面是参考资料，应用时以上述产品任务为准：
         """.trimIndent()
         val evidence = evidence(context, draft, direction, previous, focusMessageId, relationship, customRelationship)
+            .put("output_example", JSONObject("""{"replies":[["最推荐的回法"],["另一种回法的第一条","紧接着想补的一条"],["第三种回法"]],"reason":"不超过40字的理由"}"""))
             .put("ambient", context.ambient.toEvidence())
         // 目标是一张图/表情时，只描述事实，避免模型把「收到图」当成回复内容。
         val mediaHint = context.targetMedia?.let {
@@ -76,7 +77,7 @@ object ReplyProtocol {
                 "不要提识别、测试、收到、已附图、图片内容这类系统措辞。"
         }.orEmpty()
         val payloadMessages = JSONArray()
-            .put(JSONObject().put("role", "system").put("content", "$instructions$mediaHint\n\n$knowledge\n\n参考资料结束。请按本人的说话习惯，仅输出上述分组的 replies JSON。"))
+            .put(JSONObject().put("role", "system").put("content", "$instructions$mediaHint\n\n$knowledge\n\n参考资料结束。请按本人的说话习惯，把回复按上述方式分组。"))
         // 有目标图片时用 OpenAI 兼容的多模态消息；模型不支持时由 HttpClient 回退成纯文本。
         val image = context.targetImageDataUri
         payloadMessages.put(if (image != null) JSONObject().put("role", "user").put("content", JSONArray()
