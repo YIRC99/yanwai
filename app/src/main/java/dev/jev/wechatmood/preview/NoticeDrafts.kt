@@ -3,7 +3,7 @@ package dev.jev.wechatmood.preview
 import dev.jev.wechatmood.core.AnalysisCacheKey
 import dev.jev.wechatmood.reply.ReplySuggestion
 
-/** Only notification text is used for pre-drafting. The host checks the last incoming message before display. */
+/** One incoming text, observed in the conversation or delivered by Android. */
 internal data class Notice(val title: String, val text: String, val time: Long) {
     val digest = AnalysisCacheKey.digest(text)
     companion object {
@@ -23,23 +23,38 @@ internal data class Notice(val title: String, val text: String, val time: Long) 
 }
 
 internal class NoticeDrafts {
-    data class Draft(val notice: Notice, val reply: ReplySuggestion? = null, val failed: Boolean = false, val used: Boolean = false)
+    data class Draft(val notice: Notice, val reply: ReplySuggestion? = null, val failed: Boolean = false,
+        val used: Boolean = false, val messageId: Long? = null, val notificationTime: Long? = null)
     private val drafts = mutableMapOf<String, Draft>()
 
-    @Synchronized fun begin(key: String, notice: Notice, now: Long): Boolean {
+    @Synchronized fun begin(key: String, notice: Notice, now: Long, messageId: Long? = null): Boolean {
         drafts.entries.removeAll { now - it.value.notice.time > TTL }
         if (now - notice.time !in -60_000L..TTL) return false
-        val previous = drafts[key]?.notice
-        if (previous != null && (notice.time < previous.time ||
-                (previous.digest == notice.digest && notice.time - previous.time < 8_000L))) return false
-        drafts[key] = Draft(notice)
+        val last = drafts[key]
+        if (last != null && last.notice.digest == notice.digest) {
+            val same = when {
+                messageId != null && last.messageId != null -> messageId == last.messageId
+                messageId == null && last.notificationTime != null -> kotlin.math.abs(notice.time - last.notificationTime) < 8_000L
+                else -> kotlin.math.abs(notice.time - last.notice.time) <= 90_000L
+            }
+            if (same) {
+                drafts[key] = last.copy(messageId = last.messageId ?: messageId,
+                    notificationTime = last.notificationTime ?: notice.time.takeIf { messageId == null })
+                return false
+            }
+        }
+        if (last != null && notice.time < last.notice.time &&
+            !(messageId != null && last.messageId != null && messageId > last.messageId)) return false
+        drafts[key] = Draft(notice, messageId = messageId, notificationTime = notice.time.takeIf { messageId == null })
         return true
     }
     @Synchronized fun finish(key: String, notice: Notice, reply: ReplySuggestion?) {
-        if (drafts[key]?.notice == notice) drafts[key] = Draft(notice, reply, reply == null)
+        val last = drafts[key] ?: return
+        if (last.notice === notice) drafts[key] = last.copy(reply = reply, failed = reply == null)
     }
-    @Synchronized fun match(key: String, digest: String, messageTime: Long, now: Long): Draft? =
+    @Synchronized fun match(key: String, digest: String, messageTime: Long, now: Long, messageId: Long? = null): Draft? =
         drafts[key]?.takeIf { !it.failed && it.notice.digest == digest && now - it.notice.time <= TTL &&
+            (messageId == null || it.messageId == null || it.messageId == messageId) &&
             kotlin.math.abs(it.notice.time - messageTime) <= 90_000L }
     @Synchronized fun remove(key: String) { drafts.remove(key) }
     @Synchronized fun markUsed(key: String, digest: String, time: Long) {

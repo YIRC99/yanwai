@@ -18,6 +18,7 @@ internal class ReplyPreviewBubbles(private val activity: Activity) {
     private var footer: View? = null
     private var list: View? = null
     private var talker: String? = null
+    private var messageId = 0L
     private var container: LinearLayout? = null
     private var rendered: List<String>? = null
     private var select: (Int) -> Unit = {}
@@ -27,20 +28,23 @@ internal class ReplyPreviewBubbles(private val activity: Activity) {
     private val onScroll = ViewTreeObserver.OnScrollChangedListener { position() }
     private val onLayout = ViewTreeObserver.OnGlobalLayoutListener { position() }
 
-    fun show(currentFooter: View?, currentTalker: String, rows: List<String>, onSelect: (Int) -> Unit, onDismiss: () -> Unit) {
+    fun show(currentFooter: View?, currentTalker: String, id: Long, rows: List<String>, onSelect: (Int) -> Unit, onDismiss: () -> Unit) {
         if (currentFooter?.isShown != true) { clear(); return }
         if (talker != currentTalker || footer !== currentFooter) clear()
         talker = currentTalker
+        messageId = id
         footer = currentFooter
         select = onSelect
         dismiss = onDismiss
         if (list?.isShown != true || list?.isAttachedToWindow != true) list = MessageSniffer.replyPreviewList(currentTalker)
-        val host = list?.parent as? FrameLayout ?: activity.window.decorView as? FrameLayout ?: return
+        // The adapter's parent may be clipped or covered by a sibling (e.g. the plus panel).
+        val host = activity.window.decorView as? FrameLayout ?: return
         var card = container
         if (card == null || card.parent !== host) {
             unmount()
             card = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.RIGHT; visibility = View.GONE
+                elevation = theme.dp(8).toFloat(); outlineProvider = null
             }
             host.addView(card, FrameLayout.LayoutParams(-2, -2, Gravity.RIGHT or Gravity.BOTTOM))
             container = card
@@ -101,10 +105,15 @@ internal class ReplyPreviewBubbles(private val activity: Activity) {
         val messages = list
         val p = IntArray(2); val f = IntArray(2); val l = IntArray(2)
         parent.getLocationInWindow(p); anchor.getLocationInWindow(f); messages?.getLocationInWindow(l)
-        val edge = if (messages == null) f[1] else l[1] + messages.height
+        val edge = if (messages == null) f[1] else {
+            val bounds = android.graphics.Rect()
+            val listBottom = l[1] + if (messages.getLocalVisibleRect(bounds)) bounds.bottom else messages.height
+            if (f[1] > l[1]) minOf(f[1], listBottom) else listBottom
+        }
         val bottom = p[1] + parent.height - edge + theme.dp(50)
         val visible = anchor.isShown && bottom in 0 until parent.height &&
-            (messages == null || (messages.isShown && !messages.canScrollVertically(1)))
+            (messages == null || (messages.isShown && (!messages.canScrollVertically(1) ||
+                talker?.let { MessageSniffer.replyRowVisible(it, messageId) } == true)))
         if (visible != (card.visibility == View.VISIBLE)) {
             card.animate().cancel()
             card.visibility = if (visible) View.VISIBLE else View.GONE

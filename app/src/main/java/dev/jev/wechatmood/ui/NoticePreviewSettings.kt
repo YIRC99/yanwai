@@ -20,7 +20,7 @@ internal fun showNoticePreviewSettings(activity: Activity) {
                 .onFailure { Toast.makeText(activity, "请在系统设置中打开「通知使用权」", Toast.LENGTH_LONG).show() }
         }.setNegativeButton("关闭", null)
     if (contacts.isEmpty()) {
-        builder.setMessage("长按微信私聊「＋」横条里的「分析」，选择「当前联系人的回复预览」。已选联系人的新文字通知会交给回复模型，草稿显示在聊天右侧。")
+        builder.setMessage("长按微信私聊「＋」横条里的「分析」，选择「当前联系人的回复预览」。对方发来文字后，回复建议会自动浮在聊天右下角。开启通知使用权后，还能在打开聊天前起草。")
     } else {
         builder.setItems(contacts.map { it.value }.toTypedArray()) { _, index ->
             val contact = contacts[index]

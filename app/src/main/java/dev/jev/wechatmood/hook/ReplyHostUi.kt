@@ -48,9 +48,8 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
     private var restoreDrawer: ((Long?) -> Boolean)? = null
     private val parkedChip = ReplyPreviewBubbles(activity)
     private var updateParked: (() -> Unit)? = null
-    private val preview = ChatReplyPreview(activity, scope, ::editor) {
-        openDrawer(null, null, null, usePreview = false)
-    }
+    private val preview = ChatReplyPreview(activity, scope, ::editor)
+    fun openCustom() = openDrawer(null, null, null, usePreview = false)
 
     // Android pauses the host while Yanwai obtains a foreground-only location fix.
     // Restore the drawer, never a generation/send action, after verifying the same owner.
@@ -136,7 +135,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 if (name.isNullOrBlank() && !enabled) { toast("未读到联系人备注，请设置微信备注后重试"); return@launch }
                 AlertDialog.Builder(activity).setTitle(name ?: "当前联系人")
                     .setMessage(if (enabled) "已开启此联系人的通知回复预览。" else
-                        "收到标题与此人备注一致的微信通知时，将通知正文交给回复模型起草。请使用唯一备注，并在言外「帮忙回复 → 通知回复预览」开启通知使用权。")
+                        "在聊天中会用对方最近一条文字自动起草，候选浮在右下角。开启通知使用权后，也可在打开聊天前起草。通知按备注匹配，请使用唯一备注。")
                     .setNegativeButton("返回", null).setPositiveButton(if (enabled) "关闭预览" else "开启预览") { _, _ ->
                         scope.launch {
                             try {
@@ -146,7 +145,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                                     check(ReplyDatabaseHistory.replyAccount(page) == account)
                                     checkNotNull(dev.jev.wechatmood.core.SettingsTransport.call(activity, "preview_set", key.value, args))
                                 }
-                                toast(if (enabled) "已关闭回复预览" else "已开启，请确认言外拥有通知使用权")
+                                toast(if (enabled) "已关闭回复预览" else "已开启聊天悬浮预览")
                             } catch (e: CancellationException) { throw e }
                             catch (_: Exception) { toast("保存失败，请检查联系人备注是否唯一") }
                         }
@@ -1129,7 +1128,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     options.isEmpty() -> listOf("继续帮我回")
                     else -> options.map { it.text }
                 }
-                parkedChip.show(footer(), selectedTalker, rows, pick@{ index ->
+                parkedChip.show(footer(), selectedTalker, boundary, rows, pick@{ index ->
                     if (!ownsDrawer() || MessageSniffer.replyBoundary() != boundary) return@pick
                     val option = options.getOrNull(index)
                     if (option == null) { open(focusMessageId); return@pick }

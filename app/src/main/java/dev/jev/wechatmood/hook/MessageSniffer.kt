@@ -362,6 +362,10 @@ object MessageSniffer {
         }
     }
 
+    fun replyRowVisible(talker: String, id: Long) = recordsSnapshot?.rows?.any { (row, bound) ->
+        bound.talker == talker && bound.metadata?.messageId == id && isVisible(row)
+    } == true
+
     /** Cheap live boundary check, without re-reading 100 messages on every scan. */
     fun replyBoundary(): Long? {
         val activity = active.get() ?: return null

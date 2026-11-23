@@ -6,6 +6,26 @@ import dev.jev.wechatmood.reply.ReplySuggestion
 
 class NoticeDraftsTest {
     private val now = 1_800_000_000_000L
+    @Test fun visibleIncomingMessageStartsWithoutNotificationAndTicksDoNotRestartIt() {
+        val drafts = NoticeDrafts()
+        val message = Notice("小李", "在吗", now)
+        assertTrue(drafts.begin("selected", message, now, 42L))
+        assertFalse(drafts.begin("selected", message, now + 1000, 42L))
+        // The same notification can be posted later than the message's WeChat timestamp.
+        assertFalse(drafts.begin("selected", message.copy(time = now + 18_000), now + 18_000))
+        drafts.finish("selected", message, ReplySuggestion("在", ""))
+        assertEquals("在", drafts.match("selected", message.digest, now, now, 42L)?.reply?.text)
+        assertNull(drafts.match("selected", message.digest, now, now, 43L))
+        assertTrue(drafts.begin("selected", message.copy(time = now + 20_000), now + 20_000, 43L))
+    }
+    @Test fun notificationAlreadyInFlightIsReusedWhenOpeningTheChat() {
+        val drafts = NoticeDrafts()
+        val notification = Notice("小李", "几点？", now + 12_000)
+        assertTrue(drafts.begin("selected", notification, now + 12_000))
+        assertFalse(drafts.begin("selected", notification.copy(time = now), now + 13_000, 42L))
+        drafts.finish("selected", notification, ReplySuggestion("两点", ""))
+        assertEquals("两点", drafts.match("selected", notification.digest, now, now + 14_000, 42L)?.reply?.text)
+    }
     @Test fun replacementIgnoresLateCompletionAndOnlyMatchesLatestIncomingText() {
         val drafts = NoticeDrafts()
         val first = Notice("小李", "明天见", now)

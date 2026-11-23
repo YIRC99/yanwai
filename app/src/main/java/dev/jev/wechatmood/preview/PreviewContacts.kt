@@ -8,13 +8,12 @@ import dev.jev.wechatmood.reply.ReplyContactKey
 
 internal object PreviewContacts {
     const val CONTACTS = "notice_preview_keys"
-    val drafts = NoticeDrafts()
     fun prefs(ctx: Context) = ctx.getSharedPreferences("notice_preview_contacts", 0)
     fun contacts(ctx: Context) = prefs(ctx).all.mapValues { it.value as String }
     fun scopedKey(caller: Int, contact: ReplyContactKey) = AnalysisCacheKey.digest(caller.toString(), contact.value)
     @Synchronized fun remove(ctx: Context, key: String) {
         check(prefs(ctx).edit().remove(key).commit())
-        drafts.remove(key)
+        PreviewGeneration.remove(key)
         SettingsProvider.save(ctx) {}
     }
     @Synchronized fun call(ctx: Context, caller: Int, method: String, arg: String?, extras: Bundle?): Bundle {
@@ -31,10 +30,20 @@ internal object PreviewContacts {
                     }
                 }
                 "preview_status" -> putBoolean("enabled", store.contains(key))
-                "preview_used" -> if (extras != null) drafts.markUsed(key, extras.getString("digest").orEmpty(), extras.getLong("noticeTime"))
-                "preview_read" -> if (store.contains(key)) {
+                "preview_used" -> if (extras != null) PreviewGeneration.drafts.markUsed(key, extras.getString("digest").orEmpty(), extras.getLong("noticeTime"))
+                "preview_prepare", "preview_read" -> if (store.contains(key)) {
                     val query = requireNotNull(extras)
-                    val draft = drafts.match(key, query.getString("digest").orEmpty(), query.getLong("time"), System.currentTimeMillis())
+                    val id = query.getLong("messageId").takeIf { it > 0 }
+                    val time = query.getLong("time")
+                    val digest = query.getString("digest").orEmpty()
+                    if (method == "preview_prepare" && id != null) {
+                        val body = query.getString("body").orEmpty()
+                        if (body.isNotBlank() && body.length <= 2000 && AnalysisCacheKey.digest(body) == digest) {
+                            val label = requireNotNull(store.getString(key, null))
+                            PreviewGeneration.submit(ctx, key, Notice(label, body, time), id)
+                        }
+                    }
+                    val draft = PreviewGeneration.drafts.match(key, digest, time, System.currentTimeMillis(), id)
                     if (draft != null) {
                         putBoolean("matched", true)
                         putBoolean("used", draft.used)

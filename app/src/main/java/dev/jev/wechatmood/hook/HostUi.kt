@@ -90,7 +90,7 @@ class HostUi(private val activity: Activity) {
         val selectedTalker = talker
         val selectedMessages = messages
         dialog = AlertDialog.Builder(activity).setTitle("言外 · $status")
-            .setItems(arrayOf("帮我回 / 上次建议", "分析本屏", "助手设置", "导出运行日志", "当前联系人的回复预览")) { _, which ->
+            .setItems(arrayOf("帮我回 / 上次建议", "分析本屏", "助手设置", "导出运行日志", "当前联系人的回复预览", "自定义回复")) { _, which ->
                 when (which) {
                     0 -> replyUi.open()
                     1 -> if (MessageSniffer.setChatEnabled(selectedTalker, true)) {
@@ -100,6 +100,7 @@ class HostUi(private val activity: Activity) {
                     2 -> openSettings()
                     3 -> Diagnostics.show(activity)
                     4 -> replyUi.configurePreview()
+                    5 -> replyUi.openCustom()
                 }
             }
             .setNegativeButton("关闭", null).create().also { it.show() }
