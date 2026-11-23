@@ -85,6 +85,7 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, backToHome)
         dev.jev.wechatmood.ui.ReplySettingsUi(this, binding.replySettings, modelDrafts.reply, uiScope, ::openHelp)
         bindNavigation()
+        binding.noticePreviews.setOnClickListener { dev.jev.wechatmood.ui.showNoticePreviewSettings(this) }
         binding.entryMemory.setOnClickListener { startActivity(Intent(this, dev.jev.wechatmood.ui.MemoryActivity::class.java)) }
         binding.entryMyVoice.setOnClickListener { startActivity(Intent(this, dev.jev.wechatmood.ui.MyVoiceActivity::class.java)) }
         bindDisplaySettings()

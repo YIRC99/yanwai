@@ -8,6 +8,21 @@ class ReplyDrawerStateTest {
     private val context = ReplyContext("alice", listOf(ReplyMessage(1, "对方", 1, "明天见")))
     private val reply = RememberedReply(context, ReplySuggestion(listOf("好呀", "明天见"), "回应约定"), selectedPart = 1)
 
+    @Test fun `pending generation finishes with the drawer parked and resumes its original result`() {
+        val composition = ReplyComposition()
+        val drawer = ReplyDrawerState(composition)
+        assertTrue(drawer.parkIfWorking(true))
+        drawer.dismissPreview()
+        assertTrue(composition.accept(context, reply.suggestion, "", null, ReplyRelationship.UNSPECIFIED))
+        drawer.showResults()
+        assertFalse(drawer.restore(sameOwner = false, sameTarget = true))
+        assertFalse(drawer.restore(sameOwner = true, sameTarget = false))
+        assertTrue(drawer.restore(sameOwner = true, sameTarget = true))
+        assertEquals("好呀", composition.selectedText)
+        assertFalse(drawer.restore(true, true))
+        assertFalse(drawer.parkIfWorking(false))
+    }
+
     @Test fun `opening starts in the form without a usable previous reply`() {
         val empty = ReplyDrawerState(ReplyComposition())
         assertFalse(empty.showingResults)

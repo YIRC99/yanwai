@@ -9,6 +9,16 @@ class ReplyEntrySafetyTest {
     private val sourceRoot = File("src/main/java/dev/jev/wechatmood")
     private fun source(name: String) = File(sourceRoot, "hook/$name.kt").readText()
 
+    @Test fun `outside tap parks an active reply and reopening restores the same drawer`() {
+        val ui = source("ReplyHostUi")
+        val cancel = ui.substringAfter("override fun cancel()").substringBefore("dialog = window")
+        assertTrue(cancel.contains("hide()"))
+        assertTrue(cancel.contains("super.cancel()"))
+        val open = ui.substringAfter("private fun openDrawer(").substringBefore("openingJob = scope.launch")
+        assertTrue(open.contains("restoreDrawer"))
+        assertTrue(ui.substringAfter("fun hide()").contains("session.cancel()"))
+    }
+
     @Test fun `production does not install native grid injection or duplicate entry implementations`() {
         val forbidden = listOf("NativeReplyPlus", "ReplyPlusEntry", "ReplyPlusItems", "ReplyPlusLabels",
             "ReplyPlusOwnership", "ReplyPlusRebuildGuard", "suggestReplyFromPlus")

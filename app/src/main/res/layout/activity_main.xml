@@ -74,6 +74,8 @@
                             android:clickable="true" android:focusable="true" android:textColor="@color/text_primary" android:text="天气数据 · Open-Meteo ↗" />
                     </LinearLayout>
                     <include android:id="@+id/roleManager" layout="@layout/role_manager" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/noticePreviews" style="@style/Yanwai.Button.Text"
+                        app:icon="@drawable/feature_reply" android:text="通知回复预览" />
                     <com.google.android.material.button.MaterialButton android:id="@+id/replyHelp" style="@style/Yanwai.Button.Text" android:text="查看微信使用指南" />
                 </LinearLayout>
 
