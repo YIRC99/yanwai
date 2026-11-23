@@ -41,6 +41,22 @@ class NoticeDraftsTest {
         assertEquals("key_a", Notice.recipient(selected, "小李"))
         assertNull(Notice.recipient(selected + ("key_b" to "小李"), "小李"))
     }
+    @Test fun tappingAReplyHidesOnlyItsOwnNotificationAndKeepsOtherChoicesForManualOpen() {
+        val drafts = NoticeDrafts()
+        val first = Notice("小李", "在吗", now)
+        val second = Notice("小李", "在吗", now + 15_000)
+        val reply = ReplySuggestion("在", "")
+        for (notice in listOf(first, second)) {
+            drafts.begin("a", notice, notice.time)
+            drafts.finish("a", notice, reply)
+        }
+        drafts.markUsed("a", first.digest, first.time)
+        assertFalse(drafts.match("a", second.digest, second.time, second.time)!!.used)
+        drafts.markUsed("a", second.digest, second.time)
+        val adopted = drafts.match("a", second.digest, second.time, second.time)!!
+        assertTrue(adopted.used)
+        assertEquals(reply, adopted.reply)
+    }
     @Test fun failureAndRemovalAllowManualFallbackAndExpiredDraftsAreIgnored() {
         val drafts = NoticeDrafts()
         val notice = Notice("小李", "吃饭吗", now)

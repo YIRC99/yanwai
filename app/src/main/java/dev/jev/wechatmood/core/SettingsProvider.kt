@@ -30,7 +30,7 @@ class SettingsProvider : ContentProvider() {
                 throw SecurityException("Caller is not allowed: uid=$caller")
             }
             return when (method) {
-                "preview_set", "preview_status", "preview_read" -> dev.jev.wechatmood.preview.PreviewContacts.call(ctx, caller, method, arg, extras)
+                "preview_set", "preview_status", "preview_read", "preview_used" -> dev.jev.wechatmood.preview.PreviewContacts.call(ctx, caller, method, arg, extras)
                 "reply_writing_context" -> ReplyEnvironment.bundle(ctx).apply {
                     if (arg != null) putString("style", MyVoiceTasks.read(ctx,
                         dev.jev.wechatmood.reply.MyVoice.accountKey(caller, arg)).writingStyle())

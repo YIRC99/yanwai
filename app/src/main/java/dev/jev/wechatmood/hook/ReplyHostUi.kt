@@ -46,7 +46,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
     private var onChatBoundary: ((Long, Boolean) -> Unit)? = null
     private var invalidateRequest: (() -> Unit)? = null
     private var restoreDrawer: ((Long?) -> Boolean)? = null
-    private val parkedChip = ReplyPreviewChip(activity)
+    private val parkedChip = ReplyPreviewBubbles(activity)
     private var updateParked: (() -> Unit)? = null
     private val preview = ChatReplyPreview(activity, scope, ::editor) {
         openDrawer(null, null, null, usePreview = false)
@@ -1117,14 +1117,26 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         }
         renderParts(); controls(false)
         updateParked = {
-            if (drawerState.showParkedPreview && ownsDrawer() && MessageSniffer.replyBoundary() == (snapshot?.latestLoadedId ?: live.latestLoadedId)) {
-                val caption = when {
-                    failed -> "回复生成失败 · 查看"
-                    busy -> if (findingTopics) "正在准备话题…" else "正在起草…"
-                    reference.loading -> "正在读取聊天…"
-                    else -> composition.selectedText ?: "继续帮我回"
+            val boundary = snapshot?.latestLoadedId ?: live.latestLoadedId
+            if (drawerState.showParkedPreview && ownsDrawer() && MessageSniffer.replyBoundary() == boundary) {
+                val result = composition.result
+                val working = busy || reference.loading
+                val options = if (working || failed || !composition.canUse || result == null || result.topics != null)
+                    emptyList() else inlineReplyOptions(result.suggestion.parts.indices.map(result.suggestion::bubbles))
+                val rows = when {
+                    working -> emptyList()
+                    failed -> listOf("回复生成失败 · 查看")
+                    options.isEmpty() -> listOf("继续帮我回")
+                    else -> options.map { it.text }
                 }
-                parkedChip.show(footer(), caption, { open(focusMessageId) }, drawerState::dismissPreview)
+                parkedChip.show(footer(), selectedTalker, rows, pick@{ index ->
+                    if (!ownsDrawer() || MessageSniffer.replyBoundary() != boundary) return@pick
+                    val option = options.getOrNull(index)
+                    if (option == null) { open(focusMessageId); return@pick }
+                    if (!editor()?.text.isNullOrEmpty()) { toast("请先处理输入框里的草稿"); return@pick }
+                    composition.select(option.candidate)
+                    fillIntoEditor(option.text)
+                }, drawerState::dismissPreview)
             } else parkedChip.clear()
         }
         window.setContentView(body)

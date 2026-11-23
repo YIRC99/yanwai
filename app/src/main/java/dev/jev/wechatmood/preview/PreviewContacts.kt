@@ -31,11 +31,14 @@ internal object PreviewContacts {
                     }
                 }
                 "preview_status" -> putBoolean("enabled", store.contains(key))
+                "preview_used" -> if (extras != null) drafts.markUsed(key, extras.getString("digest").orEmpty(), extras.getLong("noticeTime"))
                 "preview_read" -> if (store.contains(key)) {
                     val query = requireNotNull(extras)
                     val draft = drafts.match(key, query.getString("digest").orEmpty(), query.getLong("time"), System.currentTimeMillis())
                     if (draft != null) {
                         putBoolean("matched", true)
+                        putBoolean("used", draft.used)
+                        putLong("noticeTime", draft.notice.time)
                         draft.reply?.let { reply ->
                             putInt("count", reply.parts.size)
                             for (i in reply.parts.indices) putStringArrayList("option_$i", ArrayList(reply.bubbles(i)))

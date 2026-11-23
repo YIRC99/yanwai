@@ -23,7 +23,7 @@ internal data class Notice(val title: String, val text: String, val time: Long) 
 }
 
 internal class NoticeDrafts {
-    data class Draft(val notice: Notice, val reply: ReplySuggestion? = null, val failed: Boolean = false)
+    data class Draft(val notice: Notice, val reply: ReplySuggestion? = null, val failed: Boolean = false, val used: Boolean = false)
     private val drafts = mutableMapOf<String, Draft>()
 
     @Synchronized fun begin(key: String, notice: Notice, now: Long): Boolean {
@@ -42,6 +42,11 @@ internal class NoticeDrafts {
         drafts[key]?.takeIf { !it.failed && it.notice.digest == digest && now - it.notice.time <= TTL &&
             kotlin.math.abs(it.notice.time - messageTime) <= 90_000L }
     @Synchronized fun remove(key: String) { drafts.remove(key) }
+    @Synchronized fun markUsed(key: String, digest: String, time: Long) {
+        val draft = drafts[key] ?: return
+        if (draft.reply != null && draft.notice.time == time && draft.notice.digest == digest)
+            drafts[key] = draft.copy(used = true)
+    }
     @Synchronized fun clear() = drafts.clear()
 
     companion object { const val TTL = 15 * 60_000L }

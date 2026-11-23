@@ -321,9 +321,7 @@ object MessageSniffer {
             val getItem = adapter.javaClass.getMethod("getItem", Int::class.javaPrimitiveType)
             read = { index -> MessageMetadata.read(runCatching { getItem.invoke(adapter, index) }.getOrNull()) }
             val row = rows.firstOrNull { it.second.adapter?.get() === adapter }?.first ?: error("聊天已变化")
-            scrollingView = generateSequence(row.parent as? View) { it.parent as? View }.firstOrNull { view ->
-                generateSequence(view.javaClass as Class<*>) { it.superclass }.any { it.name.endsWith(".RecyclerView") }
-            } ?: error("未识别聊天滚动区域")
+            scrollingView = messageListParent(row) ?: error("未识别聊天滚动区域")
         }
         if (requireBottom && scrollingView.canScrollVertically(1)) error("请先回到聊天底部，再生成这次的回复")
         val messages = mutableListOf<MessageMetadata>()
@@ -350,6 +348,18 @@ object MessageSniffer {
             else -> null
         }
         return result.copy(trimmed = result.trimmed || messages.size < count, focusMessageId = focusId, targetMedia = targetMedia)
+    }
+
+    private fun messageListParent(row: View) = generateSequence(row.parent as? View) { it.parent as? View }
+        .firstOrNull { view -> view is ListView || generateSequence(view.javaClass as Class<*>) { it.superclass }
+            .any { it.name.endsWith(".RecyclerView") } }
+
+    fun replyPreviewList(talker: String): View? {
+        val activity = active.get() ?: return null
+        val rows = records(chatNodes(activity.window.decorView))
+        return rows.firstNotNullOfOrNull { (view, bound) ->
+            if (bound.talker == talker && isVisible(view)) messageListParent(view) else null
+        }
     }
 
     /** Cheap live boundary check, without re-reading 100 messages on every scan. */

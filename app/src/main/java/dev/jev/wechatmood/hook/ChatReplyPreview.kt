@@ -17,7 +17,7 @@ internal class ChatReplyPreview(private val activity: Activity, private val scop
     private val editor: () -> EditText?, private val customize: () -> Unit) {
     private data class Target(val talker: String, val epoch: String, val id: Long, val revision: Long)
     private data class Query(val key: String, val digest: String, val time: Long)
-    private val chip = ReplyPreviewChip(activity)
+    private val bubbles = ReplyPreviewBubbles(activity)
     private var target: Target? = null
     private var query: Query? = null
     private var checked = false
@@ -27,6 +27,7 @@ internal class ChatReplyPreview(private val activity: Activity, private val scop
     private var anchor: View? = null
     private data class Choice(val label: String, val text: String)
     private var choices: List<Choice> = emptyList()
+    private var noticeTime = 0L
 
     private fun current(t: Target) = target == t && t.epoch == ReplyDatabaseHistory.pendingAccountScope() &&
         t.revision == ModulePrefs.analysisSettings()?.revision && ModulePrefs.canGenerateReply &&
@@ -96,9 +97,10 @@ internal class ChatReplyPreview(private val activity: Activity, private val scop
     }
     private fun render(result: Bundle?, t: Target) {
         if (result == null || suppressed) { choices = emptyList(); removeChip(); chooser?.dismiss(); return }
+        noticeTime = result.getLong("noticeTime")
+        val groups = (0 until result.getInt("count")).map { result.getStringArrayList("option_$it").orEmpty() }
         val options = buildList {
-            for (i in 0 until result.getInt("count")) {
-                val parts = result.getStringArrayList("option_$i").orEmpty()
+            for ((i, parts) in groups.withIndex()) {
                 for ((j, part) in parts.withIndex()) {
                     val label = if (parts.size > 1) "方案 ${i + 1} · 第 ${j + 1} 条\n$part" else part
                     add(Choice(label, part))
@@ -107,8 +109,12 @@ internal class ChatReplyPreview(private val activity: Activity, private val scop
         }
         val changed = choices != options
         choices = options
-        val caption = choices.firstOrNull()?.text ?: "正在起草…"
-        chip.show(anchor, caption, { showChoices(t) }, { suppressed = true })
+        val inline = inlineReplyOptions(groups)
+        if (result.getBoolean("used")) removeChip() else {
+            bubbles.show(anchor, t.talker, inline.map { it.text }, { index ->
+                inline.getOrNull(index)?.let { fill(t, it.text) }
+            }, { suppressed = true })
+        }
         if (changed && chooser?.isShowing == true) {
             chooser?.dismiss()
             showChoices(t)
@@ -131,18 +137,31 @@ internal class ChatReplyPreview(private val activity: Activity, private val scop
             isEnabled = options.isNotEmpty()
             setOnClickListener {
                 val reply = options.getOrNull(selected)?.text ?: return@setOnClickListener
-                if (!current(t)) { clear(); return@setOnClickListener }
-                val input = editor()
-                if (input == null || !input.text.isNullOrBlank()) {
-                    Toast.makeText(activity, if (input == null) "请先切换到文字输入" else "请先处理输入框里的草稿", Toast.LENGTH_SHORT).show()
-                    return@setOnClickListener
-                }
-                input.setText(reply); input.setSelection(input.length())
-                suppressed = true; removeChip(); dialog.dismiss()
+                fill(t, reply)
             }
         }
     }
-    private fun removeChip() = chip.clear()
+    private fun fill(t: Target, reply: String) {
+        if (!current(t)) { clear(); return }
+        val input = editor()
+        if (input == null || !input.text.isNullOrEmpty()) {
+            Toast.makeText(activity, if (input == null) "请先切换到文字输入" else "请先处理输入框里的草稿", Toast.LENGTH_SHORT).show()
+            return
+        }
+        input.requestFocus()
+        val connection = input.onCreateInputConnection(android.view.inputmethod.EditorInfo())
+        if (connection?.commitText(reply, 1) != true) input.setText(reply)
+        input.setSelection(input.length())
+        suppressed = true; removeChip(); chooser?.dismiss()
+        val q = query ?: return
+        val at = noticeTime
+        scope.launch(Dispatchers.IO) {
+            runCatching { SettingsTransport.call(activity, "preview_used", q.key, Bundle().apply {
+                putString("digest", q.digest); putLong("noticeTime", at)
+            }) }
+        }
+    }
+    private fun removeChip() = bubbles.clear()
     fun clear() {
         lookup?.cancel(); lookup = null; target = null; checked = false; query = null; suppressed = false
         anchor = null; choices = emptyList(); removeChip(); chooser?.dismiss(); chooser = null
