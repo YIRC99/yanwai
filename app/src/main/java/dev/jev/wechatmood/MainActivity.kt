@@ -86,7 +86,6 @@ class MainActivity : AppCompatActivity() {
         dev.jev.wechatmood.ui.ReplySettingsUi(this, binding.replySettings, modelDrafts.reply, uiScope, ::openHelp)
         bindNavigation()
         binding.noticePreviews.setOnClickListener { dev.jev.wechatmood.ui.showNoticePreviewSettings(this) }
-        binding.entryMemory.setOnClickListener { startActivity(Intent(this, dev.jev.wechatmood.ui.MemoryActivity::class.java)) }
         binding.entryMyVoice.setOnClickListener { startActivity(Intent(this, dev.jev.wechatmood.ui.MyVoiceActivity::class.java)) }
         bindDisplaySettings()
         binding.knowledgeSource.setOnClickListener { openHelp(dev.jev.wechatmood.reply.ReplyKnowledge.SOURCE_URL) }

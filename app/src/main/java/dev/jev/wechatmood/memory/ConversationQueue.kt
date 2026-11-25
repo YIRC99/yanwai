@@ -1,0 +1,195 @@
+package dev.jev.wechatmood.memory
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** A confirmed outgoing bubble and the neighbors observed beside that same bubble. */
+internal data class ContactSample(val sent: MemoryMessage, val authored: Boolean,
+    val before: MemoryMessage?, val after: MemoryMessage?) {
+    private fun messageJson(message: MemoryMessage) = JSONObject().put("id", message.id)
+        .put("time", message.time).put("speaker", message.speaker).put("text", message.text)
+        .put("complete", message.complete)
+
+    fun json() = messageJson(sent).put("authored", authored).apply {
+        before?.let { put("before", messageJson(it)) }
+        after?.let { put("after", messageJson(it)) }
+    }
+
+    fun merge(newer: ContactSample): ContactSample {
+        if (sent.id != newer.sent.id || sent.time != newer.sent.time || sent.text != newer.sent.text) return this
+        return copy(sent = sent.copy(complete = sent.complete && newer.sent.complete),
+            authored = authored && newer.authored, before = before ?: newer.before, after = after ?: newer.after)
+    }
+
+    companion object {
+        fun read(row: JSONObject, since: Long): ContactSample? {
+            fun message(obj: JSONObject, speaker: String): MemoryMessage? {
+                val id = obj.optLong("id")
+                val time = obj.optLong("time")
+                val raw = obj.optString("text")
+                val text = raw.trim().take(2000)
+                if (id <= 0 || time < since || time <= 0 || text.isEmpty() || speaker !in setOf("我", "对方")) return null
+                return MemoryMessage(id, time, speaker, text, complete = obj.optBoolean("complete", true) && raw.length <= 2000)
+            }
+            val sent = message(row, "我") ?: return null
+            val before = row.optJSONObject("before")?.let { message(it, it.optString("speaker")) }
+                ?.takeIf { it.id < sent.id && it.time <= sent.time }
+            val after = row.optJSONObject("after")?.let { message(it, it.optString("speaker")) }
+                ?.takeIf { it.id > sent.id && it.time >= sent.time }
+            return ContactSample(sent, row.optBoolean("authored", false), before, after)
+        }
+    }
+}
+
+internal data class ContactBatch(val samples: List<ContactSample>, val supplements: List<ContactSample>) {
+    private val evidence = supplements + samples
+    val authoredOwn = evidence.filter { it.authored }.map { it.sent.id }.toSet()
+
+    /** Prefer outstanding boundary evidence first. Always make progress on at least one row. */
+    fun fitting(fits: (ContactBatch) -> Boolean): ContactBatch {
+        var selected = ContactBatch(emptyList(), emptyList())
+        for ((index, row) in evidence.withIndex()) {
+            val next = if (index < supplements.size) selected.copy(supplements = selected.supplements + row)
+                else selected.copy(samples = selected.samples + row)
+            if (!fits(next)) return if (index == 0) next else selected
+            selected = next
+        }
+        return selected
+    }
+
+    fun messages(): List<MemoryMessage> {
+        val records = linkedMapOf<Long, MemoryMessage>()
+        fun add(msg: MemoryMessage, previous: Long = 0L) {
+            val existing = records[msg.id]
+            if (existing == null || (existing.previousId == 0L && previous != 0L))
+                records[msg.id] = msg.copy(previousId = previous)
+        }
+        for (row in evidence) {
+            row.before?.let { add(it) }
+            add(row.sent, row.before?.id ?: 0)
+            row.after?.let { add(it, row.sent.id) }
+        }
+        return records.values.sortedWith(compareBy({ it.time }, { it.id }))
+    }
+}
+
+/** The document cursor and queue are committed together, also when replay enriches a pending row. */
+internal data class ConversationQueue(val cursor: Long = 0, val pending: List<ContactSample> = emptyList(),
+    val supplement: List<ContactSample> = emptyList(),
+    val flushUntil: Long = 0, val failures: Int = 0, val retryAt: Long = 0, val status: String = "",
+    // Zero means complete. A timestamp allows one subsequently observed, adjacent peer response.
+    val receipts: Map<Long, Long> = emptyMap()) {
+
+    fun append(until: Long, rows: List<ContactSample>): ConversationQueue {
+        require(until >= 0)
+        val queued = pending.associateByTo(linkedMapOf()) { it.sent.id }
+        val updated = receipts.toMutableMap()
+        val late = supplement.toMutableList()
+        for (row in rows.sortedBy { it.sent.id }) {
+            val id = row.sent.id
+            if (id > until) continue
+            val old = queued[id]
+            when {
+                old != null -> queued[id] = old.merge(row)
+                updated[id] == row.sent.time && row.after?.speaker == "对方" -> {
+                    late.add(row.copy(before = null))
+                    updated[id] = 0
+                }
+                id !in updated -> queued[id] = row
+            }
+        }
+        return copy(cursor = maxOf(cursor, until), pending = queued.values.sortedBy { it.sent.id },
+            supplement = late, receipts = updated)
+    }
+
+    fun flush() = copy(flushUntil = cursor, retryAt = 0)
+
+    fun hasWork() = pending.size >= SIZE || (flushUntil > 0 &&
+        (pending.firstOrNull()?.sent?.id?.let { it <= flushUntil } == true || supplement.isNotEmpty()))
+
+    fun ready(now: Long) = now >= retryAt && hasWork()
+
+    fun started() = copy(flushUntil = if (flushUntil > 0) flushUntil else pending.getOrNull(SIZE - 1)?.sent?.id ?: 0,
+        status = "正在整理")
+
+    fun batch() = ContactBatch(pending.take(SIZE).takeWhile { flushUntil == 0L || it.sent.id <= flushUntil }, supplement)
+
+    fun finished(batch: ContactBatch): ConversationQueue {
+        val ids = batch.samples.map { it.sent.id }.toSet()
+        val current = pending.associateBy { it.sent.id }
+        val late = supplement.filterNot { it in batch.supplements }.toMutableList()
+        val updated = receipts.toMutableMap()
+        for (sample in batch.samples) {
+            val latest = current[sample.sent.id] ?: continue
+            if (sample.after == null && latest.after?.speaker == "对方") late.add(latest.copy(before = null))
+            updated[sample.sent.id] = if (latest.after == null) sample.sent.time else 0
+        }
+        val remaining = pending.filterNot { it.sent.id in ids }
+        val manual = if (remaining.firstOrNull()?.sent?.id?.let { it <= flushUntil } == true ||
+            (late.isNotEmpty() && batch.samples.isEmpty() && flushUntil > 0)) flushUntil else 0
+        return copy(pending = remaining, supplement = late, receipts = updated,
+            flushUntil = manual, failures = 0, retryAt = 0, status = "")
+    }
+
+    fun failed(now: Long, reason: String): ConversationQueue {
+        val attempts = (failures + 1).coerceAtMost(7)
+        val delay = (60_000L shl (attempts - 1)).coerceAtMost(3_600_000L)
+        return copy(failures = attempts, retryAt = now + delay, status = reason)
+    }
+
+    fun json(): JSONObject = JSONObject().put("cursor", cursor)
+        .put("pending", JSONArray(pending.map { it.json() })).put("supplement", JSONArray(supplement.map { it.json() }))
+        .put("flushUntil", flushUntil)
+        .put("failures", failures).put("retryAt", retryAt).put("status", status)
+        .put("receipts", encodeReceipts())
+
+    // Keep each finalized ID just once. Negative ID deltas are followed by the timestamp delta
+    // for a still-unmatched boundary. Typical consecutive closed IDs occupy two JSON characters.
+    private fun encodeReceipts(): JSONArray {
+        val result = JSONArray()
+        var lastId = 0L
+        var lastTime = 0L
+        for ((id, time) in receipts.toSortedMap()) {
+            val delta = id - lastId
+            result.put(if (time == 0L) delta else -delta)
+            if (time != 0L) {
+                result.put(time - lastTime)
+                lastTime = time
+            }
+            lastId = id
+        }
+        return result
+    }
+
+    companion object {
+        const val SIZE = 20
+        private fun readReceipts(row: JSONObject): Map<Long, Long> {
+            val result = mutableMapOf<Long, Long>()
+            val data = row.optJSONArray("receipts")
+            if (data == null) {
+                row.optJSONArray("processed")?.ids()?.forEach { result[it] = 0 }
+                val boundary = row.optLong("boundary")
+                if (boundary > 0) result[boundary] = row.getLong("boundaryTime")
+                return result
+            }
+            var id = 0L
+            var time = 0L
+            var index = 0
+            while (index < data.length()) {
+                val delta = data.getLong(index++)
+                id += kotlin.math.abs(delta)
+                if (delta < 0) time += data.getLong(index++)
+                result[id] = if (delta < 0) time else 0
+            }
+            return result
+        }
+        fun read(row: JSONObject?): ConversationQueue {
+            if (row == null) return ConversationQueue()
+            fun samples(name: String) = row.optJSONArray(name)?.objects().orEmpty().map { requireNotNull(ContactSample.read(it, 1)) }
+            return ConversationQueue(row.optLong("cursor"), samples("pending"), samples("supplement"),
+                row.optLong("flushUntil"),
+                row.optInt("failures"), row.optLong("retryAt"), row.optString("status"),
+                readReceipts(row))
+        }
+    }
+}

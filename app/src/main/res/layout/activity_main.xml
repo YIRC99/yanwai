@@ -8,12 +8,6 @@
             <LinearLayout android:id="@+id/pageColumn" android:layout_gravity="top|center_horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingTop="12dp" android:paddingBottom="32dp">
                 <LinearLayout android:id="@+id/homePanel" style="@style/Yanwai.Page">
                     <TextView style="@style/Yanwai.PageTitle" android:text="功能" />
-                    <LinearLayout android:id="@+id/entryMemory" style="@style/Yanwai.FeatureCard"
-                        android:background="@drawable/surface_memory" android:contentDescription="对话记忆">
-                        <ImageView style="@style/Yanwai.FeatureIcon" android:src="@drawable/feature_memory" />
-                        <TextView style="@style/Yanwai.FeatureName" android:text="对话记忆" />
-                        <ImageView style="@style/Yanwai.FeatureArrow" />
-                    </LinearLayout>
                     <LinearLayout android:id="@+id/entryAnalysis" style="@style/Yanwai.FeatureCard"
                         android:background="@drawable/surface_intent" android:contentDescription="意图分析">
                         <ImageView style="@style/Yanwai.FeatureIcon" android:src="@drawable/feature_intent" />
@@ -27,9 +21,9 @@
                         <ImageView style="@style/Yanwai.FeatureArrow" />
                     </LinearLayout>
                     <LinearLayout android:id="@+id/entryMyVoice" style="@style/Yanwai.FeatureCard"
-                        android:background="@drawable/surface_voice" android:contentDescription="我的口吻">
+                        android:background="@drawable/surface_voice" android:contentDescription="口吻">
                         <ImageView style="@style/Yanwai.FeatureIcon" android:src="@drawable/feature_voice" />
-                        <TextView style="@style/Yanwai.FeatureName" android:text="我的口吻" />
+                        <TextView style="@style/Yanwai.FeatureName" android:text="口吻" />
                         <ImageView style="@style/Yanwai.FeatureArrow" />
                     </LinearLayout>
                     <View style="@style/Yanwai.Hairline" android:layout_marginTop="24dp" />

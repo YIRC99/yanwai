@@ -6,17 +6,21 @@ import android.text.InputFilter
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.ArrayAdapter
+import android.widget.BaseAdapter
 import android.widget.EditText
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dev.jev.wechatmood.databinding.ActivityMemoryBinding
+import dev.jev.wechatmood.databinding.ConversationLearningHeaderBinding
+import dev.jev.wechatmood.databinding.ConversationLearningRowBinding
+import dev.jev.wechatmood.memory.ContactLearning
+import dev.jev.wechatmood.memory.ConversationQueue
 import dev.jev.wechatmood.memory.MemoryFact
 import dev.jev.wechatmood.memory.MemoryStorage
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +32,12 @@ import java.util.Date
 
 class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceChangeListener {
     private lateinit var ui: ActivityMemoryBinding
+    private lateinit var header: ConversationLearningHeaderBinding
+    private var contacts = emptyList<MemoryStorage.Contact>()
+    private var facts = emptyList<MemoryFact>()
+    private var current: MemoryStorage.Contact? = null
+    private var listPosition = 0
+    private var listOffset = 0
     private var selected: String? = null
     private var displayedContact: String? = null
     private var displayed = false
@@ -35,6 +45,30 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
     private val dates = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
     private val leaveContact = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() { selected = null; render() }
+    }
+    private val rows = object : BaseAdapter() {
+        override fun getCount() = if (current == null) contacts.size else facts.size
+        override fun getItem(position: Int): Any = if (current == null) contacts[position] else facts[position]
+        override fun getItemId(position: Int) = position.toLong()
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val row = convertView?.let(ConversationLearningRowBinding::bind)
+                ?: ConversationLearningRowBinding.inflate(layoutInflater, parent, false)
+            row.initial.isVisible = current == null
+            if (current == null) {
+                val person = contacts[position]
+                row.initial.text = person.label.take(person.label.offsetByCodePoints(0, 1))
+                row.label.text = person.label
+                val progress = person.status.ifBlank {
+                    if (person.pending > 0) "待整理 ${person.pending} 条" else "${person.book.facts.size} 条记忆"
+                }
+                row.subtitle.text = "账号 ${person.account} · $progress"
+            } else {
+                val fact = facts[position]
+                row.label.text = fact.text
+                row.subtitle.text = fact.topic + " · " + dates.format(Date(fact.time)) + if (fact.manual) " · 已纠正" else ""
+            }
+            return row.root
+        }
     }
 
     override fun onCreate(state: Bundle?) {
@@ -50,14 +84,47 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
         selected = state?.getString("contact")
         onBackPressedDispatcher.addCallback(this, leaveContact)
         ui.back.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
-        ui.enabledSwitch.isChecked = MemoryStorage.enabled(this)
-        ui.enabledSwitch.setOnCheckedChangeListener { _, enabled -> MemoryStorage.enable(this, enabled) }
-        ui.list.emptyView = ui.empty
+        header = ConversationLearningHeaderBinding.inflate(layoutInflater, ui.list, false)
+        header.progress.max = ConversationQueue.SIZE
+        ui.list.setItemsCanFocus(true)
+        ui.list.addHeaderView(header.root, null, true)
+        ui.list.adapter = rows
+        header.enabledSwitch.setOnClickListener {
+            val enable = !MemoryStorage.enabled(this)
+            header.enabledSwitch.isChecked = !enable
+            MaterialAlertDialogBuilder(this)
+                .setTitle(if (enable) "随聊天积累双方口吻？" else "关闭随聊天积累？")
+                .setMessage(if (enable) "从现在起，言外会在你打开的微信私聊中，把已发文字和相邻来信暂存在本机。各账号、各联系人分别计数，每满 20 条，把相关对话交给当前配置的回复模型。整理后的口吻和记忆也会用于之后的分析与回复。"
+                    else "待整理原文将清除，聊天时停止使用已学内容。已经整理出的口吻和记忆仍可在这里查看。")
+                .setNegativeButton("取消", null).setPositiveButton(if (enable) "开启" else "关闭积累") { _, _ ->
+                    change {
+                        MemoryStorage.enable(this, enable)
+                        dev.jev.wechatmood.core.SettingsProvider.save(this) {}
+                    }
+                }.show()
+        }
+        ui.list.setOnItemClickListener { _, _, index, _ ->
+            val position = index - ui.list.headerViewsCount
+            if (position < 0) return@setOnItemClickListener
+            val contact = current
+            if (contact != null) facts.getOrNull(position)?.let { detail(contact, it) }
+            else contacts.getOrNull(position)?.let {
+                listPosition = ui.list.firstVisiblePosition
+                listOffset = ui.list.getChildAt(0)?.top ?: 0
+                selected = it.key
+                render()
+            }
+        }
+        ui.rename.setOnClickListener { current?.let { contact ->
+            edit("联系人备注", contact.label, 64) { MemoryStorage.rename(this, contact.key, it) }
+        } }
+        header.flush.setOnClickListener { current?.let { person -> change { ContactLearning.flush(this, person.key) } } }
     }
 
     override fun onStart() {
         super.onStart()
         MemoryStorage.prefs(this).registerOnSharedPreferenceChangeListener(this)
+        lifecycleScope.launch(Dispatchers.IO) { ContactLearning.resume(this@MemoryActivity) }
         render()
     }
     override fun onStop() {
@@ -71,44 +138,61 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
     }
     override fun onSharedPreferenceChanged(prefs: SharedPreferences, key: String?) = render()
 
+    private fun change(action: () -> Unit) {
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching(action) }
+            if (result.isFailure) Toast.makeText(this@MemoryActivity, "保存失败，请重试", Toast.LENGTH_SHORT).show()
+            render()
+        }
+    }
+
     private fun render() {
         refresh?.cancel()
         refresh = lifecycleScope.launch {
-            val contacts = withContext(Dispatchers.IO) { MemoryStorage.contacts(this@MemoryActivity) }
+            contacts = withContext(Dispatchers.IO) { MemoryStorage.contacts(this@MemoryActivity) }
             val contact = contacts.find { it.key == selected }
+            current = contact
             if (contact == null) selected = null
             leaveContact.isEnabled = contact != null
-            ui.title.text = contact?.label ?: "对话记忆"
-            ui.rename.visibility = if (contact == null) View.GONE else View.VISIBLE
-            ui.enabledSwitch.visibility = if (contact == null) View.VISIBLE else View.GONE
-            ui.description.text = if (contact != null) "微信账号 · " + contact.account + "　点开记忆可查看依据、纠正或忘掉。"
-                else if (ui.enabledSwitch.isChecked) "使用私聊分析和帮忙回复时自动记住。相关记忆会随请求提供给所选模型。"
-                else "自动记忆已关闭。已有记忆仍可查看和编辑，聊天时停止读取和更新。"
-            val facts = contact?.book?.facts?.values?.sortedByDescending { it.time }.orEmpty()
-            val rows = if (contact == null) contacts.map {
-                it.label to ("微信账号 · " + it.account + "　" + it.book.facts.size + " 条记忆")
-            } else facts.map { it.text to (it.topic + " · " + dates.format(Date(it.time)) + if (it.manual) " · 已纠正" else "") }
-            val changedPage = displayed && displayedContact != selected
-            val position = if (changedPage) 0 else ui.list.firstVisiblePosition
-            ui.list.adapter = object : ArrayAdapter<Pair<String, String>>(this@MemoryActivity,
-                android.R.layout.simple_list_item_2, android.R.id.text1, rows) {
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
-                    super.getView(position, convertView, parent).also { row ->
-                        row.findViewById<TextView>(android.R.id.text1).text = rows[position].first
-                        row.findViewById<TextView>(android.R.id.text2).text = rows[position].second
-                    }
+            ui.title.text = contact?.label ?: "双方口吻与记忆"
+            ui.rename.isVisible = contact != null
+            header.profile.isVisible = contact != null
+            header.settings.isVisible = contact == null
+            val enabled = MemoryStorage.enabled(this@MemoryActivity)
+            header.enabledSwitch.isChecked = enabled
+            if (contact != null) {
+                header.account.text = "微信账号 · " + contact.account
+                header.count.text = if (contact.pending <= ConversationQueue.SIZE) "待整理  ${contact.pending} / ${ConversationQueue.SIZE} 条"
+                    else "待整理  ${contact.pending} 条"
+                header.progress.progress = contact.pending.coerceAtMost(ConversationQueue.SIZE)
+                header.status.text = when {
+                    !enabled -> "积累已关闭"
+                    contact.status == "待配置回复模型" -> "请先在「模型配置」中保存回复模型，再点立即整理。"
+                    contact.status.isNotBlank() -> contact.status
+                    contact.lastOrganized > 0 -> "上次整理 · " + dates.format(Date(contact.lastOrganized))
+                    else -> "满 ${ConversationQueue.SIZE} 条自动整理，也可以提前整理。"
+                }
+                header.flush.isVisible = enabled && (contact.pending > 0 || contact.hasSupplement)
+                header.flush.isEnabled = contact.status != "正在整理"
+                header.ownStyle.text = contact.ownStyle.ifBlank { "还在积累你的表达习惯" }
+                header.peerStyle.text = contact.peerStyle.ifBlank { "还在积累对方的表达习惯" }
             }
-            ui.list.setSelection(position.coerceAtMost((rows.size - 1).coerceAtLeast(0)))
-            if (changedPage) (if (rows.isEmpty()) ui.empty else ui.list).animatePageEntry(contact != null)
+            facts = contact?.book?.facts?.values?.sortedByDescending { it.time }.orEmpty()
+            header.listTitle.text = if (contact == null) "联系人" else "对话记忆"
+            header.empty.isVisible = rows.count == 0
+            header.empty.text = when {
+                contact != null -> "有原话依据的偏好与约定会出现在这里。"
+                enabled -> "在微信私聊发出文字后，回来就能看到这位联系人的积累进度。"
+                else -> "开启积累后，新的聊天记录会按联系人出现在这里。"
+            }
+            val changedPage = displayed && displayedContact != selected
+            rows.notifyDataSetChanged()
+            if (changedPage) {
+                ui.list.setSelectionFromTop(if (contact == null) listPosition else 0, if (contact == null) listOffset else 0)
+                ui.list.animatePageEntry(contact != null)
+            }
             displayedContact = selected
             displayed = true
-            ui.list.setOnItemClickListener { _, _, index, _ ->
-                if (contact == null) { selected = contacts[index].key; render() }
-                else detail(contact, facts[index])
-            }
-            ui.rename.setOnClickListener {
-                if (contact != null) edit("联系人备注", contact.label, 64) { MemoryStorage.rename(this@MemoryActivity, contact.key, it) }
-            }
         }
     }
 

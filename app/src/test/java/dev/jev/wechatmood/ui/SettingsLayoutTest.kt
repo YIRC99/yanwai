@@ -11,14 +11,16 @@ class SettingsLayoutTest {
     @Test fun learningIsAPrimaryHomeCardAndBothModelsShareOneSettingsEntry() {
         val views = elements("activity_main").associateBy { it.getAttribute("android:id").substringAfterLast("/") }
         val analysis = views.getValue("entryAnalysis")
-        val icons = listOf("entryMemory", "entryMyVoice", "entryAnalysis", "entryReply").map { id ->
+        val icons = listOf("entryMyVoice", "entryAnalysis", "entryReply").map { id ->
             val card = views.getValue(id)
             assertSame(analysis.parentNode, card.parentNode)
             assertEquals("@style/Yanwai.FeatureCard", card.getAttribute("style"))
             assertEquals(1, card.getElementsByTagName("TextView").length)
             (card.getElementsByTagName("ImageView").item(0) as Element).getAttribute("android:src")
         }
-        assertEquals(4, icons.distinct().size)
+        assertEquals(3, icons.distinct().size)
+        assertFalse(views.containsKey("entryMemory"))
+        assertTrue(elements("activity_my_voice").any { it.getAttribute("android:id") == "@+id/conversationLearning" })
         assertFalse(views.containsKey("buttonOpenWechat"))
         assertSame(views.getValue("aboutPanel"), views.getValue("openModels").parentNode)
         listOf("openAnalysisModel", "openReplyModelShortcut").forEach {

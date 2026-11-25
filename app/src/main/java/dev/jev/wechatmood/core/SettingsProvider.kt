@@ -57,7 +57,8 @@ class SettingsProvider : ContentProvider() {
                     }
                     result
                 }
-                "memory_read", "memory_apply" -> dev.jev.wechatmood.memory.MemoryStorage.dispatch(ctx, caller, method, arg, extras)
+                "memory_read" -> dev.jev.wechatmood.memory.MemoryStorage.dispatch(ctx, caller, method, arg, extras)
+                "conversation_state", "conversation_collect" -> dev.jev.wechatmood.memory.ContactLearning.dispatch(ctx, caller, method, arg, extras)
                 "cache_get", "cache_put" -> AnalysisCacheProvider.call(ctx, caller, method, arg, extras)
                 "config" -> snapshot(ctx)
                 "report" -> {
@@ -79,6 +80,7 @@ class SettingsProvider : ContentProvider() {
         const val RUNTIME_FILE = "wechat_runtime"
         const val KEY_REVISION = "settings_revision"
         const val KEY_GENERATION = "settings_generation"
+        const val CONVERSATION_LEARNING = "conversation_learning"
 
         @Synchronized fun snapshot(context: Context): Bundle {
             val prefs = context.getSharedPreferences(ModulePrefs.FILE_NAME, 0)
@@ -87,6 +89,7 @@ class SettingsProvider : ContentProvider() {
             }
             return Bundle().apply {
                 putString(KEY_GENERATION, generation)
+                putBoolean(CONVERSATION_LEARNING, dev.jev.wechatmood.memory.MemoryStorage.enabled(context))
                 putStringArrayList(dev.jev.wechatmood.preview.PreviewContacts.CONTACTS,
                     ArrayList(dev.jev.wechatmood.preview.PreviewContacts.contacts(context).keys))
                 putLong(KEY_REVISION, prefs.getLong(KEY_REVISION, 0L))

@@ -7,17 +7,11 @@
         <ImageButton android:id="@+id/back" android:layout_width="48dp" android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_back" android:contentDescription="返回" />
         <TextView android:id="@+id/title" style="@style/Yanwai.Section" android:layout_width="0dp"
-            android:layout_weight="1" android:maxLines="1" android:ellipsize="end" android:text="对话记忆" />
+            android:layout_weight="1" android:layout_marginVertical="0dp" android:maxLines="1" android:ellipsize="end" android:text="双方口吻与记忆" />
         <com.google.android.material.button.MaterialButton android:id="@+id/rename" style="@style/Yanwai.Button.Text"
             android:layout_width="wrap_content" android:visibility="gone" android:text="改备注" />
     </LinearLayout>
-    <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/enabledSwitch"
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp"
-        android:layout_marginHorizontal="20dp" android:text="自动记忆" />
-    <TextView android:id="@+id/description" style="@style/Yanwai.Body" android:layout_marginHorizontal="20dp"
-        android:layout_marginBottom="12dp" android:text="私聊分析和帮忙回复时自动记下重要原话。相关记忆会随下次请求提供给所选模型。" />
-    <TextView android:id="@+id/empty" style="@style/Yanwai.Body" android:layout_margin="20dp"
-        android:text="还没有记忆。在微信私聊中使用意图分析或帮忙回复后，明确的偏好和约定会出现在这里。" />
     <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="0dp"
-        android:layout_weight="1" android:paddingHorizontal="12dp" android:clipToPadding="false" />
+        android:layout_weight="1" android:paddingHorizontal="20dp" android:paddingBottom="24dp"
+        android:divider="@null" android:clipToPadding="false" />
 </LinearLayout>

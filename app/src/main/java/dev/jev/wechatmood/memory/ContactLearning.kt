@@ -1,0 +1,209 @@
+package dev.jev.wechatmood.memory
+
+import android.content.Context
+import android.os.Bundle
+import dev.jev.wechatmood.core.AnalysisCacheKey
+import dev.jev.wechatmood.core.MoodLog
+import dev.jev.wechatmood.core.MyVoiceTasks
+import dev.jev.wechatmood.reply.ReplyHttpClient
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Receives already observed private-chat bubbles. Each job belongs to one contact and one consent epoch. */
+object ContactLearning {
+    private val worker = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val jobs = mutableMapOf<String, Job>()
+
+    // Called under the MemoryStorage lock after opt-out reaches disk.
+    internal fun cancelAll(ctx: Context) {
+        val active = jobs.values.toList()
+        jobs.clear()
+        active.forEach { it.cancel() }
+        ContactRecoveryJob.disarm(ctx)
+    }
+
+    internal suspend fun recover(ctx: Context) {
+        resume(ctx)
+        val active = synchronized(MemoryStorage) { jobs.values.toList() }
+        try {
+            active.joinAll()
+        } catch (cancelled: CancellationException) {
+            active.forEach { it.cancel() }
+            throw cancelled
+        }
+        synchronized(MemoryStorage) {
+            val more = MemoryStorage.prefs(ctx).all.any { (key, value) ->
+                key.startsWith("book.") && value is String &&
+                    ConversationQueue.read(JSONObject(value).optJSONObject("learning")).hasWork()
+            }
+            if (!more) ContactRecoveryJob.disarm(ctx)
+        }
+    }
+
+    fun dispatch(ctx: Context, uid: Int, method: String, account: String?, extras: Bundle?): Bundle =
+        synchronized(MemoryStorage) {
+            require(method == "conversation_state" || method == "conversation_collect")
+            val since = MemoryStorage.since(ctx)
+            if (since == 0L) return@synchronized state(0, 0, false)
+            val args = requireNotNull(extras)
+            val talker = requireNotNull(args.getString("talker"))
+            require(!talker.startsWith("gh_") && talker !in setOf("filehelper", "weixin", "fmessage", "newsapp"))
+            val key = MemoryStorage.key(uid, account, talker)
+            val row = MemoryStorage.row(ctx, key) ?: JSONObject().put("talker", talker)
+                .put("account", AnalysisCacheKey.digest(uid.toString(), requireNotNull(account)).take(8))
+            var queue = ConversationQueue.read(row.optJSONObject("learning"))
+            if (method == "conversation_collect") {
+                val until = args.getLong("until", -1)
+                if (args.getLong("since") != since || until < 0)
+                    return@synchronized state(since, queue.cursor, false)
+                val data = JSONArray(requireNotNull(args.getString("rows")))
+                require(data.length() <= 100)
+                val rows = (0 until data.length()).mapNotNull { index ->
+                    val sample = data.getJSONObject(index)
+                    require(sample.getString("talker") == talker)
+                    ContactSample.read(sample, since)
+                }
+                val next = queue.append(until, rows)
+                if (next != queue) {
+                    if (rows.isNotEmpty()) {
+                        val name = data.objects().firstOrNull { it.optString("name").isNotBlank() }?.optString("name")
+                        if (!name.isNullOrBlank()) row.put("name", name.trim().take(64))
+                        row.put("updated", maxOf(row.optLong("updated"), rows.maxOf { it.sent.time }))
+                    }
+                    save(ctx, key, row, next)
+                    queue = next
+                }
+            }
+            startIfReady(ctx.applicationContext, key, since, queue)
+            state(since, queue.cursor, true)
+        }
+
+    private fun state(since: Long, from: Long, success: Boolean) = Bundle().apply {
+        putLong("since", since)
+        putLong("from", from)
+        putBoolean("success", success)
+    }
+
+    fun resume(ctx: Context) = synchronized(MemoryStorage) {
+        val since = MemoryStorage.since(ctx)
+        if (since == 0L) return@synchronized
+        for ((key, value) in MemoryStorage.prefs(ctx).all) {
+            if (!key.startsWith("book.") || value !is String) continue
+            val queue = ConversationQueue.read(JSONObject(value).optJSONObject("learning"))
+            startIfReady(ctx.applicationContext, key, since, queue)
+        }
+    }
+
+    fun flush(ctx: Context, key: String) = synchronized(MemoryStorage) {
+        val since = MemoryStorage.since(ctx)
+        if (since == 0L) return@synchronized
+        val row = MemoryStorage.row(ctx, key) ?: return@synchronized
+        val queue = ConversationQueue.read(row.optJSONObject("learning"))
+        if (queue.pending.isEmpty() && queue.supplement.isEmpty()) return@synchronized
+        val next = queue.flush()
+        save(ctx, key, row, next)
+        startIfReady(ctx.applicationContext, key, since, next)
+    }
+
+    private fun save(ctx: Context, key: String, row: JSONObject, queue: ConversationQueue) {
+        if (queue.hasWork()) ContactRecoveryJob.arm(ctx)
+        MemoryStorage.save(ctx, key, row.put("learning", queue.json()))
+    }
+
+    private fun startIfReady(ctx: Context, key: String, since: Long, queue: ConversationQueue) {
+        if (queue.hasWork()) ContactRecoveryJob.arm(ctx)
+        if (!queue.ready(System.currentTimeMillis()) || jobs.containsKey(key)) return
+        val job = worker.launch(start = CoroutineStart.LAZY) {
+            var drained = false
+            try {
+                drain(ctx, key, since)
+                drained = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MoodLog.w("CONTACT_LEARNING_FAILED " + e.javaClass.simpleName)
+            } finally {
+                synchronized(MemoryStorage) {
+                    if (MemoryStorage.since(ctx) == since) {
+                        jobs.remove(key)
+                        // A new batch can become ready between the final queue read and this cleanup.
+                        if (drained) {
+                            val row = MemoryStorage.row(ctx, key)
+                            startIfReady(ctx, key, since, ConversationQueue.read(row?.optJSONObject("learning")))
+                        }
+                    }
+                }
+            }
+        }
+        jobs[key] = job
+        job.start()
+    }
+
+    private data class Request(val batch: ContactBatch, val known: List<MemoryFact>, val own: String, val peer: String)
+
+    private suspend fun drain(ctx: Context, key: String, since: Long) {
+        while (true) {
+            val task = synchronized(MemoryStorage) {
+                if (MemoryStorage.since(ctx) != since) return
+                val row = MemoryStorage.row(ctx, key) ?: return
+                val queue = ConversationQueue.read(row.optJSONObject("learning"))
+                if (!queue.ready(System.currentTimeMillis())) return
+                val started = queue.started()
+                save(ctx, key, row, started)
+                Request(started.batch(), MemoryStorage.book(row).facts.values.toList(), row.optString("ownStyle"),
+                    row.optString("peerStyle"))
+            }
+            var failure = "整理失败，稍后重试"
+            val result = try {
+                val config = MyVoiceTasks.settings(ctx)
+                if (!config.isConfigured) {
+                    failure = "待配置回复模型"
+                    null
+                } else {
+                    val request = ContactModelRequest.prepare(config, task.batch, task.known, task.own, task.peer)
+                    request.batch to ReplyHttpClient().request(config, request.payload, { body ->
+                        ConversationBatchProtocol.parse(body, request.messages, request.batch.authoredOwn, request.known)
+                    })
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MoodLog.w("CONTACT_LEARNING_REQUEST_FAILED " + e.javaClass.simpleName)
+                null
+            }
+            synchronized(MemoryStorage) {
+                if (MemoryStorage.since(ctx) != since) return
+                val row = MemoryStorage.row(ctx, key) ?: return
+                val queue = ConversationQueue.read(row.optJSONObject("learning"))
+                if (result == null) {
+                    save(ctx, key, row, queue.failed(System.currentTimeMillis(), failure))
+                    return
+                }
+                // A later observation can identify a candidate or a truncated source during a request.
+                val (processed, insights) = result
+                val current = queue.pending.associateBy { it.sent.id }
+                val revised = processed.samples.any { sample ->
+                    val latest = current[sample.sent.id] ?: return@any false
+                    (sample.authored && !latest.authored) || (sample.sent.complete && !latest.sent.complete)
+                }
+                if (revised) return@synchronized
+                val book = MemoryStorage.book(row)
+                book.apply(insights.changes, insights.changes.map { it.fact.messageId }.distinct())
+                row.put("book", book.json())
+                if (insights.ownStyle.isNotBlank()) row.put("ownStyle", insights.ownStyle)
+                if (insights.peerStyle.isNotBlank()) row.put("peerStyle", insights.peerStyle)
+                val now = System.currentTimeMillis()
+                row.put("updated", now).put("lastOrganized", now)
+                save(ctx, key, row, queue.finished(processed))
+            }
+        }
+    }
+}

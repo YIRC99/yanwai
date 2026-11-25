@@ -40,7 +40,11 @@ internal object PreviewContacts {
                         val body = query.getString("body").orEmpty()
                         if (body.isNotBlank() && body.length <= 2000 && AnalysisCacheKey.digest(body) == digest) {
                             val label = requireNotNull(store.getString(key, null))
-                            PreviewGeneration.submit(ctx, key, Notice(label, body, time), id)
+                            val account = query.getString("account")?.takeIf {
+                                ReplyContactKey.of(it, query.getString("talker"))?.value == arg
+                            }
+                            PreviewGeneration.submit(ctx, key, Notice(label, body, time), id,
+                                account?.let { dev.jev.wechatmood.reply.MyVoice.accountKey(caller, it) })
                         }
                     }
                     val draft = PreviewGeneration.drafts.match(key, digest, time, System.currentTimeMillis(), id)

@@ -7,7 +7,7 @@
         <ImageButton android:id="@+id/back" android:layout_width="48dp" android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_back" android:contentDescription="返回" />
         <TextView android:id="@+id/title" style="@style/Yanwai.Section" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_marginTop="0dp" android:layout_marginBottom="0dp" android:text="我的口吻" />
+            android:layout_weight="1" android:layout_marginTop="0dp" android:layout_marginBottom="0dp" android:text="口吻" />
         <Spinner android:id="@+id/accounts" android:layout_width="wrap_content" android:layout_height="48dp"
             android:saveEnabled="false" android:contentDescription="选择微信账号" />
         <ImageButton android:id="@+id/more" android:layout_width="48dp" android:layout_height="48dp"
@@ -19,6 +19,13 @@
         android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingVertical="12dp">
         <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                <LinearLayout android:id="@+id/conversationLearning" style="@style/Yanwai.FeatureCard"
+                    android:minHeight="76dp" android:layout_marginTop="0dp" android:layout_marginBottom="16dp"
+                    android:background="@drawable/surface_panel" android:contentDescription="双方口吻与记忆">
+                    <ImageView style="@style/Yanwai.FeatureIcon" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/feature_memory" />
+                    <TextView style="@style/Yanwai.FeatureName" android:textSize="19sp" android:text="双方口吻与记忆" />
+                    <ImageView style="@style/Yanwai.FeatureArrow" />
+                </LinearLayout>
                 <TextView android:id="@+id/status" style="@style/Yanwai.Caption" android:accessibilityLiveRegion="polite" />
                 <com.google.android.material.button.MaterialButton android:id="@+id/autoLearn" style="@style/Yanwai.Button" android:text="开启自动学习" />
                 <TextView android:id="@+id/autoProgress" style="@style/Yanwai.Caption" android:visibility="gone" />

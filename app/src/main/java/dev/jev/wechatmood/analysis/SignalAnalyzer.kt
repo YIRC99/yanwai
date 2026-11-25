@@ -84,10 +84,7 @@ object SignalAnalyzer {
             val mood = AnalysisRouter.analyze(prepared, snapshot,
                 { payload ->
                     payload.optJSONObject("state")?.let { turn?.addContext(it) }
-                    val nativeQuestion = turn?.addNativeQuestion(payload) == true
-                    client.exchangeSuspending(payload, settings).also { body ->
-                        if (nativeQuestion) turn?.captureNative(body, prepared.messageId)
-                    }
+                    client.exchangeSuspending(payload, settings)
                 },
                 { config, payload -> interpreter.request(config, payload, parse = { it }) }, ::active,
                 { emotion ->
@@ -101,7 +98,6 @@ object SignalAnalyzer {
             val result = mood.copy(detail = mood.detail + note)
             if (!active()) throw CancellationException("分析已关闭或配置已改变")
             if (verifiedAccount && !result.intentFailed) {
-                memory?.save()
                 AnalysisResultCache.save(input, snapshot, result, AnalysisState.build(prepared).toString())
             }
             result

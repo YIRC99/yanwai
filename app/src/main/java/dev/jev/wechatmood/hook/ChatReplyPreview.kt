@@ -18,7 +18,7 @@ import kotlinx.coroutines.*
 internal class ChatReplyPreview(private val activity: Activity, private val scope: CoroutineScope,
     private val editor: () -> EditText?) {
     private data class Target(val talker: String, val epoch: String, val id: Long, val revision: Long)
-    private data class Query(val key: String, val digest: String, val time: Long, val id: Long)
+    private data class Query(val key: String, val digest: String, val time: Long, val id: Long, val account: String, val talker: String)
     private val bubbles = ReplyPreviewBubbles(activity)
     private var target: Target? = null
     private var query: Query? = null
@@ -77,12 +77,16 @@ internal class ChatReplyPreview(private val activity: Activity, private val scop
         val key = ReplyContactKey.of(account, page.talker) ?: return null
         if (PreviewContacts.scopedKey(android.os.Process.myUid(), key) !in ModulePrefs.analysisSettings()?.previewContacts.orEmpty()) return null
         val msg = page.messages.last()
-        return Query(key.value, AnalysisCacheKey.digest(msg.text.trim()), msg.time, msg.id)
+        return Query(key.value, AnalysisCacheKey.digest(msg.text.trim()), msg.time, msg.id, requireNotNull(account), page.talker)
     }
     private suspend fun read(q: Query, incomingText: String? = null): Bundle? = withContext(Dispatchers.IO) {
         SettingsTransport.call(activity, if (incomingText == null) "preview_read" else "preview_prepare", q.key, Bundle().apply {
             putString("digest", q.digest); putLong("time", q.time); putLong("messageId", q.id)
-            if (incomingText != null) putString("body", incomingText)
+            if (incomingText != null) {
+                putString("body", incomingText)
+                putString("account", q.account)
+                putString("talker", q.talker)
+            }
         })?.takeIf { it.getBoolean("matched") }
     }
 
@@ -120,6 +124,7 @@ internal class ChatReplyPreview(private val activity: Activity, private val scop
         input.requestFocus()
         if (input.onCreateInputConnection(EditorInfo())?.commitText(reply, 1) != true) input.setText(reply)
         input.setSelection(input.length())
+        query?.let { MyVoiceBridge.remember(activity, it.account, t.talker, reply) }
         suppressed = true; bubbles.clear()
         val q = query ?: return
         scope.launch(Dispatchers.IO) {

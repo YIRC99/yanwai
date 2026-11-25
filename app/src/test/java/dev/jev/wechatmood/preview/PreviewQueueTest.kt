@@ -7,6 +7,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PreviewQueueTest {
+    @Test fun verifiedChatUpgradesQueuedNotificationBeforeTheSingleRequestStarts() = runBlocking {
+        val queue = PreviewQueue(this, quietMs = 30)
+        val note = Notice("联系人", "几点见？", System.currentTimeMillis())
+        var calls = 0
+        val job = requireNotNull(queue.submit("contact", note, null) { error("应使用已确认联系人的口吻") })
+        assertNull(queue.submit("contact", note.copy(), 41) {
+            calls++
+            ReplySuggestion(listOf("我七点到"), "")
+        })
+        job.join()
+        assertEquals(1, calls)
+        assertEquals("我七点到", queue.drafts.match("contact", note.digest, note.time, note.time, 41)?.reply?.text)
+    }
     @Test fun incomingChatAloneProducesBothTapTargetsAndLateNotificationReusesTheJob() = runBlocking {
         val queue = PreviewQueue(this, quietMs = 0)
         val now = System.currentTimeMillis()

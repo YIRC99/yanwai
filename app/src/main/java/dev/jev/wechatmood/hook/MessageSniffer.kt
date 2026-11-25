@@ -132,6 +132,7 @@ object MessageSniffer {
                                 }
                                 if (message != null) {
                                     bindings[row] = message
+                                    recordsSnapshot = null
                                     restoreBoundCard(row)
                                 } else if (ModulePrefs.exploreMode) MoodLog.w("消息对象未识别：${param.thisObject.javaClass.name}")
                             }.onFailure { MoodLog.w("消息类型读取失败：${it.javaClass.simpleName}") }
@@ -221,6 +222,7 @@ object MessageSniffer {
 
     fun pause(activity: Activity) {
         if (active.get() !== activity) return
+        VisibleConversationLearning.leave()
         ReplyDatabaseHistory.resetAccountScope()
         main.removeCallbacks(tick)
         SignalAnalyzer.cancelAll()
@@ -455,7 +457,7 @@ object MessageSniffer {
                 MessageMetadata.read(item)?.let { current ->
                     records += row to BoundMessage(current.talker, MessageContext.collect(current, position) { previous ->
                         MessageMetadata.read(list.getItemAtPosition(previous))
-                    }, metadata = current)
+                    }, position = position, metadata = current)
                 }
             }
         }
@@ -498,11 +500,22 @@ object MessageSniffer {
         val records = records(chatScope)
         val talker = conversation(activity, chatScope, records)
         if (displayedTalker != talker) {
+            VisibleConversationLearning.leave()
             ReplyDatabaseHistory.resetAccountScope()
             clearPendingCards()
             BubbleDecorator.clearAll()
             displayedTalker = talker
         }
+        if (ModulePrefs.analysisSettings()?.conversationLearning == true && talker != null &&
+            !talker.endsWith("@chatroom") && !talker.startsWith("gh_") &&
+            talker !in setOf("filehelper", "weixin", "fmessage", "newsapp")) {
+            val visible = records.mapNotNull { (_, row) ->
+                row.metadata?.takeIf { row.position >= 0 && it.talker == talker }?.let {
+                    VisibleConversationLearning.Row(row.position, it)
+                }
+            }.distinctBy { it.position }.sortedBy { it.position }
+            VisibleConversationLearning.observe(activity, talker, visible)
+        } else VisibleConversationLearning.leave()
         chatScope.firstOrNull { it.javaClass.name == "com.tencent.mm.pluginsdk.ui.chat.ChatFooter" && isVisible(it) }
             ?.let { AnalysisPopup.bind(activity, it) }
         val enabled = ModulePrefs.isChatEnabled(talker)

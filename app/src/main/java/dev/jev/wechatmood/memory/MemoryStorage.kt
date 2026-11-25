@@ -11,107 +11,107 @@ import dev.jev.wechatmood.reply.ReplyContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Lives in the module App. The host can access only a verified contact under its own UID. */
+/** All read-modify-write operations on contact documents use the same lock in the module process. */
 object MemoryStorage {
     const val FILE = "conversation_memory_v1"
-    private const val ENABLED = "enabled"
-    private const val EPOCH = "epoch"
+    private const val SINCE = "contact_learning_since"
+    private const val LAST_EPOCH = "contact_learning_epoch"
     fun prefs(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-    fun enabled(ctx: Context) = prefs(ctx).getBoolean(ENABLED, true)
+    internal fun since(ctx: Context) = prefs(ctx).getLong(SINCE, 0)
+    fun enabled(ctx: Context) = since(ctx) > 0
 
     @Synchronized fun enable(ctx: Context, value: Boolean) {
+        if (value == enabled(ctx)) return
         val prefs = prefs(ctx)
-        check(prefs.edit().putBoolean(ENABLED, value).putLong(EPOCH, prefs.getLong(EPOCH, 0) + 1).commit())
+        val edit = prefs.edit()
+        if (value) {
+            val epoch = maxOf(System.currentTimeMillis(), prefs.getLong(LAST_EPOCH, 0) + 1)
+            edit.putLong(SINCE, epoch).putLong(LAST_EPOCH, epoch)
+        } else {
+            edit.remove(SINCE)
+            for ((key, raw) in prefs.all) {
+                if (!key.startsWith("book.") || raw !is String) continue
+                val row = JSONObject(raw)
+                if (row.remove("learning") != null) edit.putString(key, row.toString())
+            }
+        }
+        check(edit.commit())
+        if (!value) ContactLearning.cancelAll(ctx)
     }
 
-    data class Contact(val key: String, val label: String, val account: String, val book: MemoryBook)
-    fun contacts(ctx: Context): List<Contact> {
-        val rows = prefs(ctx).all
-        return rows.mapNotNull { (key, value) ->
-            if (!key.startsWith("book.") || value !is String) return@mapNotNull null
-            val j = JSONObject(value)
-            val book = MemoryBook.read(j.getString("book"))
-            if (book.facts.isEmpty()) return@mapNotNull null
-            Contact(key, j.optString("alias").ifBlank { j.optString("name").ifBlank { j.getString("talker") } }, j.getString("account"), book)
-        }.sortedByDescending { it.book.facts.values.maxOf { f -> f.time } }
+    internal fun key(uid: Int, account: String?, talker: String?): String {
+        val contact = requireNotNull(ReplyContactKey.of(account, talker))
+        return "book." + AnalysisCacheKey.digest(uid.toString(), contact.value)
     }
+
+    internal fun row(ctx: Context, key: String) = prefs(ctx).getString(key, null)?.let(::JSONObject)
+    internal fun save(ctx: Context, key: String, row: JSONObject) {
+        check(prefs(ctx).edit().putString(key, row.toString()).commit())
+    }
+    internal fun book(row: JSONObject) = MemoryBook.read(row.optString("book").takeIf { it.isNotEmpty() })
+
+    data class Contact(val key: String, val label: String, val account: String, val book: MemoryBook,
+        val pending: Int, val ownStyle: String, val peerStyle: String, val status: String,
+        val lastOrganized: Long, val hasSupplement: Boolean)
+
+    fun contacts(ctx: Context): List<Contact> = prefs(ctx).all.mapNotNull { (key, value) ->
+        if (!key.startsWith("book.") || value !is String) return@mapNotNull null
+        val row = JSONObject(value)
+        val learning = row.optJSONObject("learning")
+        val book = book(row)
+        val pending = learning?.optJSONArray("pending")?.length() ?: 0
+        val own = row.optString("ownStyle")
+        val peer = row.optString("peerStyle")
+        val supplements = learning?.optJSONArray("supplement")?.length() ?: 0
+        val lastOrganized = row.optLong("lastOrganized")
+        if (book.facts.isEmpty() && pending == 0 && own.isBlank() && peer.isBlank() && supplements == 0 &&
+            lastOrganized == 0L) return@mapNotNull null
+        val label = row.optString("alias").ifBlank { row.optString("name").ifBlank { row.getString("talker") } }
+        val contact = Contact(key, label, row.getString("account"), book, pending, own, peer,
+            learning?.optString("status").orEmpty(), lastOrganized, supplements > 0)
+        contact to maxOf(row.optLong("updated"), book.facts.values.maxOfOrNull { it.time } ?: 0)
+    }.sortedByDescending { it.second }.map { it.first }
 
     @Synchronized fun rename(ctx: Context, key: String, name: String) {
-        val prefs = prefs(ctx)
-        val row = prefs.getString(key, null)?.let(::JSONObject) ?: return
-        check(prefs.edit().putString(key, row.put("alias", name.trim().take(64)).toString()).commit())
+        val row = row(ctx, key) ?: return
+        save(ctx, key, row.put("alias", name.trim().take(64)))
     }
 
     @Synchronized fun correct(ctx: Context, contact: String, expected: MemoryFact, text: String?): Boolean {
-        val prefs = prefs(ctx)
-        val row = prefs.getString(contact, null)?.let(::JSONObject) ?: return false
-        val book = MemoryBook.read(row.getString("book"))
+        val row = row(ctx, contact) ?: return false
+        val book = book(row)
         if (book.facts[expected.key] != expected) return false
         if (text == null) book.forget(expected.key) else {
             require(text.isNotBlank() && text.trim().length <= 120)
             book.facts[expected.key] = expected.copy(text = text.trim(), manual = true)
         }
-        return prefs.edit().putString(contact, row.put("book", book.json()).toString()).commit()
+        return prefs(ctx).edit().putString(contact, row.put("book", book.json()).toString()).commit()
     }
 
     @Synchronized fun dispatch(ctx: Context, uid: Int, method: String, account: String?, extras: Bundle?): Bundle {
-        val args = requireNotNull(extras)
-        val talker = args.getString("talker")
-        val contact = requireNotNull(ReplyContactKey.of(account, talker))
-        val key = "book." + AnalysisCacheKey.digest(uid.toString(), contact.value)
-        val prefs = prefs(ctx)
-        val epoch = prefs.getLong(EPOCH, 0)
+        require(method == "memory_read")
         if (!enabled(ctx)) return Bundle()
-        val row = prefs.getString(key, null)?.let(::JSONObject) ?: JSONObject()
-            .put("talker", talker).put("account", AnalysisCacheKey.digest(uid.toString(), requireNotNull(account)).take(8))
-        val book = MemoryBook.read(row.optString("book").takeIf { it.isNotEmpty() })
-        if (method == "memory_read") return Bundle().apply {
+        val args = requireNotNull(extras)
+        val row = row(ctx, key(uid, account, args.getString("talker"))) ?: return Bundle()
+        val relevant = MemoryTurn.relevant(book(row).facts.values, args.getString("search").orEmpty().take(4096), args.getLong("at"))
+        return Bundle().apply {
             putBoolean("enabled", true)
-            putBoolean("needsName", row.optString("name").isBlank() && row.optString("alias").isBlank())
-            putLong(EPOCH, epoch)
-            val relevant = MemoryTurn.relevant(book.facts.values, args.getString("search").orEmpty().take(4096), args.getLong("at"))
             putString("facts", JSONArray(relevant.map { it.json() }).toString())
-            putLongArray("seen", book.seen.toLongArray())
+            putString("ownStyle", row.optString("ownStyle"))
+            putString("peerStyle", row.optString("peerStyle"))
         }
-        require(method == "memory_apply")
-        if (args.getLong(EPOCH, -1) != epoch) return Bundle()
-        val updates = JSONArray(requireNotNull(args.getString("changes")))
-        require(updates.length() <= 24)
-        val changes = updates.objects().map {
-            val fact = MemoryFact.read(it)
-            require(fact.topic.length in 1..64 && fact.text.length <= 120 && fact.quote.length in 1..160 &&
-                fact.messageId > 0 && fact.time > 0 && !fact.manual && fact.speaker in setOf("我", "对方"))
-            fact.proposal?.let { source ->
-                require(source.id > 0 && source.id != fact.messageId && source.time in 1..fact.time &&
-                    source.speaker in setOf("我", "对方") && source.text.length in 1..160)
-            }
-            MemoryChange(fact, it.optBoolean("remove"))
-        }
-        val checked = args.getLongArray("checked")?.toList().orEmpty()
-        require(checked.size <= 24)
-        args.getString("name")?.takeIf { it.isNotBlank() }?.let { row.put("name", it.take(64)) }
-        book.apply(changes, checked)
-        check(prefs.edit().putString(key, row.put("book", book.json()).toString()).commit())
-        return Bundle()
+    }
+
+    /** Foreground preview keys already include the verified host UID, account and contact. */
+    @Synchronized internal fun previewContext(ctx: Context, scopedKey: String, text: String, time: Long): MemoryTurn? {
+        if (!enabled(ctx)) return null
+        val row = row(ctx, "book." + scopedKey) ?: return null
+        return MemoryTurn(MemoryTurn.relevant(book(row).facts.values, text, time), emptyList(),
+            ownStyle = row.optString("ownStyle"), peerStyle = row.optString("peerStyle"))
     }
 }
 
-class HostMemory private constructor(val turn: MemoryTurn, private val context: Context,
-    private val account: String, private val talker: String, private val epoch: Long, private val needsName: Boolean) {
-    fun save() {
-        if (turn.checked.isEmpty() && turn.changes.isEmpty()) return
-        runCatching {
-            SettingsTransport.call(context, "memory_apply", account, Bundle().apply {
-                putString("talker", talker)
-                putLong("epoch", epoch)
-                if (needsName && turn.changes.isNotEmpty()) putString("name",
-                    dev.jev.wechatmood.hook.ReplyDatabaseHistory.contactLabel(account, talker))
-                putLongArray("checked", turn.checked.toLongArray())
-                putString("changes", JSONArray(turn.changes.map { it.fact.json().put("remove", it.remove) }).toString())
-            })
-        }.onFailure { MoodLog.w("MEMORY_SAVE_FAILED " + it.javaClass.simpleName) }
-    }
-
+class HostMemory private constructor(val turn: MemoryTurn) {
     companion object {
         private var host: Context? = null
         fun init(ctx: Context) { host = ctx.applicationContext }
@@ -139,9 +139,8 @@ class HostMemory private constructor(val turn: MemoryTurn, private val context: 
                 })
                 if (data?.getBoolean("enabled") != true) return null
                 val facts = JSONArray(data.getString("facts")).objects().map(MemoryFact::read)
-                val seen = data.getLongArray("seen")?.toSet().orEmpty()
-                HostMemory(MemoryTurn(facts, sources.filter { it.id !in seen }.takeLast(24), sources),
-                    ctx.applicationContext, requireNotNull(account), talker, data.getLong("epoch"), data.getBoolean("needsName"))
+                HostMemory(MemoryTurn(facts, emptyList(), ownStyle = data.getString("ownStyle").orEmpty(),
+                    peerStyle = data.getString("peerStyle").orEmpty()))
             }.onFailure { MoodLog.w("MEMORY_READ_FAILED " + it.javaClass.simpleName) }.getOrNull()
         }
     }

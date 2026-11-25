@@ -7,7 +7,8 @@ class RuntimeSettings(val revision: Long,
     val replyConsent: Boolean = false, // Legacy wire field; manual generation no longer depends on it.
     val intent: IntentSettings = IntentSettings(),
     val cardDisplay: CardDisplaySettings = CardDisplaySettings(),
-    val emotion: EmotionSettings = EmotionSettings(), val rolesRevision: Long = 0, val previewContacts: Set<String> = emptySet()) {
+    val emotion: EmotionSettings = EmotionSettings(), val rolesRevision: Long = 0, val previewContacts: Set<String> = emptySet(),
+    val conversationLearning: Boolean = false) {
     val noticePreviews get() = previewContacts.isNotEmpty()
     val emotionLlm get() = if (emotion.reuseReply) reply else intent.llm
     val canGenerateReply get() = reply.isConfigured

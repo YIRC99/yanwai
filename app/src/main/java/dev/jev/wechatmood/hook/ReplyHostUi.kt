@@ -973,7 +973,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     check(verifyAccount()) { "聊天或账号已切换，请重新提交" }
                     learnVoice.text = "正在提交…"
                     withContext(Dispatchers.IO) { MyVoiceBridge.submit(activity, account, page, config) }
-                    if (ownsDrawer()) toast("已提交 " + page.messages.size + " 条，到言外「我的口吻」查看学习记录")
+                    if (ownsDrawer()) toast("已提交 " + page.messages.size + " 条，到言外「口吻」查看学习记录")
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) { if (ownsDrawer()) toast(e.message ?: "提交失败，请重试") }
                 finally {
@@ -1062,7 +1062,6 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     state.text = ""
                     revealReply()
                     remember(); updateNotice()
-                    if (memory != null) withContext(NonCancellable + Dispatchers.IO) { memory.save() }
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) {
                     if (session.accepts(ticket, MessageSniffer.currentReplyTalker()) && ownsDrawer()) {

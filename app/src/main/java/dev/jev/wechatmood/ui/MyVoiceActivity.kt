@@ -59,13 +59,16 @@ class MyVoiceActivity : AppCompatActivity() {
             WindowInsetsCompat.CONSUMED
         }
         onBackPressedDispatcher.addCallback(this, leaveEditor)
+        ui.conversationLearning.setOnClickListener {
+            startActivity(android.content.Intent(this, MemoryActivity::class.java))
+        }
         key = saved?.getString("account").orEmpty()
         saved?.getString("edit")?.let { edits[key] = it }
         editing = saved?.getBoolean("editing") == true
         editingDraft = saved?.getString("editingDraft").orEmpty()
         if (edits.containsKey(key)) draftOrigins[key] = editingDraft
         tab = saved?.getInt("tab") ?: 0
-        listOf("口吻", "学习记录", "试回").forEach { ui.tabs.addTab(ui.tabs.newTab().setText(it), false) }
+        listOf("我的口吻", "学习记录", "试回").forEach { ui.tabs.addTab(ui.tabs.newTab().setText(it), false) }
         ui.tabs.getTabAt(tab)?.select()
         ui.tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(item: TabLayout.Tab) {
@@ -269,7 +272,7 @@ class MyVoiceActivity : AppCompatActivity() {
         if (shownAccount != key || shownText != appliedText) clearPreview()
         shownText = appliedText
         shownAccount = key
-        ui.title.text = if (editing) "编辑口吻" else "我的口吻"
+        ui.title.text = if (editing) "编辑口吻" else "口吻"
         leaveEditor.isEnabled = editing
         ui.accounts.isVisible = keys.size > 1 && !editing
         ui.more.isVisible = key.isNotEmpty() && !editing

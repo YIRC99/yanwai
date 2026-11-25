@@ -27,23 +27,23 @@ class ConversationMemoryTest {
         return JSONObject().put("choices", JSONArray().put(JSONObject().put("finish_reason", "stop")
             .put("message", JSONObject().put("content", result.toString())))).toString()
     }
-    @Test fun normalReplyRecordsWithoutAnotherRequestAndRecallsOnLaterAnalysis() = runBlocking {
+    @Test fun normalReplyUsesStoredMemoryWithoutRequestingOrApplyingUpdates() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody(response(operation())))
             val config = ReplySettings.fromInput(server.url("/v1").toString(), "test", "chat")
-            val turn = MemoryTurn(emptyList(), listOf(msg))
+            val turn = MemoryTurn(listOf(fact), emptyList(), ownStyle = "短句", peerStyle = "先称呼再说事")
             val ctx = ReplyContext("friend", listOf(ReplyMessage(msg.id, msg.speaker, msg.time, msg.text)))
             val reply = ReplyHttpClient(memory = turn).generate(config, ctx, "未发草稿", "", "")
             assertEquals("好呀", reply.text)
             assertEquals(1, server.requestCount)
             val sent = JSONObject(server.takeRequest().body.readUtf8()).getJSONArray("messages")
             val evidence = JSONObject(sent.getJSONObject(1).getString("content"))
-            assertEquals(listOf(msg.id), evidence.getJSONArray("memory_source_ids").ids())
-            val book = MemoryBook().apply { apply(turn.changes, turn.checked) }
-            val restored = MemoryBook.read(book.json())
-            assertEquals(msg.text, restored.facts.values.single().quote)
+            assertFalse(evidence.has("memory_source_ids"))
+            assertFalse(sent.getJSONObject(0).getString("content").contains("memory_changes"))
+            assertEquals("短句", evidence.getJSONObject("conversation_style").getString("my_style"))
+            assertTrue(turn.changes.isEmpty())
             val later = msg.copy(id = 13, time = 2000, text = "杭州有什么好玩的？")
-            val next = MemoryTurn(MemoryTurn.relevant(restored.facts.values, listOf(later)), listOf(later))
+            val next = MemoryTurn(MemoryTurn.relevant(listOf(fact), listOf(later)), emptyList())
             val payload = next.decorate(LlmEmotionProtocol.payload(AnalysisInput(later.text, "friend"), config))
             val state = JSONObject(payload.getJSONArray("messages").getJSONObject(1).getString("content"))
             assertEquals("现居杭州", state.getJSONArray("contact_memory").getJSONObject(0).getString("text"))
@@ -82,11 +82,11 @@ class ConversationMemoryTest {
         assertTrue(rejected.changes.isEmpty())
     }
 
-    @Test fun nativeClassifierCannotPromoteThirdPartyOrTemporaryDetail() {
+    @Test fun batchCannotPromoteThirdPartyOrTemporaryDetail() {
         for (text in listOf("我妈不吃辣", "今天我不吃辣", "哈哈哈", "要不要明天见？")) {
             val source = msg.copy(text = text)
             val turn = MemoryTurn(emptyList(), listOf(source))
-            turn.captureNative("""{"answers":{"memory_change":{"choice":"detail"}}}""", source.id)
+            turn.capture(response(operation(source)))
             assertTrue(text, turn.changes.isEmpty())
         }
     }
@@ -168,7 +168,7 @@ class ConversationMemoryTest {
         }
         apply(changed, "keep", "现居成都")
         apply(msg, "keep", "现居杭州")
-        assertEquals("现居成都", book.facts.values.single().text)
+        assertEquals("对方说「我已经搬到成都了」", book.facts.values.single().text)
         apply(changed.copy(id = 14, time = 3000, text = "我不在成都住了"), "forget", "")
         assertTrue(book.facts.isEmpty())
         book.seen.clear()
@@ -189,17 +189,13 @@ class ConversationMemoryTest {
         assertFalse(book.json().contains("杭州"))
     }
 
-    @Test fun genericNativeClassifierCanChangeAnExistingFactUsingActualWords() {
-        val moved = msg.copy(id = 14, time = 2000, text = "这次彻底搬上海了")
-        val input = AnalysisInput(moved.text, "friend", messageId = moved.id, createdAt = moved.time)
-        val turn = MemoryTurn(listOf(fact), listOf(moved))
+    @Test fun nativeAnalysisReadsExistingFactsWithoutAddingClassificationQuestions() {
+        val input = AnalysisInput("今天住哪儿？", "friend")
+        val turn = MemoryTurn(listOf(fact), emptyList())
         val native = JevProtocol.payload(input, "model")
-        assertTrue(turn.addNativeQuestion(native))
-        assertTrue(native.getJSONObject("questions").getJSONObject("memory_change").getJSONObject("criteria").has("update_0"))
-        turn.captureNative("""{"answers":{"memory_change":{"choice":"update_0"}}}""", moved.id)
-        assertEquals(fact.topic, turn.changes.single().fact.topic)
-        assertEquals(moved.text, turn.changes.single().fact.quote)
-        assertFalse(turn.addNativeQuestion(JevProtocol.emotionPayload(input, "model")))
+        turn.addContext(native.getJSONObject("state"))
+        assertEquals(fact.text, native.getJSONObject("state").getJSONArray("contact_memory").getJSONObject(0).getString("text"))
+        assertFalse(native.getJSONObject("questions").has("memory_change"))
     }
 
     @Test fun fallbackDistinguishesSpeakersQuestionsAndHypotheses() {
@@ -210,14 +206,12 @@ class ConversationMemoryTest {
         assertEquals("居住地", turn.changes.single().fact.topic)
     }
 
-    @Test fun onlyMessagesInTheActualPayloadAreMarkedAsExamined() {
-        val older = msg.copy(id = 1)
-        val turn = MemoryTurn(emptyList(), listOf(older, msg))
+    @Test fun anOrdinaryAnalysisNeverRequestsExtractionEvenWithMessageEvidence() {
+        val turn = MemoryTurn(listOf(fact), listOf(msg))
         val config = ReplySettings.fromInput("https://example.com", "test", "model")
         val payload = LlmEmotionProtocol.payload(AnalysisInput(msg.text, "friend", messageId = msg.id), config)
-        turn.decorate(payload)
-        turn.capture(response())
-        assertEquals(listOf(msg.id), turn.checked)
+        assertFalse(turn.decorate(payload).toString().contains("memory_source_ids"))
+        assertTrue(turn.checked.isEmpty())
     }
 
     @Test fun specificDietaryChangeReplacesOnePreferenceAndPreservesOtherFacts() {
