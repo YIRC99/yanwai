@@ -391,10 +391,6 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         roleEditor.addView(saveIdentityButton, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
         form.addView(line(), LinearLayout.LayoutParams(-1, 1))
         form.addView(historyPicker)
-        val learnVoice = action("一键学习口吻")
-        form.addView(learnVoice)
-        val learnHint = theme.label("将此范围的双方对话发给 " + ModulePrefs.replySettings().model.ifBlank { "回复模型" }, 12f, theme.muted)
-        form.addView(learnHint)
         form.addView(line(), LinearLayout.LayoutParams(-1, 1))
         val instructionToggle = drawer.Selector("补充要求")
         form.addView(instructionToggle)
@@ -947,39 +943,6 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     true
                 }
             }.show()
-        }
-        learnVoice.setOnClickListener {
-            if (busy || !ownsDrawer()) return@setOnClickListener
-            val account = owner.account ?: run { toast("账号尚未确认，请重新打开聊天"); return@setOnClickListener }
-            val config = ModulePrefs.replySettings()
-            if (!config.isConfigured) { configure(); return@setOnClickListener }
-            val limit = composition.historyLimit
-            learnVoice.isEnabled = false
-            scope.launch {
-                try {
-                    val latest = MessageSniffer.replyBoundary()
-                    val prepared = reference.context
-                    if (!reference.loading && (prepared == null || prepared.requestedMessages != limit ||
-                            (latest != null && latest != prepared.latestLoadedId && prepared.messages.none { it.id == latest }))) {
-                        prepareHistory(limit)
-                    }
-                    if (reference.loading) {
-                        learnVoice.text = "读取最近 " + limit + " 条消息…"
-                        historyJob?.join()
-                    }
-                    if (!ownsDrawer() || composition.historyLimit != limit) return@launch
-                    val page = reference.context
-                    check(page != null && page.requestedMessages == limit) { "聊天读取未完成，请重试" }
-                    check(verifyAccount()) { "聊天或账号已切换，请重新提交" }
-                    learnVoice.text = "正在提交…"
-                    withContext(Dispatchers.IO) { MyVoiceBridge.submit(activity, account, page, config) }
-                    if (ownsDrawer()) toast("已提交 " + page.messages.size + " 条，到言外「口吻」查看学习记录")
-                } catch (e: CancellationException) { throw e }
-                catch (e: Exception) { if (ownsDrawer()) toast(e.message ?: "提交失败，请重试") }
-                finally {
-                    if (ownsDrawer()) { learnVoice.isEnabled = true; learnVoice.text = "一键学习口吻" }
-                }
-            }
         }
         fun generate(direction: String = "", findTopics: Boolean = false) {
             if (busy || reference.loading) return

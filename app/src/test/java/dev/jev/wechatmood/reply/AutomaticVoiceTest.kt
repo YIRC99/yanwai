@@ -1,7 +1,5 @@
 package dev.jev.wechatmood.reply
 
-import dev.jev.wechatmood.hook.AutoVoiceCollector
-import dev.jev.wechatmood.hook.MessageMetadata
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -35,25 +33,19 @@ class AutomaticVoiceTest {
         assertEquals(applied, MyVoice.decode(applied.encode()))
     }
 
-    @Test fun onlyAdjacentRelatedTextTravelsAndInterleavedChatsKeepTheirOwnBubbleBoundaries() {
-        fun row(id: Long, talker: String, text: String, sent: Int = 1) =
-            MessageMetadata(1, sent, text, talker, id, now + id)
-        val one = row(2, "a", "九点吧")
-        val two = row(4, "b", "好呀")
-        val three = row(5, "a", "我到楼下叫你")
-        val ai = row(6, "a", "可以")
-        val after = row(7, "a", "回头聊")
-        val previous = mapOf(2L to row(1, "a", "几点走", 0), 4L to row(3, "b", "去吗", 0),
-            5L to one, 6L to three, 7L to ai)
-        val rows = AutoVoiceCollector.related(listOf(one, two, three, ai, after), now,
-            { previous[it.messageId] }, { it.copy(generatedMessageIds = setOf(6)) })
-        val lesson = AutomaticVoice(since = now, samples = rows).lesson(config, now)
-        assertEquals(listOf("几点走", "九点吧", "我到楼下叫你", "去吗", "好呀", "回头聊"), lesson.turns.map { it.text })
-        val stats = VoiceStylePrompt.observations(lesson.turns, true)
-        assertEquals(4, stats.getInt("written_messages"))
-        assertEquals(1, stats.getInt("multi_bubble_runs"))
-        assertEquals(2, stats.getJSONObject("bubbles_per_turn").getInt("1"))
-        assertTrue(AutoVoiceCollector.related(listOf(one), now + 3, { null }, { it }).isEmpty())
+    @Test fun retiringOldLearningKeepsProfilesAndCompletedHistory() {
+        val queued = MyVoice(active = "短句", explicitStyle = "自己编辑", ticket = "old",
+            automatic = AutomaticVoice(since = now).append(0, 80, (1L..80).map(::sample))).scheduleAutomatic(config, now)
+        val completed = queued.lessons.single().copy(id = "done", turns = emptyList(), summary = "已有记录")
+        val retired = queued.copy(lessons = queued.lessons + completed).retireLegacyJobs()
+        assertEquals("短句", retired.active)
+        assertEquals("自己编辑", retired.explicitStyle)
+        assertTrue(retired.lessons.first().turns.isEmpty())
+        assertNull(retired.nextLesson)
+        assertEquals(completed, retired.lessons.last())
+        assertTrue(retired.ticket.isEmpty())
+        assertEquals(AutomaticVoice(), retired.automatic)
+        assertEquals(retired, MyVoice.decode(retired.encode()).retireLegacyJobs())
     }
 
     @Test fun phrasesRequireRepeatedOriginalWordingAndExplicitPreferencesSurviveNewLearning() {

@@ -99,29 +99,6 @@ object ReplyDatabaseHistory {
         return dev.jev.wechatmood.reply.ReplyAccountIdentity.resolve(page, sources)
     }
 
-    /** Each source is bound to the same account key used by the reply drawer. */
-    internal class VoiceHistory(val newestId: () -> Long, val rows: ReplyHistoryQuery)
-
-    internal fun voiceSources(): Map<String, VoiceHistory> {
-        val databases = synchronized(this) { handles.mapNotNull { it.get() } }
-        return buildMap {
-            for (db in databases) {
-                val account = runCatching {
-                    if (db.javaClass.getMethod("isOpen").invoke(db) == true) scope(db) else null
-                }.getOrNull() ?: continue
-                putIfAbsent(account, VoiceHistory({
-                    query(db, "SELECT MAX(msgId) FROM message", emptyArray()).use { cursor ->
-                        if (cursor.moveToFirst()) cursor.getLong(0) else 0L
-                    }
-                }, ReplyHistoryQuery { sql, args ->
-                    query(db, sql, args).use { rows -> buildList {
-                        while (rows.moveToNext()) add(metadata(rows))
-                    } }
-                }))
-            }
-        }
-    }
-
     /** Resolve only this verified conversation's display label, on its owning account. */
     internal fun contactLabel(account: String, talker: String): String? {
         val databases = synchronized(this) { handles.mapNotNull { it.get() } }

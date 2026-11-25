@@ -20,7 +20,8 @@ class SettingsLayoutTest {
         }
         assertEquals(3, icons.distinct().size)
         assertFalse(views.containsKey("entryMemory"))
-        assertTrue(elements("activity_my_voice").any { it.getAttribute("android:id") == "@+id/conversationLearning" })
+        assertFalse(elements("activity_my_voice").any { it.getAttribute("android:id") == "@+id/autoLearn" })
+        assertTrue(elements("conversation_learning_header").any { it.getAttribute("android:id") == "@+id/thresholdSlider" })
         assertFalse(views.containsKey("buttonOpenWechat"))
         assertSame(views.getValue("aboutPanel"), views.getValue("openModels").parentNode)
         listOf("openAnalysisModel", "openReplyModelShortcut").forEach {

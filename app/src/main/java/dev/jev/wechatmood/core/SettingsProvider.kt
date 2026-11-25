@@ -29,13 +29,20 @@ class SettingsProvider : ContentProvider() {
                 MoodLog.w("PROVIDER_CALL_DENIED uid=$caller method=$method")
                 throw SecurityException("Caller is not allowed: uid=$caller")
             }
+            if (arg != null && method in setOf("reply_writing_context", "conversation_state")) {
+                MyVoiceTasks.register(ctx, dev.jev.wechatmood.reply.MyVoice.accountKey(caller, arg))
+            }
             return when (method) {
                 "preview_set", "preview_status", "preview_prepare", "preview_read", "preview_used" -> dev.jev.wechatmood.preview.PreviewContacts.call(ctx, caller, method, arg, extras)
                 "reply_writing_context" -> ReplyEnvironment.bundle(ctx).apply {
                     if (arg != null) putString("style", MyVoiceTasks.read(ctx,
                         dev.jev.wechatmood.reply.MyVoice.accountKey(caller, arg)).writingStyle())
                 }
-                "my_voice_get", "my_voice_submit", "my_voice_learn", "my_voice_auto_state", "my_voice_auto_collect" -> MyVoiceTasks.dispatch(ctx, caller, method, arg, extras)
+                // Old host processes may still call these methods until WeChat restarts.
+                "my_voice_auto_state", "my_voice_auto_collect", "my_voice_learn", "my_voice_submit" -> Bundle()
+                "my_voice_get" -> Bundle().apply {
+                    putString("style", MyVoiceTasks.read(ctx, dev.jev.wechatmood.reply.MyVoice.accountKey(caller, arg)).writingStyle())
+                }
                 "reply_limit_get", "reply_limit_put" -> {
                     val prefs = ctx.getSharedPreferences(ModulePrefs.FILE_NAME, 0)
                     val store = dev.jev.wechatmood.reply.ReplyLimitPreferences(caller,

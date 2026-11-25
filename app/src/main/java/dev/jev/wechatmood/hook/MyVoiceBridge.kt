@@ -2,14 +2,11 @@ package dev.jev.wechatmood.hook
 
 import android.content.Context
 import android.app.PendingIntent
-import android.os.Bundle
 import dev.jev.wechatmood.core.AnalysisCacheKey
 import dev.jev.wechatmood.core.SettingsTransport
 import dev.jev.wechatmood.core.ReplyEnvironment
 import dev.jev.wechatmood.reply.FilledReplyEvidence
-import dev.jev.wechatmood.reply.VoiceLesson
 import dev.jev.wechatmood.reply.ReplyContext
-import dev.jev.wechatmood.reply.ReplySettings
 
 internal object MyVoiceBridge {
     private const val FINGERPRINTS = "yanwai_voice_exclusions"
@@ -31,15 +28,6 @@ internal object MyVoiceBridge {
             .filter { it.ownPlainText && it.text.length >= 8 && fingerprint(it.text) in legacyHashes }.map { it.text.trim() }.toSet()
         return page.copy(generatedStyleTexts = legacyTexts,
             generatedMessageIds = FilledReplyEvidence.match(prefs.getString("fills_$account", "").orEmpty(), page))
-    }
-
-    fun submit(ctx: Context, account: String, page: ReplyContext, config: ReplySettings) {
-        val marked = markFilled(ctx, account, page)
-        val lesson = VoiceLesson.create(marked, config) { it.trim() in marked.generatedStyleTexts }
-        val data = Bundle().apply { putString("lesson", lesson.encode().toString()) }
-        check(SettingsTransport.call(ctx, "my_voice_learn", account, data)?.getBoolean("submitted") == true) {
-            "提交失败，请重试"
-        }
     }
 
     fun forReply(ctx: Context, account: String?, page: ReplyContext): ReplyContext {

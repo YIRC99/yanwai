@@ -115,9 +115,11 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
                 render()
             }
         }
-        ui.rename.setOnClickListener { current?.let { contact ->
-            edit("联系人备注", contact.label, 64) { MemoryStorage.rename(this, contact.key, it) }
-        } }
+        ui.rename.setOnClickListener {
+            val contact = current
+            if (contact == null) startActivity(android.content.Intent(this, MyVoiceActivity::class.java))
+            else edit("联系人备注", contact.label, 64) { MemoryStorage.rename(this, contact.key, it) }
+        }
         header.flush.setOnClickListener { current?.let { person -> change { ContactLearning.flush(this, person.key) } } }
     }
 
@@ -149,7 +151,10 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
     override fun onStart() {
         super.onStart()
         MemoryStorage.prefs(this).registerOnSharedPreferenceChangeListener(this)
-        lifecycleScope.launch(Dispatchers.IO) { ContactLearning.resume(this@MemoryActivity) }
+        lifecycleScope.launch(Dispatchers.IO) {
+            dev.jev.wechatmood.core.MyVoiceTasks.retireLegacyJobs(this@MemoryActivity)
+            ContactLearning.resume(this@MemoryActivity)
+        }
         render()
     }
     override fun onStop() {
@@ -180,7 +185,8 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             if (contact == null) selected = null
             leaveContact.isEnabled = contact != null
             ui.title.text = contact?.label ?: "双方口吻与记忆"
-            ui.rename.isVisible = contact != null
+            ui.rename.isVisible = true
+            ui.rename.text = if (contact == null) "通用口吻" else "改备注"
             header.profile.isVisible = contact != null
             header.settings.isVisible = contact == null
             val enabled = MemoryStorage.enabled(this@MemoryActivity)

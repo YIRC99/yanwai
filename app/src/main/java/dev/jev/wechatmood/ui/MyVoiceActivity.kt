@@ -6,7 +6,6 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -59,9 +58,6 @@ class MyVoiceActivity : AppCompatActivity() {
             WindowInsetsCompat.CONSUMED
         }
         onBackPressedDispatcher.addCallback(this, leaveEditor)
-        ui.conversationLearning.setOnClickListener {
-            startActivity(android.content.Intent(this, MemoryActivity::class.java))
-        }
         key = saved?.getString("account").orEmpty()
         saved?.getString("edit")?.let { edits[key] = it }
         editing = saved?.getBoolean("editing") == true
@@ -115,21 +111,6 @@ class MyVoiceActivity : AppCompatActivity() {
             val end = ui.styleEditor.length()
             ui.styleEditor.setSelection(saved.getInt("cursorStart").coerceIn(0, end), saved.getInt("cursorEnd").coerceIn(0, end))
         }
-        ui.autoLearn.setOnClickListener { act {
-            val account = key
-            val voice = MyVoiceTasks.read(this, account)
-            if (voice.automatic.since > 0) {
-                MyVoiceTasks.toggleAuto(this, account, false)
-            } else {
-                val model = MyVoiceTasks.settings(this)
-                check(model.isConfigured) { "请先配置回复模型" }
-                MaterialAlertDialogBuilder(this).setTitle("为这个微信账号开启自动学习？")
-                    .setMessage("从现在起积累你新发的原创文字和紧邻的来信。攒够 80 条本人发言后，将相关话轮发给当前配置的回复模型整理；以后每轮至少间隔 24 小时。新口吻会直接用于回复。")
-                    .setNegativeButton("取消", null).setPositiveButton("开启") { _, _ -> act {
-                        MyVoiceTasks.toggleAuto(this, account, true)
-                    } }.show()
-            }
-        } }
         ui.edit.setOnClickListener { openEditor(currentText()) }
         ui.save.setOnClickListener { act {
             val text = ui.styleEditor.text.toString().trim()
@@ -178,9 +159,10 @@ class MyVoiceActivity : AppCompatActivity() {
                     .setPositiveButton("关闭", null).show()
                 true
             }
-            if (voice.samples.isNotEmpty()) {
-                menu.add("管理原话样本").setOnMenuItemClickListener { manageSamples(); true }
-                menu.add("重新分析原话").setOnMenuItemClickListener { confirmAnalysis(voice.samples, true); true }
+            if (voice.samples.isNotEmpty()) menu.add("查看原话样本").setOnMenuItemClickListener {
+                MaterialAlertDialogBuilder(this@MyVoiceActivity).setTitle("原话样本")
+                    .setItems(voice.samples.toTypedArray(), null).setPositiveButton("关闭", null).show()
+                true
             }
             menu.add("清除口吻和记录").setOnMenuItemClickListener {
                 val account = key
@@ -200,7 +182,6 @@ class MyVoiceActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         prefs.registerOnSharedPreferenceChangeListener(listener)
-        MyVoiceTasks.resume(this)
         render()
     }
     override fun onStop() { prefs.unregisterOnSharedPreferenceChangeListener(listener); super.onStop() }
@@ -272,7 +253,7 @@ class MyVoiceActivity : AppCompatActivity() {
         if (shownAccount != key || shownText != appliedText) clearPreview()
         shownText = appliedText
         shownAccount = key
-        ui.title.text = if (editing) "编辑口吻" else "口吻"
+        ui.title.text = if (editing) "编辑口吻" else "通用口吻"
         leaveEditor.isEnabled = editing
         ui.accounts.isVisible = keys.size > 1 && !editing
         ui.more.isVisible = key.isNotEmpty() && !editing
@@ -286,23 +267,14 @@ class MyVoiceActivity : AppCompatActivity() {
             lessons = voice.lessons.asReversed()
             (ui.history.adapter as? android.widget.BaseAdapter)?.notifyDataSetChanged()
         }
-        val pending = voice.lessons.count { it.pending }
-        ui.status.text = when {
-            key.isEmpty() -> "请先打开微信聊天，识别账号后即可开启自动学习。也可在「帮忙回复」中点「一键学习口吻」。"
-            pending > 0 || voice.ticket.isNotEmpty() -> "有学习任务正在处理"
-            voice.error.isNotEmpty() -> voice.error
-            else -> "已记录 " + voice.lessons.size + " 次学习"
-        }
+        ui.status.isVisible = key.isEmpty()
+        ui.status.text = "在微信私聊中使用随聊天积累或帮忙回复后，可为该账号编辑通用口吻。"
         val label = when {
             edits.containsKey(key) -> "编辑中的口吻"
             voice.draft.isNotBlank() -> "待采用的口吻"
             voice.active.isNotBlank() -> "生效口吻"
             else -> "尚未生成口吻"
         }
-        ui.autoLearn.isVisible = key.isNotEmpty()
-        ui.autoLearn.text = if (voice.automatic.since > 0) "关闭自动学习" else "开启自动学习"
-        ui.autoProgress.isVisible = voice.automatic.since > 0
-        ui.autoProgress.text = "已积累 ${voice.automatic.samples.size} 条本人发言 · 满 80 条后按间隔整理"
         ui.words.isVisible = voice.phrases.isNotEmpty()
         ui.wordsTitle.isVisible = voice.phrases.isNotEmpty()
         ui.fixedStyle.isVisible = voice.explicitStyle.isNotEmpty() && voice.explicitStyle != voice.active
@@ -315,38 +287,6 @@ class MyVoiceActivity : AppCompatActivity() {
         ui.trialLabel.text = "试回使用：" + label
         ui.preview.isEnabled = previewJob?.isActive != true && text.isNotBlank() && ui.incoming.text.isNotBlank()
     }
-    private fun manageSamples() {
-        val words = MyVoiceTasks.read(this, key).samples
-        val included = BooleanArray(words.size) { true }
-        MaterialAlertDialogBuilder(this).setTitle("保留哪些原话")
-            .setMultiChoiceItems(words.toTypedArray(), included) { _, i, on -> included[i] = on }
-            .setNegativeButton("取消", null).setNeutralButton("补写一条") { _, _ ->
-                val input = EditText(this).apply {
-                    hint = "写一句最像自己的回复"
-                    filters = arrayOf(android.text.InputFilter.LengthFilter(MyVoice.MAX_WORD))
-                }
-                MaterialAlertDialogBuilder(this).setTitle("补写原话").setView(input).setNegativeButton("取消", null)
-                    .setPositiveButton("继续") { _, _ ->
-                        val added = input.text.toString().trim()
-                        if (added.isEmpty()) toast("原话不能为空") else confirmAnalysis(listOf(added), replace = false)
-                    }.show()
-            }.setPositiveButton("用所选重新分析") { _, _ ->
-                confirmAnalysis(words.filterIndexed { i, _ -> included[i] }, replace = true, previous = words)
-            }.show()
-    }
-
-    private fun confirmAnalysis(words: List<String>, replace: Boolean, previous: List<String> = words) = act {
-        require(words.isNotEmpty()) { "请至少保留一条原话" }
-        val account = key
-        val config = MyVoiceTasks.settings(this)
-        check(config.isConfigured) { "请先配置回复模型" }
-        MaterialAlertDialogBuilder(this).setTitle("重新学习口吻")
-            .setMessage("将选定的样本发给 " + config.model + "，整理完成后自动用于回复。")
-            .setNegativeButton("取消", null).setPositiveButton("开始分析") { _, _ -> act {
-                MyVoiceTasks.resubmit(this, account, words, config, if (replace) previous else null)
-            } }.show()
-    }
-
     private fun preview() = act {
         val style = currentText().trim()
         val account = key

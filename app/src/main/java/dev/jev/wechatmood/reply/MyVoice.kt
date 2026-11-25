@@ -28,6 +28,13 @@ data class MyVoice(
 
     fun vocabulary() = phrases.entries.joinToString("\n") { (scene, word) -> "$scene → $word" }
 
+    fun retireLegacyJobs(): MyVoice {
+        if (ticket.isEmpty() && automatic == AutomaticVoice() && lessons.none { it.pending }) return this
+        return copy(ticket = "", automatic = AutomaticVoice(), lessons = lessons.map { lesson ->
+            if (lesson.pending) lesson.copy(turns = emptyList(), error = "旧版任务已停止") else lesson
+        })
+    }
+
     fun scheduleAutomatic(config: ReplySettings, now: Long): MyVoice {
         if (!config.isConfigured || !automatic.ready(now) || lessons.any { it.pending && it.autoUntil > 0 }) return this
         return copy(automatic = automatic.copy(attempted = now), lessons = lessons + automatic.lesson(config, now))
