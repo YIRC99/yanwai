@@ -21,6 +21,16 @@ import org.json.JSONObject
 object ContactLearning {
     private val worker = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = mutableMapOf<String, Job>()
+    private const val THRESHOLD_KEY = "learning_threshold"
+
+    internal fun threshold(ctx: Context) = MemoryStorage.prefs(ctx).getInt(THRESHOLD_KEY, ConversationQueue.MIN_THRESHOLD)
+
+    internal fun setThreshold(ctx: Context, value: Int) {
+        require(value in ConversationQueue.MIN_THRESHOLD..ConversationQueue.MAX_THRESHOLD step ConversationQueue.THRESHOLD_STEP)
+        if (threshold(ctx) == value) return
+        MemoryStorage.prefs(ctx).edit().putInt(THRESHOLD_KEY, value).apply()
+        worker.launch { resume(ctx.applicationContext) }
+    }
 
     // Called under the MemoryStorage lock after opt-out reaches disk.
     internal fun cancelAll(ctx: Context) {
@@ -42,7 +52,7 @@ object ContactLearning {
         synchronized(MemoryStorage) {
             val more = MemoryStorage.prefs(ctx).all.any { (key, value) ->
                 key.startsWith("book.") && value is String &&
-                    ConversationQueue.read(JSONObject(value).optJSONObject("learning")).hasWork()
+                    ConversationQueue.read(JSONObject(value).optJSONObject("learning")).hasWork(threshold(ctx))
             }
             if (!more) ContactRecoveryJob.disarm(ctx)
         }
@@ -114,13 +124,14 @@ object ContactLearning {
     }
 
     private fun save(ctx: Context, key: String, row: JSONObject, queue: ConversationQueue) {
-        if (queue.hasWork()) ContactRecoveryJob.arm(ctx)
+        if (queue.hasWork(threshold(ctx))) ContactRecoveryJob.arm(ctx)
         MemoryStorage.save(ctx, key, row.put("learning", queue.json()))
     }
 
     private fun startIfReady(ctx: Context, key: String, since: Long, queue: ConversationQueue) {
-        if (queue.hasWork()) ContactRecoveryJob.arm(ctx)
-        if (!queue.ready(System.currentTimeMillis()) || jobs.containsKey(key)) return
+        val limit = threshold(ctx)
+        if (queue.hasWork(limit)) ContactRecoveryJob.arm(ctx)
+        if (!queue.ready(System.currentTimeMillis(), limit) || jobs.containsKey(key)) return
         val job = worker.launch(start = CoroutineStart.LAZY) {
             var drained = false
             try {
@@ -155,10 +166,11 @@ object ContactLearning {
                 if (MemoryStorage.since(ctx) != since) return
                 val row = MemoryStorage.row(ctx, key) ?: return
                 val queue = ConversationQueue.read(row.optJSONObject("learning"))
-                if (!queue.ready(System.currentTimeMillis())) return
-                val started = queue.started()
+                val limit = threshold(ctx)
+                if (!queue.ready(System.currentTimeMillis(), limit)) return
+                val started = queue.started(limit)
                 save(ctx, key, row, started)
-                Request(started.batch(), MemoryStorage.book(row).facts.values.toList(), row.optString("ownStyle"),
+                Request(started.batch(limit), MemoryStorage.book(row).facts.values.toList(), row.optString("ownStyle"),
                     row.optString("peerStyle"))
             }
             var failure = "整理失败，稍后重试"

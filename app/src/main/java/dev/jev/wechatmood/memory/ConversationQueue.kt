@@ -104,15 +104,15 @@ internal data class ConversationQueue(val cursor: Long = 0, val pending: List<Co
 
     fun flush() = copy(flushUntil = cursor, retryAt = 0)
 
-    fun hasWork() = pending.size >= SIZE || (flushUntil > 0 &&
+    fun hasWork(threshold: Int = MIN_THRESHOLD) = pending.size >= threshold || (flushUntil > 0 &&
         (pending.firstOrNull()?.sent?.id?.let { it <= flushUntil } == true || supplement.isNotEmpty()))
 
-    fun ready(now: Long) = now >= retryAt && hasWork()
+    fun ready(now: Long, threshold: Int = MIN_THRESHOLD) = now >= retryAt && hasWork(threshold)
 
-    fun started() = copy(flushUntil = if (flushUntil > 0) flushUntil else pending.getOrNull(SIZE - 1)?.sent?.id ?: 0,
+    fun started(threshold: Int = MIN_THRESHOLD) = copy(flushUntil = if (flushUntil > 0) flushUntil else pending.getOrNull(threshold - 1)?.sent?.id ?: 0,
         status = "正在整理")
 
-    fun batch() = ContactBatch(pending.take(SIZE).takeWhile { flushUntil == 0L || it.sent.id <= flushUntil }, supplement)
+    fun batch(threshold: Int = MIN_THRESHOLD) = ContactBatch(pending.take(threshold).takeWhile { flushUntil == 0L || it.sent.id <= flushUntil }, supplement)
 
     fun finished(batch: ContactBatch): ConversationQueue {
         val ids = batch.samples.map { it.sent.id }.toSet()
@@ -162,7 +162,9 @@ internal data class ConversationQueue(val cursor: Long = 0, val pending: List<Co
     }
 
     companion object {
-        const val SIZE = 20
+        const val MIN_THRESHOLD = 20
+        const val MAX_THRESHOLD = 200
+        const val THRESHOLD_STEP = 10
         private fun readReceipts(row: JSONObject): Map<Long, Long> {
             val result = mutableMapOf<Long, Long>()
             val data = row.optJSONArray("receipts")

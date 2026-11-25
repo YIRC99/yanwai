@@ -12,6 +12,22 @@ class ConversationQueueTest {
     private fun peer(id: Long) = MemoryMessage(id, id * 1000, "对方", "回应$id")
     private val firstTwenty = (1L..20L).map { sample(it) }
 
+    @Test fun everySliderStepControlsTheTriggerAndPreservesAnAlreadyStartedBatch() {
+        for (limit in 20..200 step 10) {
+            val samples = (1L..limit.toLong()).map { sample(it) }
+            val queue = ConversationQueue().append(limit.toLong(), samples.dropLast(1))
+            assertFalse(queue.ready(0, limit))
+            assertTrue(queue.flush().ready(0, limit))
+            val full = queue.append(limit.toLong(), samples)
+            assertTrue(full.ready(0, limit))
+            val started = full.started(limit)
+            assertEquals(limit, started.batch(limit).samples.size)
+            val firstPart = started.batch(20)
+            val remaining = started.finished(firstPart)
+            assertEquals(limit > 20, remaining.ready(0, 200))
+        }
+    }
+
     @Test fun restoredQueueCountsDistinctOutgoingOnlyAndKeepsVisibleEvidenceLinked() {
         val a = sample(3, before = peer(2))
         val b = sample(9, authored = false, after = peer(10))

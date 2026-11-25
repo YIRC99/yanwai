@@ -85,7 +85,7 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
         onBackPressedDispatcher.addCallback(this, leaveContact)
         ui.back.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
         header = ConversationLearningHeaderBinding.inflate(layoutInflater, ui.list, false)
-        header.progress.max = ConversationQueue.SIZE
+        bindThreshold()
         ui.list.setItemsCanFocus(true)
         ui.list.addHeaderView(header.root, null, true)
         ui.list.adapter = rows
@@ -94,7 +94,7 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             header.enabledSwitch.isChecked = !enable
             MaterialAlertDialogBuilder(this)
                 .setTitle(if (enable) "随聊天积累双方口吻？" else "关闭随聊天积累？")
-                .setMessage(if (enable) "从现在起，言外会在你打开的微信私聊中，把已发文字和相邻来信暂存在本机。各账号、各联系人分别计数，每满 20 条，把相关对话交给当前配置的回复模型。整理后的口吻和记忆也会用于之后的分析与回复。"
+                .setMessage(if (enable) "从现在起，言外会在你打开的微信私聊中，把已发文字和相邻来信暂存在本机。各账号、各联系人分别计数，每满 ${ContactLearning.threshold(this)} 条，把相关对话交给当前配置的回复模型。整理后的口吻和记忆也会用于之后的分析与回复。"
                     else "待整理原文将清除，聊天时停止使用已学内容。已经整理出的口吻和记忆仍可在这里查看。")
                 .setNegativeButton("取消", null).setPositiveButton(if (enable) "开启" else "关闭积累") { _, _ ->
                     change {
@@ -119,6 +119,31 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             edit("联系人备注", contact.label, 64) { MemoryStorage.rename(this, contact.key, it) }
         } }
         header.flush.setOnClickListener { current?.let { person -> change { ContactLearning.flush(this, person.key) } } }
+    }
+
+    private var draggingThreshold = false
+
+    private fun bindThreshold() {
+        val slider = header.thresholdSlider
+        slider.valueFrom = ConversationQueue.MIN_THRESHOLD.toFloat()
+        slider.valueTo = ConversationQueue.MAX_THRESHOLD.toFloat()
+        slider.stepSize = ConversationQueue.THRESHOLD_STEP.toFloat()
+        slider.value = ContactLearning.threshold(this).toFloat()
+        header.minThreshold.text = "${ConversationQueue.MIN_THRESHOLD} 条"
+        header.maxThreshold.text = "${ConversationQueue.MAX_THRESHOLD} 条"
+        header.thresholdValue.text = "${slider.value.toInt()} 条"
+        slider.setLabelFormatter { "${it.toInt()} 条" }
+        slider.addOnChangeListener { _, value, fromUser ->
+            header.thresholdValue.text = "${value.toInt()} 条"
+            if (fromUser && !draggingThreshold) ContactLearning.setThreshold(this, value.toInt())
+        }
+        slider.addOnSliderTouchListener(object : com.google.android.material.slider.Slider.OnSliderTouchListener {
+            override fun onStartTrackingTouch(slider: com.google.android.material.slider.Slider) { draggingThreshold = true }
+            override fun onStopTrackingTouch(slider: com.google.android.material.slider.Slider) {
+                draggingThreshold = false
+                ContactLearning.setThreshold(this@MemoryActivity, slider.value.toInt())
+            }
+        })
     }
 
     override fun onStart() {
@@ -160,17 +185,20 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             header.settings.isVisible = contact == null
             val enabled = MemoryStorage.enabled(this@MemoryActivity)
             header.enabledSwitch.isChecked = enabled
+            val threshold = ContactLearning.threshold(this@MemoryActivity)
+            if (!draggingThreshold) header.thresholdSlider.value = threshold.toFloat()
             if (contact != null) {
                 header.account.text = "微信账号 · " + contact.account
-                header.count.text = if (contact.pending <= ConversationQueue.SIZE) "待整理  ${contact.pending} / ${ConversationQueue.SIZE} 条"
+                header.count.text = if (contact.pending <= threshold) "待整理  ${contact.pending} / $threshold 条"
                     else "待整理  ${contact.pending} 条"
-                header.progress.progress = contact.pending.coerceAtMost(ConversationQueue.SIZE)
+                header.progress.max = threshold
+                header.progress.progress = contact.pending.coerceAtMost(threshold)
                 header.status.text = when {
                     !enabled -> "积累已关闭"
                     contact.status == "待配置回复模型" -> "请先在「模型配置」中保存回复模型，再点立即整理。"
                     contact.status.isNotBlank() -> contact.status
                     contact.lastOrganized > 0 -> "上次整理 · " + dates.format(Date(contact.lastOrganized))
-                    else -> "满 ${ConversationQueue.SIZE} 条自动整理，也可以提前整理。"
+                    else -> "满 $threshold 条自动整理，也可以提前整理。"
                 }
                 header.flush.isVisible = enabled && (contact.pending > 0 || contact.hasSupplement)
                 header.flush.isEnabled = contact.status != "正在整理"
