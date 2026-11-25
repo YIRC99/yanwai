@@ -169,7 +169,7 @@
                     </LinearLayout>
                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:orientation="vertical" android:padding="18dp" android:background="@drawable/surface_intent">
                         <TextView style="@style/Yanwai.Section" android:layout_marginTop="0dp" android:textSize="19sp" android:text="拟回复、找话题" />
-                        <TextView style="@style/Yanwai.Body" android:text="展开「＋」点「帮忙回复」，选择「回复」或「找话题」。生成后，点选想用的一句，复制或填入微信再编辑。也可长按横条左侧「分析」，选择「帮我回 / 上次建议」重开。" />
+                        <TextView style="@style/Yanwai.Body" android:text="展开微信「＋」，点输入框右上方悬浮条里的「帮忙回复」，选择「回复」或「找话题」。生成后，点选想用的一句，复制或填入微信再编辑。也可长按横条左侧「分析」，选择「帮我回 / 上次建议」重开。" />
                     </LinearLayout>
                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:orientation="vertical" android:padding="18dp" android:background="@drawable/surface_panel">
                         <TextView style="@style/Yanwai.Section" android:layout_marginTop="0dp" android:textSize="19sp" android:text="参考哪些内容" />

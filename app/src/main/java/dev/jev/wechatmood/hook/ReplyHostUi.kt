@@ -33,7 +33,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val session = ReplySession()
     private val history = ReplyHistory.process
-    private val plusEntry = ReplyPlusRow(activity, createAnalysisControl) { open() }
+    private val plusEntry = ReplyPlusRow(activity, createAnalysisControl, ::editor) { open() }
     private var job: Job? = null
     private var historyJob: Job? = null
     private var openingJob: Job? = null
