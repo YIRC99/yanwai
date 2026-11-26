@@ -106,6 +106,23 @@ object MemoryStorage {
         save(ctx, key, row.put("alias", name.trim().take(64)))
     }
 
+    internal fun applyStyleUpdate(row: JSONObject, own: Boolean, text: String?) {
+        val cleaned = text?.trim()?.take(600).orEmpty()
+        val field = if (own) "ownStyle" else "peerStyle"
+        if (cleaned.isEmpty()) {
+            row.remove(field)
+            if (own) row.remove("ownSamples")
+        } else {
+            row.put(field, cleaned)
+        }
+    }
+
+    @Synchronized fun updateStyle(ctx: Context, key: String, own: Boolean, text: String?) {
+        val row = row(ctx, key) ?: return
+        applyStyleUpdate(row, own, text)
+        save(ctx, key, row)
+    }
+
     @Synchronized fun correct(ctx: Context, contact: String, expected: MemoryFact, text: String?): Boolean {
         val row = row(ctx, contact) ?: return false
         val book = book(row)

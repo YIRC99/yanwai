@@ -193,4 +193,28 @@ class ConversationMemoryTest {
         assertFalse(MemoryTurn.isGoodStyleSample("哈哈哈哈"))
         assertFalse(MemoryTurn.isGoodStyleSample("我的手机号是13812345678"))
     }
+
+    @Test fun styleUpdateEditsAndDeletesOwnOrPeerStyleWithoutCrossEffects() {
+        val row = JSONObject()
+            .put("ownStyle", "旧的我的口吻")
+            .put("peerStyle", "旧的对方口吻")
+            .put("ownSamples", JSONArray(listOf("样本1", "样本2")))
+        MemoryStorage.applyStyleUpdate(row, own = true, text = "  新的我的口吻  ")
+        assertEquals("新的我的口吻", row.getString("ownStyle"))
+        assertEquals("旧的对方口吻", row.getString("peerStyle"))
+        assertEquals(2, row.getJSONArray("ownSamples").length())
+
+        MemoryStorage.applyStyleUpdate(row, own = false, text = null)
+        assertFalse(row.has("peerStyle"))
+        assertEquals("新的我的口吻", row.getString("ownStyle"))
+        assertEquals(2, row.getJSONArray("ownSamples").length())
+
+        MemoryStorage.applyStyleUpdate(row, own = false, text = "手写的对方口吻")
+        assertEquals("手写的对方口吻", row.getString("peerStyle"))
+
+        MemoryStorage.applyStyleUpdate(row, own = true, text = "   ")
+        assertFalse(row.has("ownStyle"))
+        assertFalse(row.has("ownSamples"))
+        assertEquals("手写的对方口吻", row.getString("peerStyle"))
+    }
 }

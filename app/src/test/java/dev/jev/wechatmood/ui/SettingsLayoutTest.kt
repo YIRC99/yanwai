@@ -26,6 +26,9 @@ class SettingsLayoutTest {
         }
         assertEquals("gone", views.getValue("notice").getAttribute("android:visibility"))
         assertEquals("记录此会话的消息", views.getValue("contactCapture").getAttribute("android:text"))
+        listOf("editOwnStyle", "deleteOwnStyle", "editPeerStyle", "deletePeerStyle").forEach { id ->
+            assertTrue("Missing style action $id", views.containsKey(id))
+        }
     }
 
     @Test fun learningIsAPrimaryHomeCardAndBothModelsShareOneSettingsEntry() {
