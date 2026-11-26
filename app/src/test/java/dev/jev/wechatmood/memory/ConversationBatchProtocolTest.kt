@@ -76,4 +76,87 @@ class ConversationBatchProtocolTest {
         assertTrue(ConversationBatchProtocol.parse(answer(style(""), style(""), op),
             listOf(msg.copy(complete = false)), emptySet(), emptyList()).changes.isEmpty())
     }
+
+    @Test fun oneMessageCanSupplyTwoProfileFactsEvenIfTheModelOnlyReturnsStyleOrOneFact() {
+        val msg = MemoryMessage(7, 1000, "对方", "最近想找份工作，还没有搬家。")
+        val job = JSONObject().put("op", "keep").put("subject", "contact").put("topic", "工作计划")
+            .put("text", "已经入职").put("quote", "最近想找份工作").put("id", msg.id)
+        val combined = JSONObject(job.toString()).put("quote", msg.text)
+        for (body in listOf(answer(style(""), style("")), answer(style(""), style(""), job), answer(style(""), style(""), combined))) {
+            val result = ConversationBatchProtocol.parse(body, listOf(msg), emptySet(), emptyList())
+            val book = MemoryBook().apply { apply(result.changes, listOf(msg.id)) }
+            assertEquals(setOf("求职状态", "搬家进度"), book.facts.values.map { it.topic }.toSet())
+            assertEquals(setOf("最近想找份工作", "还没有搬家"), book.facts.values.map { it.quote }.toSet())
+            assertTrue(result.peerStyle.isEmpty())
+            assertEquals("求职状态", MemoryTurn.relevant(book.facts.values, "面试顺利吗", 1100).single().topic)
+        }
+    }
+
+    @Test fun modelCanGroundOtherProfileTopicsInAVerifiedQuestionAndAnswer() {
+        val question = MemoryMessage(7, 1000, "我", "你报上名了吗？")
+        val reply = MemoryMessage(8, 1001, "对方", "还没呢", previousId = 7)
+        val op = JSONObject().put("op", "keep").put("subject", "contact").put("topic", "报名进度")
+            .put("text", "已经报名").put("quote", reply.text).put("id", reply.id).put("question_id", 7)
+        fun parse(q: MemoryMessage, r: MemoryMessage) = ConversationBatchProtocol.parse(answer(style(""), style(""), op),
+            listOf(q, r), emptySet(), emptyList()).changes
+        val fact = parse(question, reply).single().fact
+        assertEquals("报名进度", fact.topic)
+        assertEquals("我问「你报上名了吗？」，对方答「还没呢」", fact.text)
+        assertEquals(question, MemoryFact.read(fact.json()).question)
+        assertTrue(parse(question, reply.copy(previousId = 0)).isEmpty())
+        assertTrue(parse(question.copy(text = "你朋友报上名了吗？"), reply).isEmpty())
+        assertTrue(parse(question.copy(text = "你收到消息了吗？明天去不去？"), reply).isEmpty())
+    }
+
+    @Test fun factsSurviveAProfileSummaryMisfiledAsStyle() {
+        val msg = MemoryMessage(7, 1000, "对方", "我想找工作")
+        val next = MemoryMessage(8, 1001, "对方", "还没有搬家")
+        val body = answer(style(""), style("对方想找工作，还没有搬家。", 7, 8))
+        val result = ConversationBatchProtocol.parse(body, listOf(msg, next), emptySet(), emptyList())
+        assertTrue(result.peerStyle.isEmpty())
+        assertEquals(2, result.changes.size)
+    }
+
+    @Test fun modelRecognizesAnOpenEndedGoalAndChecksWhosePlansWereAskedAbout() {
+        val question = MemoryMessage(7, 1000, "我", "你接下来有什么打算？")
+        val reply = MemoryMessage(8, 1001, "对方", "想申请在职研究生", previousId = 7)
+        val op = JSONObject().put("op", "keep").put("subject", "contact").put("topic", "进修计划")
+            .put("text", "考虑继续读书").put("quote", reply.text).put("id", 8)
+        fun parse(q: MemoryMessage) = ConversationBatchProtocol.parse(answer(style(""), style(""), op),
+            listOf(q, reply), emptySet(), emptyList()).changes
+        assertEquals(reply.text, parse(question).single().fact.quote)
+        assertTrue(parse(question.copy(text = "你室友接下来有什么打算？")).isEmpty())
+        val aboutSomeoneElse = reply.copy(text = "小陈今年毕业了，想申请在职研究生")
+        assertTrue(ConversationBatchProtocol.parse(answer(style(""), style(""), op),
+            listOf(aboutSomeoneElse), emptySet(), emptyList()).changes.isEmpty())
+    }
+
+    @Test fun adjacentShortAnswerGroundsMovingStatusAndLaterProgressReplacesIt() {
+        val question = MemoryMessage(7, 1000, "我", "你搬家了吗？")
+        val reply = MemoryMessage(8, 1001, "对方", "还没呢", previousId = 7)
+        fun learn(vararg messages: MemoryMessage) = ConversationBatchProtocol.parse(answer(style(""), style("")),
+            messages.toList(), emptySet(), emptyList()).changes
+        val pending = learn(question, reply).single()
+        assertTrue(pending.fact.text.contains("还没"))
+        assertTrue(pending.fact.text.contains("搬家"))
+        assertEquals(reply.text, pending.fact.quote)
+        assertNull(pending.fact.proposal)
+        assertTrue(learn(question, reply.copy(previousId = 0)).isEmpty())
+        assertTrue(learn(question.copy(text = "你室友搬家了吗？"), reply).isEmpty())
+        assertTrue(learn(question.copy(complete = false), reply).isEmpty())
+        val moved = reply.copy(id = 9, time = 1002, text = "已经搬完家了")
+        val book = MemoryBook()
+        book.apply(listOf(pending), listOf(reply.id))
+        book.apply(learn(moved), listOf(moved.id))
+        assertEquals(moved.text, book.facts.values.single().quote)
+    }
+
+    @Test fun profileFallbackIgnoresUnclearSubjectsQuestionsAndHypotheses() {
+        val lines = listOf("你想找工作吗？", "她还没有搬家", "我朋友说，想找工作", "如果找到房子，还没搬家也能去", "要是我毕业了，想找工作",
+            "我想问问，想找工作吗", "我同学毕业了，还没搬家", "你呢，想找工作？")
+        for (line in lines) {
+            val msg = MemoryMessage(7, 1000, "对方", line)
+            assertTrue(line, ConversationBatchProtocol.parse(answer(style(""), style("")), listOf(msg), emptySet(), emptyList()).changes.isEmpty())
+        }
+    }
 }

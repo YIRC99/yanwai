@@ -7,7 +7,7 @@
         <ImageButton android:id="@+id/back" android:layout_width="48dp" android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_back" android:contentDescription="返回" />
         <TextView android:id="@+id/title" style="@style/Yanwai.Section" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_marginVertical="0dp" android:maxLines="1" android:ellipsize="end" android:text="双方口吻与记忆" />
+            android:layout_weight="1" android:layout_marginVertical="0dp" android:maxLines="1" android:ellipsize="end" />
         <com.google.android.material.button.MaterialButton android:id="@+id/rename" style="@style/Yanwai.Button.Text"
             android:layout_width="wrap_content" android:visibility="gone" android:text="改备注" />
     </LinearLayout>

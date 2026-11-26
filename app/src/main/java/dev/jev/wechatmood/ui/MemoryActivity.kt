@@ -31,6 +31,10 @@ import java.text.DateFormat
 import java.util.Date
 
 class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceChangeListener {
+    companion object {
+        const val SHOW_PROFILE = "show_contact_profile"
+    }
+    private val showProfile by lazy { intent.getBooleanExtra(SHOW_PROFILE, false) }
     private lateinit var ui: ActivityMemoryBinding
     private lateinit var header: ConversationLearningHeaderBinding
     private var contacts = emptyList<MemoryStorage.Contact>()
@@ -59,7 +63,12 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
                 row.initial.text = person.label.take(person.label.offsetByCodePoints(0, 1))
                 row.label.text = person.label
                 val progress = person.status.ifBlank {
-                    if (person.pending > 0) "待整理 ${person.pending} 条" else "${person.book.facts.size} 条记忆"
+                    when {
+                        person.pending > 0 -> "待整理 ${person.pending} 条"
+                        showProfile -> "${person.book.facts.size} 条档案记录"
+                        person.ownStyle.isNotBlank() || person.peerStyle.isNotBlank() -> "已整理口吻"
+                        else -> "口吻待积累"
+                    }
                 }
                 row.subtitle.text = "账号 ${person.account} · $progress"
             } else {
@@ -93,9 +102,9 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             val enable = !MemoryStorage.enabled(this)
             header.enabledSwitch.isChecked = !enable
             MaterialAlertDialogBuilder(this)
-                .setTitle(if (enable) "随聊天积累双方口吻？" else "关闭随聊天积累？")
-                .setMessage(if (enable) "从现在起，言外会在你打开的微信私聊中，把已发文字和相邻来信暂存在本机。各账号、各联系人分别计数，每满 ${ContactLearning.threshold(this)} 条，把相关对话交给当前配置的回复模型。整理后的口吻和记忆也会用于之后的分析与回复。"
-                    else "待整理原文将清除，聊天时停止使用已学内容。已经整理出的口吻和记忆仍可在这里查看。")
+                .setTitle(if (enable) "开启随聊天积累？" else "关闭随聊天积累？")
+                .setMessage(if (enable) "从现在起，言外会在你打开的微信私聊中，把已发文字和相邻来信暂存在本机。各账号、各联系人分别计数，每满 ${ContactLearning.threshold(this)} 条，把相关对话交给当前配置的回复模型。整理出的口吻和用户档案会用于之后的分析与回复。"
+                    else "待整理原文将清除，聊天时停止使用已学内容。已有记录仍可在「口吻」和「用户档案」中查看。")
                 .setNegativeButton("取消", null).setPositiveButton(if (enable) "开启" else "关闭积累") { _, _ ->
                     change {
                         MemoryStorage.enable(this, enable)
@@ -184,10 +193,11 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             current = contact
             if (contact == null) selected = null
             leaveContact.isEnabled = contact != null
-            ui.title.text = contact?.label ?: "双方口吻与记忆"
-            ui.rename.isVisible = true
+            ui.title.text = contact?.label ?: if (showProfile) "用户档案" else "口吻"
+            ui.rename.isVisible = contact != null || !showProfile
             ui.rename.text = if (contact == null) "通用口吻" else "改备注"
             header.profile.isVisible = contact != null
+            header.styles.isVisible = !showProfile
             header.settings.isVisible = contact == null
             val enabled = MemoryStorage.enabled(this@MemoryActivity)
             header.enabledSwitch.isChecked = enabled
@@ -211,11 +221,12 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
                 header.ownStyle.text = contact.ownStyle.ifBlank { "还在积累你的表达习惯" }
                 header.peerStyle.text = contact.peerStyle.ifBlank { "还在积累对方的表达习惯" }
             }
-            facts = contact?.book?.facts?.values?.sortedByDescending { it.time }.orEmpty()
-            header.listTitle.text = if (contact == null) "联系人" else "对话记忆"
-            header.empty.isVisible = rows.count == 0
+            facts = if (showProfile) contact?.book?.facts?.values?.sortedByDescending { it.time }.orEmpty() else emptyList()
+            header.listTitle.isVisible = contact == null || showProfile
+            header.listTitle.text = if (contact == null) "联系人" else "用户档案"
+            header.empty.isVisible = rows.count == 0 && header.listTitle.isVisible
             header.empty.text = when {
-                contact != null -> "有原话依据的偏好与约定会出现在这里。"
+                contact != null -> "还没有整理出这位联系人的近况、打算、偏好或约定。"
                 enabled -> "在微信私聊发出文字后，回来就能看到这位联系人的积累进度。"
                 else -> "开启积累后，新的聊天记录会按联系人出现在这里。"
             }
@@ -233,19 +244,19 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
     private fun detail(contact: MemoryStorage.Contact, fact: MemoryFact) {
         fun change(value: String?) {
             if (!MemoryStorage.correct(this, contact.key, fact, value)) {
-                Toast.makeText(this, "这条记忆已有更新，请重新打开", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "这条档案记录已有更新，请重新打开", Toast.LENGTH_SHORT).show()
                 render()
             }
         }
         MaterialAlertDialogBuilder(this).setTitle(fact.topic)
             .setMessage(buildString {
                 append(fact.text)
-                fact.proposal?.let { append("\n\n" + dates.format(Date(it.time)) + " · " + it.speaker + "\n「" + it.text + "」") }
+                (fact.proposal ?: fact.question)?.let { append("\n\n" + dates.format(Date(it.time)) + " · " + it.speaker + "\n「" + it.text + "」") }
                 append("\n\n" + dates.format(Date(fact.time)) + " · " + fact.speaker + "\n「" + fact.quote + "」")
             })
-            .setPositiveButton("纠正") { _, _ -> edit("纠正记忆", fact.text, 120) { change(it) } }
+            .setPositiveButton("纠正") { _, _ -> edit("纠正档案记录", fact.text, 120) { change(it) } }
             .setNeutralButton("忘掉") { _, _ ->
-                MaterialAlertDialogBuilder(this).setTitle("忘掉这条记忆？").setMessage(fact.text)
+                MaterialAlertDialogBuilder(this).setTitle("忘掉这条档案记录？").setMessage(fact.text)
                     .setNegativeButton("取消", null).setPositiveButton("忘掉") { _, _ -> change(null) }.show()
             }.setNegativeButton("关闭", null).show()
     }

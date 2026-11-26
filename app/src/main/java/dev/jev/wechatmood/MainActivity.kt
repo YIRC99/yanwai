@@ -87,6 +87,10 @@ class MainActivity : AppCompatActivity() {
         bindNavigation()
         binding.noticePreviews.setOnClickListener { dev.jev.wechatmood.ui.showNoticePreviewSettings(this) }
         binding.entryMyVoice.setOnClickListener { startActivity(Intent(this, dev.jev.wechatmood.ui.MemoryActivity::class.java)) }
+        binding.entryMemory.setOnClickListener {
+            startActivity(Intent(this, dev.jev.wechatmood.ui.MemoryActivity::class.java)
+                .putExtra(dev.jev.wechatmood.ui.MemoryActivity.SHOW_PROFILE, true))
+        }
         bindDisplaySettings()
         binding.knowledgeSource.setOnClickListener { openHelp(dev.jev.wechatmood.reply.ReplyKnowledge.SOURCE_URL) }
         binding.knowledgeLicense.setOnClickListener {

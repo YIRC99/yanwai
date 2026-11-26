@@ -11,15 +11,16 @@ class SettingsLayoutTest {
     @Test fun learningIsAPrimaryHomeCardAndBothModelsShareOneSettingsEntry() {
         val views = elements("activity_main").associateBy { it.getAttribute("android:id").substringAfterLast("/") }
         val analysis = views.getValue("entryAnalysis")
-        val icons = listOf("entryMyVoice", "entryAnalysis", "entryReply").map { id ->
+        val icons = listOf("entryMyVoice", "entryMemory", "entryAnalysis", "entryReply").map { id ->
             val card = views.getValue(id)
             assertSame(analysis.parentNode, card.parentNode)
             assertEquals("@style/Yanwai.FeatureCard", card.getAttribute("style"))
             assertEquals(1, card.getElementsByTagName("TextView").length)
             (card.getElementsByTagName("ImageView").item(0) as Element).getAttribute("android:src")
         }
-        assertEquals(3, icons.distinct().size)
-        assertFalse(views.containsKey("entryMemory"))
+        assertEquals(4, icons.distinct().size)
+        assertEquals("口吻", views.getValue("entryMyVoice").getAttribute("android:contentDescription"))
+        assertEquals("用户档案", views.getValue("entryMemory").getAttribute("android:contentDescription"))
         assertFalse(elements("activity_my_voice").any { it.getAttribute("android:id") == "@+id/autoLearn" })
         assertTrue(elements("conversation_learning_header").any { it.getAttribute("android:id") == "@+id/thresholdSlider" })
         assertFalse(views.containsKey("buttonOpenWechat"))
