@@ -6,12 +6,11 @@
 
 微信里的聊天助手：理解文字和语音，参考上下文生成回复，聊不下去时找个新话题。
 
-![Version](https://img.shields.io/badge/version-2.6.3-2C7A73)
 ![Android](https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white)
 ![Platform](https://img.shields.io/badge/LSPosed%20%2F%20Xposed-Module-555555)
-![Model](https://img.shields.io/badge/Powered%20by-Jev-7161A8)
+![Model](https://img.shields.io/badge/Powered%20by-Jev%20%26%20LLM-7161A8)
 
-[使用效果](#使用效果) · [功能介绍](#功能介绍) · [开始使用](#开始使用) · [接口配置](#接口配置) · [2.6.3 更新说明](docs/releases/2.6.3.md)
+[使用效果](#使用效果) · [功能介绍](#功能介绍) · [开始使用](#开始使用) · [接口配置](#接口配置) · [文档索引](docs/README.md)
 
 </div>
 
@@ -123,9 +122,9 @@
 
 ### 情绪判断与回复模型，分别配置
 
-设置页分为 **首页 / 分析 / 回复 / 更多**。首页查看功能入口、微信运行记录和使用指南；分析页选择分析方式，回复页管理角色与背景，模型连接统一在独立配置页管理；卡片显示、排查、更新和作者信息集中到更多。**只想使用「帮我回」也可以只配回复模型**。
+设置首页提供 **意图分析 / 帮忙回复 / 口吻 / 用户档案** 入口，底部 **更多** 集中卡片显示、模型设置、使用指南、排查、更新和项目信息。**只想使用「帮忙回复」也可以只配回复模型**。
 
-在「意图分析 → 分析模型」选择 JEV、其他模型服务或沿用回复模型。选择 JEV 后可在同页开启 LLM 补充解读。回复模型在「帮忙回复」里配置。模型支持获取列表、手填 ID 和示例检测，聊天自动开关仍默认关闭。详情见 [2.6.3 更新说明](docs/releases/2.6.3.md)。
+在「意图分析 → 分析模型」选择 JEV、其他模型服务或沿用回复模型。选择 JEV 后可在同页开启 LLM 补充解读。回复模型在「帮忙回复」里配置。模型支持获取列表、手填 ID 和示例检测，聊天自动开关仍默认关闭。
 
 - JEV 情绪概率支持官方 TypeSafe、OpenRouter、Vercel AI Gateway 及 Jev 兼容接口；纯 LLM 情绪为定性参考。
 - 回复和找话题支持豆包、小米 MiMo、DeepSeek、OpenAI GPT、智谱 GLM、Kimi，以及自定义 OpenAI 兼容接口。
@@ -230,7 +229,7 @@ gradle :app:testDebugUnitTest :app:assembleDebug :app:lintDebug --no-daemon -Pko
 gradle :app:assembleRelease --no-daemon -Pkotlin.compiler.execution.strategy=in-process
 ```
 
-仓库也提供 Windows 快捷脚本 `tools/gradle.ps1`，目前使用作者本机的 `D:\DevEnv\Java\jdk21` 和 `D:\DevEnv\gradle` 路径，其他环境请修改路径或直接使用上面的 Gradle 命令。
+仓库也提供 Windows 快捷脚本 `tools/gradle.ps1`，优先读取 `JAVA_HOME` 并自动引导 Gradle 8.9；如遇 PowerShell 执行策略限制，可使用 `powershell -ExecutionPolicy Bypass -File tools/gradle.ps1 ...`。
 
 版本唯一来源为 `version.properties`，顶部名称和分析卡从 `BuildConfig` 读取。每次本地提交都要升版：执行 `powershell -File tools/bump-version.ps1`，并把版本文件与改动一起暂存。首次克隆执行 `git config core.hooksPath .githooks` 启用提交检查；功能批次可加 `-Part minor`。详见[版本维护](docs/UPDATES.md)。
 
@@ -247,7 +246,7 @@ gradle :app:assembleRelease --no-daemon -Pkotlin.compiler.execution.strategy=in-
 
 **只想要回复建议，必须先配置 Jev 吗？**
 
-不必。只配置「回复建议」并开启手动生成许可即可。自动情绪分析和回复生成是独立功能。
+不必。只配置「帮忙回复」所用的回复模型即可。情绪分析与回复生成相互独立。
 
 **为什么选了 100 条，却没有读到 100 条？**
 
@@ -257,9 +256,9 @@ gradle :app:assembleRelease --no-daemon -Pkotlin.compiler.execution.strategy=in-
 
 先检查微信能否正常转文字，以及语音是否仍在本机。网络、语言、音频缺失或微信版本变化都可能影响转写。失败分析卡可点击重试，回复上下文可重新读取；目标语音失败不分析，缺失上下文会明确标注。全无可用内容时不会生成回复。
 
-**复制后会自动填入或发送吗？**
+**选中回复后会自动发送吗？**
 
-不会。2.1.1 起已移除直接填入和撤销填入功能，回复与话题都只提供复制；请自行粘贴到微信输入框、检查后发送。
+不会。回复与话题仅提供「复制」或「填入微信」聊天框，始终由你自行检查、编辑并手动发送。
 
 **没有分析卡？**
 
@@ -279,17 +278,17 @@ gradle :app:assembleRelease --no-daemon -Pkotlin.compiler.execution.strategy=in-
 
 ## 进一步了解
 
-- [2.1.7 更新说明](docs/releases/2.1.7.md)
-- [2.0.0 完整更新说明](docs/releases/2.0.0.md)
-- [语音支持、兼容范围与手机验收](docs/VOICE_SUPPORT.md)
+- [文档总索引](docs/README.md)
+- [架构与包结构说明](docs/ARCHITECTURE.md)
+- [我的口吻学习与试回](docs/MY_VOICE.md)
 - [回复建议、找话题与模型配置](docs/REPLY_ASSISTANT.md)
+- [语音支持、兼容范围与手机验收](docs/VOICE_SUPPORT.md)
 - [单条消息「翻译意图」](docs/MANUAL_ANALYSIS.md)
 - [分析机制与实现说明](docs/TECHNICAL.md)
-- [1.3.0 架构检查与优化](docs/ARCHITECTURE.md)
 - [聊天模板与动作库](docs/CHAT_TEMPLATES.md)
-- [版本验证记录](docs/VERIFY.md)
 - [运行日志导出与开关保存失败排查](docs/DIAGNOSTICS.md)
 - [气泡内绘制的适配风险](docs/INLINE_RENDERING_RISK.md)
+- [版本验证记录](docs/VERIFY.md)与[历史发布说明](docs/releases/)
 
 ## 致谢
 

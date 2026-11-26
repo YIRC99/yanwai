@@ -26,7 +26,8 @@ $GradleVersion = "8.9"
 $CacheRoot     = "D:\DevEnv\gradle"
 $GradleHome    = Join-Path $CacheRoot "gradle-$GradleVersion"
 $DistUrl       = "https://services.gradle.org/distributions/gradle-$GradleVersion-bin.zip"
-$JdkHome       = "D:\DevEnv\Java\jdk21"
+$JdkCandidates = @($env:JAVA_HOME, "D:\dev\jdk-21", "D:\DevEnv\Java\jdk21") | Where-Object { $_ -and (Test-Path (Join-Path $_ "bin\java.exe")) }
+$JdkHome       = $JdkCandidates | Select-Object -First 1
 
 # ---------- Gradle itself (bootstrap) ----------
 if (-not (Test-Path (Join-Path $GradleHome "bin\gradle.bat"))) {
@@ -44,7 +45,7 @@ if (-not (Test-Path (Join-Path $GradleHome "bin\gradle.bat"))) {
 }
 
 # ---------- JDK ----------
-if (-not (Test-Path $JdkHome)) { throw "JDK not found: $JdkHome" }
+if (-not $JdkHome -or -not (Test-Path $JdkHome)) { throw "JDK not found. Set JAVA_HOME to a JDK 17+ directory." }
 $env:JAVA_HOME = $JdkHome
 
 # ---------- Android SDK ----------

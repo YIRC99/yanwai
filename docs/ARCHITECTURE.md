@@ -1,33 +1,37 @@
-# 1.3.0 架构检查与优化
+# 言外架构说明
 
-本轮保留现有消息识别和两轮模型分析协议，集中拆开阻塞界面、请求调度与缓存所有权。没有将整个 Hook 层重写，也不以编译通过代替微信实机验收。
+言外是一个运行在 **LSPosed / Xposed** 环境下的 Android 微信聊天助手，由**微信宿主侧（Hook 进程）**与**独立应用侧（言外进程）**两大部分协作组成。
 
-## 当前职责
+## 模块与包结构
 
-| 层 | 主要模块 | 职责 |
-| --- | --- | --- |
-| 微信适配 | MessageSniffer / MessageMetadata / MessageContext | 生命周期、可见消息、真实消息字段和前文；不生成模型提示内容 |
-| 显示和入口 | HostUi / BubbleDecorator / MessageIntentMenu | 会话开关、消息卡、单条菜单；不直接调用模型 HTTP |
-| 状态 | ConversationSwitches / ManualAnalysis / SettingsSession | 会话记忆、手动选择、已验证配置快照 |
-| 跨进程桥 | SettingsBridge / ModulePrefs / SettingsProvider | 异步调度、广播版本校验、Android IPC 与持久设置 |
-| 请求调度 | AnalysisQueue / SignalAnalyzer | 两并发、可见性、取消、重试冷却与应用接线 |
-| 模型分析 | ChatAnalysis / JevHttpClient | 两轮分析、同一配置快照、可取消 HTTP 和协议解析 |
-| 缓存 | MoodStore | 结果缓存与任务 Claim 所有权 |
-| 独立设置页 | MainActivity / SettingsUiState / UpdateNotice | 配置、状态、版本及更新入口 |
+源码位于 `app/src/main/java/dev/jev/wechatmood/`：
 
-## 已处理的问题
+| 包 | 文件数 | 核心职责 |
+| --- | ---: | --- |
+| `xposed` | 1 | Xposed 传统入口（`Entry`），负责微信进程启动挂载与异常隔离 |
+| `hook` | 31 | 微信界面适配与宿主交互：消息嗅探（`MessageSniffer`）、可见消息与图片收集（`VisibleConversationLearning` / `MediaImage`）、分析卡片与底部提示（`HostUi` / `BubbleDecorator`）、单条翻译菜单（`MessageIntentMenu`）、「＋」横条与回复抽屉（`ReplyHostUi`）、本地历史读取（`ReplyDatabaseHistory`） |
+| `analysis` | 15 | 情绪与意图分析协议、JEV 两轮复核、纯 LLM / 混合意图分析、43 套闲聊分析卡模板与动作库、请求队列调度与取消 |
+| `reply` | 32 | 「帮忙回复」与「找话题」协议、流式回复生成、狗头军师关系知识库、角色库与联系人背景管理、口吻学习与试回逻辑、天气上下文 |
+| `memory` | 8 | 「用户档案」与会话记忆：按联系人/群聊队列（`ConversationQueue`）、待整理文字与图片私有存储（`MemoryStorage` / `MemoryImages`）、分批整理请求与原话依据校验（`ContactLearning` / `ContactModelRequest`） |
+| `voice` | 3 | 微信原生语音转写桥接、转写缓存与进度同步 |
+| `core` | 39 | 跨进程设置与数据桥（`SettingsProvider` / `SettingsBridge` / `SettingsTransport` / `ModulePrefs`）、持久化缓存（SQLite 分析缓存、设置快照）、日志脱敏与诊断导出（`MoodLog`） |
+| `ui` + `MainActivity.kt` | 17 | 独立应用界面：首页导航、意图分析配置、帮忙回复与角色管理（`ReplyRoleEditorActivity`）、口吻页（`MyVoiceActivity`）、用户档案与待整理明细（`MemoryActivity` / `PendingMessagesDialog`）、更多与诊断 |
+| `updates` | 2 | GitHub 正式 Release 匿名版本检查与更新提醒 |
 
-- 原微信扫描同步读取 Provider、上报状态，慢 IPC 会阻塞界面。现在只申请异步工作，同类任务合并；状态锁不等待 IPC。分析任务也不再同步等待设置读取，避免占住请求名额。
-- 离开页面、滑出消息、关闭会话时，原 HTTP 仍占用请求名额。现在取消直接传到 OkHttp，旧回调不恢复已取消任务；正常取消不生成失败卡或冷却。
-- 原缓存占位与结果检查分离，旧任务结束时可能干扰同键重试。现在原子获取 Claim，完成和释放都校验所有权；缓存清空也撤销旧 Claim。
-- 同一消息字段重复反射查找，改为按 Class 缓存 Field（包括父类）；仍实时读取字段值。设置页同一批保存触发的多次刷新合并为一次。
-- 版本从 Gradle 常量迁到唯一文件，APP 顶部直接展示，提交钩子检查两个版本字段同时增加。图标采用本次生成的原始 PNG，由 Android 自适应图标背景承载。
+## 进程边界与数据流
 
-## 检查结果与后续边界
+1. **微信进程（Hook 侧）**
+   - 仅负责读取当前可见消息/本机受限历史、挂载 UI 入口（分析卡/底部提示、「＋」横条、回复抽屉、微信设置入口）与触发请求。
+   - 不直接读取应用私有文件，全部配置、分析缓存、角色背景、口吻与待整理消息均通过 **UID 受限的 ContentProvider / 绑定服务桥**（`SettingsProvider` / `SettingsTransport`）异步读写，避免慢 IPC 阻塞微信主线程。
+   - 离开聊天、滚动滑出或主动关闭会话开关时，取消信号直接穿透到 OkHttp，释放并发名额并丢弃晚到回调。
 
-队列和设置桥现在可脱离 Android 单独测试。已覆盖慢 Provider 与广播交错、配置重置、取消和同键重试、晚到结果以及底层 HTTP 取消。具体构建和安装记录见 [VERIFY.md](VERIFY.md)。
+2. **言外进程（独立应用侧）**
+   - 管理全部模型配置（JEV、分析 LLM、回复 LLM）、角色与背景、通用口吻与按联系人/群聊积累的用户档案。
+   - 持有私有持久化存储：
+     - 私有 `SharedPreferences`（关闭系统备份，保存 API Key 与配置）；
+     - 独立 SQLite 分析缓存（上限 5000 条 / 约 32 MiB LRU，按账号、联系人、消息与模型配置隔离）；
+     - 私有目录暂存的待整理聊天原文与图片（关闭「随聊天积累」时清空）。
 
-- MessageSniffer 仍负责较多微信生命周期/反射接线；MainActivity 仍集中配置与展示。继续拆分应跟随具体功能变化，避免只搬文件而增加间接调用。
-- 手动选择和成功结果当前为进程内缓存，没有总量上限。后续应先明确淘汰规则，再做容量限制，避免手动选择意外消失或重复调用模型；本轮未擅自改变缓存语义。
-- 原生菜单和列表布局依赖微信版本，需用户测试长按、快速切换聊天、滚动与关闭后的卡片清理。
-- Lint 仍有存量警告，包括资源整理、硬编码文案、宿主 View 生命周期等；没有为了消除提示更换微信内部控件或扩展本轮改动。未进行真机性能测量，也未声称所有潜在问题均已消除。
+3. **构建与版本**
+   - 版本唯一来源为根目录 `version.properties`，通过 Gradle 生成 `BuildConfig.VERSION_NAME` / `BuildConfig.VERSION_CODE`。
+   - Git pre-commit 钩子（`.githooks/pre-commit` → `tools/check-version.ps1`）校验每次本地提交均同步推进版本号。

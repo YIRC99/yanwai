@@ -119,7 +119,7 @@ class ReplyRoleEditorActivity : AppCompatActivity() {
     }
 
     private fun hideKeyboard() {
-        ViewCompat.getWindowInsetsController(binding.root)?.hide(WindowInsetsCompat.Type.ime())
+        WindowCompat.getInsetsController(window, binding.root).hide(WindowInsetsCompat.Type.ime())
     }
 
     private fun leave() {
