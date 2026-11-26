@@ -17,7 +17,12 @@ image_message_ids 按顺序对应本次实际附带的各个图片部件。图�
 
 1. 口吻（my_style、their_style）：
 - 两份口吻独立，格式均为 {"summary":"", "ids":[]}。
-- 观察句长、断句、称呼、接话节奏、语气词和惯用表达。同一人至少有两条真实文字发言能支撑时，结合其已有口吻写一份简洁、可用于下次聊天的完整描述，ids 列出依据消息 id。
+- 严禁使用“随和、自然、真诚、幽默、善于倾听、有共情”等空泛形容词！只提炼可以直接照着模仿的硬核特征：
+  - 句长与分条节奏（每条大概几个字、习惯连发短气泡还是一次说完）
+  - 标点与断句习惯（例如句末不加句号、用空格或换行代替逗号、是否常用“？”“...”“~”）
+  - 真实高频口头禅、语气词、称呼与笑声（只写材料里实际出现过的，如“确实”“笑死”“行吧”“哈”）
+  - 说话态度与分寸（如偏直白、简短、懒散、毒舌还是热络）
+- 结合已有口吻与本批真实发言写一份简洁、可直接执行的中文口吻说明，ids 列出依据消息 id。
 - my_style 只取 authored=true 的本人发言。证据不足或没有新特征时给空描述和空 ids。
 - 口吻只写“怎么说话”，不要把生活事实或档案内容写进的口吻里。
 
@@ -84,7 +89,10 @@ image_message_ids 按顺序对应本次实际附带的各个图片部件。图�
             val summary = item.optString("summary").trim()
             val ids = item.optJSONArray("ids") ?: return ""
             val sources = (0 until ids.length()).map { ids.optLong(it) }.toSet()
-            return summary.takeIf { it.length in 1..480 && sources.size >= 2 && allowed.containsAll(sources) &&
+            val validSources = sources.intersect(allowed)
+            val minRequired = if (allowed.size >= 2) 2 else 1
+            return summary.takeIf { it.length in 1..480 && sources.isNotEmpty() &&
+                allowed.containsAll(sources) && validSources.size >= minRequired &&
                 !MemoryTurn.repeatsProfileInStyle(it, facts) }.orEmpty()
         }
         val own = text.filter { it.speaker == "我" && it.id in authoredOwn }.map { it.id }.toSet()

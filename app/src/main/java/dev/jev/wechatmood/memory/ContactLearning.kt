@@ -245,6 +245,17 @@ object ContactLearning {
                 row.put("book", book.json())
                 if (insights.ownStyle.isNotBlank()) row.put("ownStyle", insights.ownStyle)
                 if (insights.peerStyle.isNotBlank()) row.put("peerStyle", insights.peerStyle)
+                val newSamples = processed.messages()
+                    .filter { it.image == null && it.complete && it.speaker == "我" && it.id in processed.authoredOwn }
+                    .map { it.text.trim() }
+                    .filter { MemoryTurn.isGoodStyleSample(it) }
+                if (newSamples.isNotEmpty()) {
+                    val existing = row.optJSONArray("ownSamples")?.let { arr ->
+                        (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }
+                    }.orEmpty()
+                    val merged = (existing + newSamples).distinct().takeLast(15)
+                    row.put("ownSamples", JSONArray(merged))
+                }
                 val now = System.currentTimeMillis()
                 row.put("updated", now).put("lastOrganized", now)
                 skippedInRun = skippedInRun || skippedImages

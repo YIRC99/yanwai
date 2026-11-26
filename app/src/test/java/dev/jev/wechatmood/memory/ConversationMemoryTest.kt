@@ -7,6 +7,7 @@ import dev.jev.wechatmood.reply.ReplyContactKey
 import dev.jev.wechatmood.reply.ReplyContext
 import dev.jev.wechatmood.reply.ReplyHttpClient
 import dev.jev.wechatmood.reply.ReplyMessage
+import dev.jev.wechatmood.reply.ReplyProtocol
 import dev.jev.wechatmood.reply.ReplySettings
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
@@ -173,5 +174,23 @@ class ConversationMemoryTest {
         assertNotEquals(ReplyContactKey.of(a, "friend"), ReplyContactKey.of("2".repeat(64), "friend"))
         assertNull(ReplyContactKey.of(a, "group@chatroom"))
         assertNull(ReplyContactKey.of(null, "friend"))
+    }
+
+    @Test fun decorateInjectsOwnStyleAndRealSamplesIntoSystemPrompt() {
+        val turn = MemoryTurn(
+            known = listOf(fact),
+            examined = emptyList(),
+            ownStyle = "每条 5-12 字，句末不加句号，常用“确实”“行吧”",
+            ownSamples = listOf("确实 这玩意挺离谱的", "行吧那晚点再说"),
+        )
+        val config = ReplySettings.fromInput("https://example.com", "test", "model")
+        val payload = ReplyProtocol.payload(config, ReplyContext("friend", listOf(ReplyMessage(1, "对方", 1000, "吃了吗"))), "", "", "")
+        turn.decorate(payload)
+        val system = payload.getJSONArray("messages").getJSONObject(0).getString("content")
+        assertTrue(system.contains("每条 5-12 字"))
+        assertTrue(system.contains("确实 这玩意挺离谱的"))
+        assertTrue(MemoryTurn.isGoodStyleSample("确实 这玩意挺离谱的"))
+        assertFalse(MemoryTurn.isGoodStyleSample("哈哈哈哈"))
+        assertFalse(MemoryTurn.isGoodStyleSample("我的手机号是13812345678"))
     }
 }

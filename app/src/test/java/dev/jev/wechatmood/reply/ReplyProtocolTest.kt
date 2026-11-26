@@ -121,6 +121,15 @@ class ReplyProtocolTest {
         }
     }
 
+    @Test fun `personal style is promoted into system prompt with balanced temperature`() {
+        val styled = context.copy(personalStyle = "句末不加句号，常说确实")
+        val payload = ReplyProtocol.payload(settings, styled, "", "", "可选话术参考")
+        val system = payload.getJSONArray("messages").getJSONObject(0).getString("content")
+        assertTrue(system.contains("句末不加句号，常说确实"))
+        assertTrue(system.contains("可选沟通思路参考"))
+        assertEquals(0.7, payload.getDouble("temperature"), 0.001)
+    }
+
     private fun envelope(content: String, finish: String = "stop") = JSONObject().put("choices", org.json.JSONArray().put(
         JSONObject().put("finish_reason", finish).put("message", JSONObject().put("content", content)))).toString()
 }

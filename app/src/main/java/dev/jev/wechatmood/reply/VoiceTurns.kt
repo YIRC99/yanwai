@@ -39,6 +39,6 @@ internal object VoiceTurns {
             }
             examples.add(example)
         }
-        return JSONArray(examples.takeLast(4))
+        return JSONArray(examples.takeLast(8))
     }
 }

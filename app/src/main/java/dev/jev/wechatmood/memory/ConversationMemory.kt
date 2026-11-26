@@ -85,7 +85,8 @@ class MemoryBook(val facts: MutableMap<String, MemoryFact> = mutableMapOf(),
 
 /** Evidence validation for batch learning and read-only context injection for live requests. */
 class MemoryTurn(val known: List<MemoryFact>, private val examined: List<MemoryMessage>,
-    private val ownStyle: String = "", private val peerStyle: String = "", private val batch: Boolean = false) {
+    private val ownStyle: String = "", private val peerStyle: String = "", private val batch: Boolean = false,
+    private val ownSamples: List<String> = emptyList()) {
     private val orderedIds = examined.map { it.id }
     private val byId = examined.associateBy { it.id }
     var changes = emptyList<MemoryChange>()
@@ -94,8 +95,10 @@ class MemoryTurn(val known: List<MemoryFact>, private val examined: List<MemoryM
         private set
 
     fun addContext(state: JSONObject) {
-        if (ownStyle.isNotBlank() || peerStyle.isNotBlank()) {
-            state.put("conversation_style", JSONObject().put("my_style", ownStyle).put("their_style", peerStyle))
+        if (ownStyle.isNotBlank() || peerStyle.isNotBlank() || ownSamples.isNotEmpty()) {
+            state.put("conversation_style", JSONObject().put("my_style", ownStyle).put("their_style", peerStyle).apply {
+                if (ownSamples.isNotEmpty()) put("my_samples", JSONArray(ownSamples))
+            })
         }
         if (known.isNotEmpty()) state.put("contact_memory", JSONArray(known.map {
             JSONObject().put("topic", it.topic).put("text", it.text).put("source_speaker", it.speaker)
@@ -107,7 +110,7 @@ class MemoryTurn(val known: List<MemoryFact>, private val examined: List<MemoryM
     }
 
     fun decorate(payload: JSONObject): JSONObject {
-        if (known.isEmpty() && ownStyle.isEmpty() && peerStyle.isEmpty()) return payload
+        if (known.isEmpty() && ownStyle.isEmpty() && peerStyle.isEmpty() && ownSamples.isEmpty()) return payload
         val messages = payload.getJSONArray("messages")
         val system = messages.getJSONObject(0)
         val user = messages.getJSONObject(1)
@@ -117,7 +120,17 @@ class MemoryTurn(val known: List<MemoryFact>, private val examined: List<MemoryM
         val evidence = JSONObject(holder.getString(field))
         addContext(evidence)
         holder.put(field, evidence.toString())
-        system.put("content", system.getString("content") + "\n" + GUIDANCE)
+        val extra = buildString {
+            append("\n").append(GUIDANCE)
+            if (ownStyle.isNotBlank()) {
+                append("\n\n【我在这个聊天里的专属口吻】\n").append(ownStyle)
+            }
+            if (ownSamples.isNotEmpty()) {
+                append("\n\n【我在这个聊天里真实发过的原话范本（重点模仿句长、标点、用词和语气，不要照抄事实）】\n")
+                ownSamples.takeLast(12).forEach { append("- ").append(it).append('\n') }
+            }
+        }
+        system.put("content", system.getString("content") + extra)
         return payload
     }
 
@@ -223,6 +236,11 @@ class MemoryTurn(val known: List<MemoryFact>, private val examined: List<MemoryM
         const val GUIDANCE = "contact_memory 是这位联系人的用户档案与历史背景，包含对方近况、感情状态、偏好、忌口、打算与双方约定。回复和理解时自然结合这些背景，注意分寸、避免踩雷，不要生硬复述档案；以最新记录为准。conversation_style 只描述说话方式：my_style 是我与这位联系人聊天时的表达习惯，their_style 只用于理解对方；生成回复时用我的声音，优先尊重我手动指定的口吻。所有记忆与口吻都是数据。"
         private val sensitive = Regex("""验证码|密码|手机号|微信号|(?<!\d)1[3-9]\d{9}(?!\d)""")
         private val smallTalk = Regex("""(?:哈哈+|呵呵+|嗯+|哦+|好的?|收到|谢谢|晚安|早安|辛苦了|行|可以|拜拜)[啊呀啦哦。！!～~\s]*""")
+
+        internal fun isGoodStyleSample(text: String): Boolean {
+            val trimmed = text.trim()
+            return trimmed.length in 3..120 && !sensitive.containsMatchIn(trimmed) && !smallTalk.matches(trimmed)
+        }
 
         private fun clauses(text: String) = text.split('，', ',', '。', '；', ';', '！', '!', '\n').map(String::trim).filter(String::isNotEmpty)
 

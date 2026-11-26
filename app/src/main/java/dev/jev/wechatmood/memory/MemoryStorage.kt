@@ -121,13 +121,18 @@ object MemoryStorage {
         require(method == "memory_read")
         if (!enabled(ctx)) return Bundle()
         val args = requireNotNull(extras)
-        val row = row(ctx, key(uid, account, args.getString("talker"))) ?: return Bundle()
+        val talker = args.getString("talker")
+        val row = row(ctx, key(uid, account, talker)) ?: return Bundle()
         val relevant = MemoryTurn.relevant(book(row).facts.values, args.getString("search").orEmpty().take(4096), args.getLong("at"))
+        val samples = row.optJSONArray("ownSamples")?.let { arr ->
+            (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }
+        }.orEmpty()
         return Bundle().apply {
             putBoolean("enabled", true)
             putString("facts", JSONArray(relevant.map { it.json() }).toString())
             putString("ownStyle", row.optString("ownStyle"))
-            putString("peerStyle", row.optString("peerStyle"))
+            putString("peerStyle", if (talker?.endsWith("@chatroom") == true) "" else row.optString("peerStyle"))
+            putStringArrayList("ownSamples", ArrayList(samples))
         }
     }
 }
@@ -148,8 +153,11 @@ class HostMemory private constructor(val turn: MemoryTurn) {
                 MemoryMessage(it.id, it.time, it.speaker, it.text)
             })
         private fun open(ctx: Context, account: String?, talker: String, messages: List<MemoryMessage>): HostMemory? {
-            if (ReplyContactKey.of(account, talker) == null) return null
-            val sources = messages.filter { it.time > 0 && it.id > 0 && it.speaker in setOf("我", "对方") && it.text.isNotBlank() }
+            val isGroup = talker.endsWith("@chatroom")
+            if (!isGroup && ReplyContactKey.of(account, talker) == null) return null
+            if (isGroup && (account == null || !account.matches(Regex("[a-f0-9]{64}")))) return null
+            val sources = messages.filter { it.time > 0 && it.id > 0 && it.text.isNotBlank() &&
+                (isGroup || it.speaker in setOf("我", "对方")) }
                 .distinctBy { it.id }
             if (sources.isEmpty()) return null
             return runCatching {
@@ -160,8 +168,9 @@ class HostMemory private constructor(val turn: MemoryTurn) {
                 })
                 if (data?.getBoolean("enabled") != true) return null
                 val facts = JSONArray(data.getString("facts")).objects().map(MemoryFact::read)
+                val ownSamples = data.getStringArrayList("ownSamples").orEmpty()
                 HostMemory(MemoryTurn(facts, emptyList(), ownStyle = data.getString("ownStyle").orEmpty(),
-                    peerStyle = data.getString("peerStyle").orEmpty()))
+                    peerStyle = data.getString("peerStyle").orEmpty(), ownSamples = ownSamples))
             }.onFailure { MoodLog.w("MEMORY_READ_FAILED " + it.javaClass.simpleName) }.getOrNull()
         }
     }

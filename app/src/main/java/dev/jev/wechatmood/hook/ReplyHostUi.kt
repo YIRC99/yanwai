@@ -930,7 +930,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     val memory = withContext(Dispatchers.IO) {
                         dev.jev.wechatmood.memory.HostMemory.reply(activity, owner.account, current)
                     }
-                    val writingContext = if (findTopics) current else withContext(Dispatchers.IO) {
+                    val writingContext = withContext(Dispatchers.IO) {
                         MyVoiceBridge.forReply(activity, owner.account, current)
                     }
                     val knowledge = withContext(Dispatchers.IO) {
@@ -945,7 +945,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                         state.text = "配置已改变，请重试"; return@launch
                     }
                     val client = ReplyHttpClient(memory = memory?.turn)
-                    val topics = if (findTopics) client.findTopics(config, current, baselineDraft, notes, knowledge, relationship,
+                    val topics = if (findTopics) client.findTopics(config, writingContext, baselineDraft, notes, knowledge, relationship,
                         requireNotNull(time), previousTopics, customRelationship) else null
                     // 流式：第一条候选写完整就先显示在状态栏，不必等 3–5 条全部生成。
                     val suggestion = if (findTopics) null else client.generate(config, writingContext, baselineDraft, direction,
