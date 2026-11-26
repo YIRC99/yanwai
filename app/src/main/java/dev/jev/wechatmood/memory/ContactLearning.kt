@@ -6,6 +6,8 @@ import dev.jev.wechatmood.core.AnalysisCacheKey
 import dev.jev.wechatmood.core.MoodLog
 import dev.jev.wechatmood.core.MyVoiceTasks
 import dev.jev.wechatmood.reply.ReplyHttpClient
+import dev.jev.wechatmood.reply.ReplyFailureKind
+import dev.jev.wechatmood.reply.ReplyRequestFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -144,7 +146,7 @@ object ContactLearning {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                MoodLog.w("CONTACT_LEARNING_FAILED " + e.javaClass.simpleName)
+                MoodLog.w("CONTACT_LEARNING_FAILED reason=UNKNOWN")
             } finally {
                 synchronized(MemoryStorage) {
                     if (MemoryStorage.since(ctx) == since) {
@@ -182,6 +184,7 @@ object ContactLearning {
                 val config = MyVoiceTasks.settings(ctx)
                 if (!config.isConfigured) {
                     failure = "待配置回复模型"
+                    MoodLog.w("CONTACT_LEARNING_REQUEST_FAILED reason=NOT_CONFIGURED")
                     null
                 } else {
                     val request = ContactModelRequest.prepare(config, task.batch, task.known, task.own, task.peer)
@@ -192,7 +195,9 @@ object ContactLearning {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                MoodLog.w("CONTACT_LEARNING_REQUEST_FAILED " + e.javaClass.simpleName)
+                val safeError = e as? ReplyRequestFailure ?: ReplyRequestFailure(ReplyFailureKind.UNKNOWN)
+                failure = safeError.message.orEmpty()
+                MoodLog.w("CONTACT_LEARNING_REQUEST_FAILED ${safeError.diagnostic}")
                 null
             }
             synchronized(MemoryStorage) {

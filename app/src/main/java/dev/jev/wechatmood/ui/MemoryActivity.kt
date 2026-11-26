@@ -227,6 +227,7 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
                 header.status.text = when {
                     !enabled -> "积累已关闭"
                     contact.status == "待配置回复模型" -> "请先在「模型配置」中保存回复模型，再点立即整理。"
+                    contact.status == "整理失败，稍后重试" -> "上次整理失败，原文已保留。点「立即整理」重试后可查看本次结果。"
                     contact.status.isNotBlank() -> contact.status
                     contact.lastOrganized > 0 -> "上次整理 · " + dates.format(Date(contact.lastOrganized))
                     else -> "满 $threshold 条自动整理，也可以提前整理。"

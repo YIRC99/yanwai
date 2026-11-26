@@ -12,7 +12,8 @@ import org.junit.Test
 class ReplyStreamTest {
     @Test fun `image rejection retries the same text evidence and streams the result`() = runBlocking {
         MockWebServer().use { server ->
-            server.enqueue(MockResponse().setResponseCode(400))
+            server.enqueue(MockResponse().setResponseCode(400)
+                .setBody("""{"error":{"message":"This model does not support image input."}}"""))
             val chunk = """{"choices":[{"delta":{"content":"{\"replies\":[\"好的\"],\"reason\":\"\"}"},"finish_reason":"stop"}]}"""
             server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream")
                 .setBody("data: $chunk\n\ndata: [DONE]\n\n"))
@@ -31,8 +32,10 @@ class ReplyStreamTest {
             assertEquals(true, retry.getBoolean("stream"))
             val parts = first.getJSONArray("messages").getJSONObject(1).getJSONArray("content")
             assertEquals(image, parts.getJSONObject(1).getJSONObject("image_url").getString("url"))
-            assertEquals(parts.getJSONObject(0).getString("text"),
-                retry.getJSONArray("messages").getJSONObject(1).getString("content"))
+            val textOnly = JSONObject(retry.getJSONArray("messages").getJSONObject(1).getString("content"))
+            assertEquals(false, textOnly.getBoolean("media_included"))
+            assertEquals(JSONObject(parts.getJSONObject(0).getString("text")).put("media_included", false).toString(),
+                textOnly.toString())
         }
     }
 

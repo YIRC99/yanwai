@@ -127,11 +127,12 @@ object ReplyProtocol {
 
     internal fun responseObject(body: String): JSONObject {
         val root = JSONObject(body)
-        check(!root.has("error"))
+        if (!root.isNull("error")) throw ReplyRequestFailure.service(null, root.optJSONObject("error"))
         val choice = root.getJSONArray("choices").getJSONObject(0)
         val finish = choice.optString("finish_reason")
         // 被截断的响应永远不是完整的答案，必须先拒绝，再做宽松的 JSON 提取。
-        check(finish == "stop") { "回复被截断（finish_reason=$finish），请重试或换输出上限更高的模型" }
+        if (finish == "length") throw ReplyRequestFailure(ReplyFailureKind.TRUNCATED)
+        if (finish != "stop") throw ReplyRequestFailure(ReplyFailureKind.MODEL_OUTPUT)
         val message = choice.getJSONObject("message")
         check(message.isNull("refusal") || message.optString("refusal").isBlank())
         val raw = message.getString("content").trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
@@ -157,9 +158,7 @@ object ReplyProtocol {
             }
         } else listOf(listOf((result.get("reply") as? String ?: error("Invalid reply")).trim()))
         ReplySuggestion.fromBubbles(groups, (result.opt("reason") as? String).orEmpty().trim().take(2000))
-    } catch (error: Exception) {
-        val detail = error.message.orEmpty()
-        throw IllegalStateException(
-            if (detail.contains("截断")) detail else "模型未返回完整的回复建议，请重试或换一个支持指令的聊天模型")
-    }
+    } catch (failure: ReplyRequestFailure) {
+        throw failure
+    } catch (_: Exception) { throw ReplyRequestFailure(ReplyFailureKind.MODEL_OUTPUT) }
 }

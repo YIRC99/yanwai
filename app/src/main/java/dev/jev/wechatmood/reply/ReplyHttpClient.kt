@@ -34,19 +34,27 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
     }
 
     internal suspend fun <T> request(settings: ReplySettings, payload: JSONObject, parse: (String) -> T,
-        onPartial: ((String) -> Unit)? = null): T {
+        onPartial: ((String) -> Unit)? = null, onImagesSkipped: (() -> Unit)? = null): T {
         memory?.decorate(payload)
-        return try {
-            once(settings, payload, parse, onPartial)
-        } catch (error: IllegalStateException) {
-            // 输出被截断说明 max_tokens 不够，放宽上限重试一次，比让用户手动点重试好。
-            if (error.message?.contains("截断") == true) {
-                once(settings, JSONObject(payload.toString()).put("max_tokens", maxOf(2400, payload.optInt("max_tokens") * 2)), parse, onPartial)
-            } else if (hasImage(payload)) {
-                // 模型不接受图片（常见 400）时退回纯文本，功能不至于整块失败。
-                MoodLog.w("REPLY_FALLBACK_TEXT 模型不接受图片，已回退纯文本：${error.message?.take(60)}")
-                once(settings, withoutImage(payload), parse, onPartial)
-            } else throw error
+        var current = payload
+        var raisedOutputLimit = false
+        while (true) {
+            try {
+                return once(settings, current, parse, onPartial)
+            } catch (failure: ReplyRequestFailure) {
+                when {
+                    failure.kind == ReplyFailureKind.TRUNCATED && !raisedOutputLimit -> {
+                        raisedOutputLimit = true
+                        current = JSONObject(current.toString()).put("max_tokens", maxOf(2400, current.optInt("max_tokens") * 2))
+                    }
+                    failure.kind == ReplyFailureKind.IMAGE_UNSUPPORTED && hasImage(current) -> {
+                        current = withoutImage(current)
+                        MoodLog.w("REPLY_FALLBACK_TEXT ${failure.diagnostic}")
+                        onImagesSkipped?.invoke()
+                    }
+                    else -> throw failure
+                }
+            }
         }
     }
 
@@ -69,7 +77,14 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
             val message = messages.optJSONObject(index) ?: continue
             val content = message.optJSONArray("content") ?: continue
             val text = (0 until content.length()).mapNotNull { part ->
-                content.optJSONObject(part)?.takeIf { it.optString("type") == "text" }?.optString("text")
+                content.optJSONObject(part)?.takeIf { it.optString("type") == "text" }?.optString("text")?.let { text ->
+                    val evidence = runCatching { JSONObject(text) }.getOrNull()
+                    if (evidence == null || (!evidence.has("media_included") && !evidence.has("image_message_ids"))) text
+                    else evidence.apply {
+                        if (has("media_included")) put("media_included", false)
+                        remove("image_message_ids")
+                    }.toString()
+                }
             }.joinToString("\n")
             message.put("content", text)
         }
@@ -84,32 +99,30 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    if (continuation.isActive) continuation.resumeWithException(IllegalStateException("连接超时或网络不可用，请重试"))
+                    if (continuation.isActive) continuation.resumeWithException(ReplyRequestFailure(ReplyFailureKind.NETWORK))
                 }
                 override fun onResponse(call: Call, response: Response) {
                     val result = runCatching {
                         response.use { reply ->
-                            check(reply.isSuccessful) {
-                                when (reply.code) {
-                                    401, 403 -> "API Key 或模型权限不可用，请检查模型配置"
-                                    402 -> "模型账户额度不足"
-                                    429 -> "请求过于频繁，请稍后重试"
-                                    400, 422 -> "上下文超出模型长度上限：把「参考最近」调小，或换上下文更大的模型"
-                                    404 -> "接口地址或模型名不对，请检查回复模型配置"
-                                    in 300..399 -> "接口发生重定向，请填写最终地址"
-                                    else -> "模型服务暂不可用（HTTP ${reply.code}）"
-                                }
+                            if (!reply.isSuccessful) {
+                                val detail = if (reply.code in setOf(400, 415, 422, 429)) runCatching {
+                                    JSONObject(reply.peekBody(8192).string()).optJSONObject("error")
+                                }.getOrNull() else null
+                                throw ReplyRequestFailure.service(reply.code, detail)
                             }
-                            val body = requireNotNull(reply.body) { "模型没有返回内容，请重试" }
+                            val body = reply.body ?: throw ReplyRequestFailure(ReplyFailureKind.MODEL_OUTPUT)
                             val streaming = payload.optBoolean("stream") && body.contentType()?.toString()?.contains("event-stream") == true
                             if (streaming) streamBody(body, onPartial) else {
-                                dev.jev.wechatmood.core.MoodLog.i("REPLY_STREAM off type=${body.contentType()}")
+                                MoodLog.i("REPLY_STREAM off")
                                 readWhole(body)
                             }
                         }.let(parse)
                     }.recoverCatching { error ->
-                        if (error is IllegalStateException) throw error
-                        throw IllegalStateException("读取回复失败，请检查网络后重试")
+                        throw when (error) {
+                            is ReplyRequestFailure -> error
+                            is IOException -> ReplyRequestFailure(ReplyFailureKind.NETWORK)
+                            else -> ReplyRequestFailure(ReplyFailureKind.MODEL_OUTPUT)
+                        }
                     }
                     if (continuation.isActive) continuation.resumeWith(result)
                 }
@@ -119,7 +132,7 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
     private fun readWhole(body: ResponseBody): String {
         val source = body.source()
         source.request(1024 * 1024L + 1)
-        check(source.buffer.size <= 1024 * 1024L) { "模型响应过长，请换一个模型后重试" }
+        if (source.buffer.size > 1024 * 1024L) throw ReplyRequestFailure(ReplyFailureKind.MODEL_OUTPUT)
         return source.readUtf8()
     }
 
@@ -130,7 +143,8 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
     private fun streamBody(body: ResponseBody, onPartial: ((String) -> Unit)?): String {
         val source = body.source()
         val content = StringBuilder()
-        var truncated = false
+        var finishReason: String? = null
+        var done = false
         var emitted = false
         var size = 0L
         val startedAt = System.currentTimeMillis()
@@ -138,17 +152,21 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
         while (true) {
             val line = source.readUtf8Line() ?: break
             size += line.length
-            check(size <= 1024 * 1024L) { "模型响应过长，请换一个模型后重试" }
+            if (size > 1024 * 1024L) throw ReplyRequestFailure(ReplyFailureKind.MODEL_OUTPUT)
             if (!line.startsWith("data:")) continue
             val data = line.substring(5).trim()
-            if (data.isEmpty() || data == "[DONE]") continue
+            if (data == "[DONE]") { done = true; break }
+            if (data.isEmpty()) continue
             val json = runCatching { JSONObject(data) }.getOrNull() ?: continue
+            if (!json.isNull("error")) throw ReplyRequestFailure.service(null, json.optJSONObject("error"))
             val choices = json.optJSONArray("choices") ?: continue
             if (choices.length() == 0) continue
             val choice = choices.optJSONObject(0) ?: continue
-            if (choice.optString("finish_reason") == "length") truncated = true
+            if (!choice.isNull("finish_reason")) finishReason = choice.optString("finish_reason")
             val delta = choice.optJSONObject("delta") ?: choice.optJSONObject("message")
-            val piece = delta?.optString("content").orEmpty()
+            if (delta != null && !delta.isNull("refusal") && delta.optString("refusal").isNotBlank())
+                throw ReplyRequestFailure(ReplyFailureKind.MODEL_OUTPUT)
+            val piece = delta?.opt("content") as? String ?: continue
             if (piece.isEmpty()) continue
             if (firstAt == 0L) firstAt = System.currentTimeMillis()
             content.append(piece)
@@ -159,13 +177,15 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
                 }
             }
         }
-        check(content.isNotEmpty()) { "模型没有返回内容，请重试" }
+        if (finishReason == "length") throw ReplyRequestFailure(ReplyFailureKind.TRUNCATED)
+        if (content.isEmpty() || (finishReason == null && !done) || (finishReason != null && finishReason != "stop"))
+            throw ReplyRequestFailure(ReplyFailureKind.MODEL_OUTPUT)
         // 只记耗时和长度，不记内容：用于确认流式是否真的生效。
         dev.jev.wechatmood.core.MoodLog.i(
             "REPLY_STREAM ok chars=${content.length} first=${if (firstAt == 0L) -1 else firstAt - startedAt}ms total=${System.currentTimeMillis() - startedAt}ms")
         return JSONObject().put("choices", JSONArray().put(JSONObject()
             .put("message", JSONObject().put("content", content.toString()).put("refusal", JSONObject.NULL))
-            .put("finish_reason", if (truncated) "length" else "stop"))).toString()
+            .put("finish_reason", "stop"))).toString()
     }
 
     companion object {

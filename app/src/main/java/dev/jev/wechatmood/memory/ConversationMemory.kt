@@ -6,12 +6,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class MemoryMessage(val id: Long, val time: Long, val speaker: String, val text: String,
-    val previousId: Long = 0, val complete: Boolean = true)
+    val previousId: Long = 0, val complete: Boolean = true, val image: String? = null)
 
 data class MemoryFact(val topic: String, val text: String, val quote: String, val speaker: String,
     val messageId: Long, val time: Long, val manual: Boolean = false, val proposal: MemoryMessage? = null,
     val question: MemoryMessage? = null) {
-    val key: String get() = AnalysisCacheKey.digest(topic.trim().lowercase())
+    val key: String get() = if (speaker.startsWith("群成员 · ")) AnalysisCacheKey.digest(speaker, topic.trim().lowercase())
+        else AnalysisCacheKey.digest(topic.trim().lowercase())
     fun json(): JSONObject = JSONObject().put("topic", topic).put("text", text).put("quote", quote)
         .put("speaker", speaker).put("id", messageId).put("time", time).put("manual", manual).apply {
             fun attach(key: String, source: MemoryMessage?) {
@@ -123,6 +124,10 @@ class MemoryTurn(val known: List<MemoryFact>, private val examined: List<MemoryM
     fun capture(body: String) {
         val ops = runCatching { ReplyProtocol.responseObject(body).optJSONArray("memory_changes") }.getOrNull()
         if (ops == null) { localFallback(); return }
+        capture(ops)
+    }
+
+    internal fun capture(ops: JSONArray) {
         val limit = if (batch) 20 else 3
         val profile = examined.flatMap(::profileFacts)
         val parsed = ops.objects().take(limit).mapNotNull { obj ->

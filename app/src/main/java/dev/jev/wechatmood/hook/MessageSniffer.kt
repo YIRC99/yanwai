@@ -28,7 +28,8 @@ object MessageSniffer {
     private val loggedFailures: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val main = Handler(Looper.getMainLooper())
     private data class BoundMessage(val talker: String, val input: AnalysisInput?,
-        val adapter: WeakReference<Any>? = null, val position: Int = -1, val metadata: MessageMetadata? = null)
+        val adapter: WeakReference<Any>? = null, val position: Int = -1, val metadata: MessageMetadata? = null,
+        val listItem: WeakReference<Any>? = null)
     private val bindings = Collections.synchronizedMap(WeakHashMap<View, BoundMessage>())
     private var active = WeakReference<Activity>(null)
     private var installed = false
@@ -49,6 +50,7 @@ object MessageSniffer {
             if (activity.isFinishing || activity.isDestroyed) return
             val before = visibleKeys
             runCatching { scan(activity) }.onFailure {
+                VisibleConversationLearning.leave()
                 visibleKeys = emptySet()
                 SignalAnalyzer.cancelAll()
                 clearPendingCards()
@@ -205,6 +207,7 @@ object MessageSniffer {
     }
 
     fun resume(activity: Activity) {
+        VisibleConversationLearning.leave()
         ReplyDatabaseHistory.resetAccountScope()
         main.removeCallbacks(tick)
         // 不再 cancelAll：看大图、扫一扫回来会把正在跑的两轮分析全部作废并重新计费。
@@ -444,7 +447,7 @@ object MessageSniffer {
                 MessageMetadata.read(item)?.let { current ->
                     records += row to BoundMessage(current.talker, MessageContext.collect(current, position) { previous ->
                         MessageMetadata.read(list.getItemAtPosition(previous))
-                    }, position = position, metadata = current)
+                    }, position = position, metadata = current, listItem = item?.let(::WeakReference))
                 }
             }
         }
@@ -467,6 +470,7 @@ object MessageSniffer {
         val chatScope = chatNodes(root)
         val chat = chatScope.isNotEmpty()
         if (!settings && !chat) {
+            VisibleConversationLearning.leave()
             SignalAnalyzer.cancelAll()
             clearPendingCards()
             BubbleDecorator.clearAll()
@@ -476,6 +480,7 @@ object MessageSniffer {
         }
         val panel = ui ?: HostUi(activity).also { ui = it }
         if (settings) {
+            VisibleConversationLearning.leave()
             SignalAnalyzer.cancelAll()
             clearPendingCards()
             BubbleDecorator.clearAll()
@@ -493,15 +498,18 @@ object MessageSniffer {
             BubbleDecorator.clearAll()
             displayedTalker = talker
         }
-        if (ModulePrefs.analysisSettings()?.conversationLearning == true && talker != null &&
+        if (activity.hasWindowFocus() && ModulePrefs.analysisSettings()?.conversationLearning == true && talker != null &&
             !talker.endsWith("@chatroom") && !talker.startsWith("gh_") &&
             talker !in setOf("filehelper", "weixin", "fmessage", "newsapp")) {
-            val visible = records.mapNotNull { (_, row) ->
-                row.metadata?.takeIf { row.position >= 0 && it.talker == talker }?.let {
-                    VisibleConversationLearning.Row(row.position, it)
-                }
-            }.distinctBy { it.position }.sortedBy { it.position }
-            VisibleConversationLearning.observe(activity, talker, visible)
+            val visible = records.filter { (view, row) ->
+                row.metadata?.talker == talker && row.position >= 0 && visibleLearningRow(view, row, root)
+            }.distinctBy { it.second.position }.sortedBy { it.second.position }
+            val page = visible.map { (_, row) -> VisibleConversationLearning.Row(row.position, requireNotNull(row.metadata)) }
+            VisibleConversationLearning.observe(activity, talker, page) {
+                active.get() === activity && !activity.isFinishing && !activity.isDestroyed &&
+                    activity.hasWindowFocus() && displayedTalker == talker &&
+                    visible.all { (view, row) -> visibleLearningRow(view, row, root) }
+            }
         } else VisibleConversationLearning.leave()
         chatScope.firstOrNull { it.javaClass.name == "com.tencent.mm.pluginsdk.ui.chat.ChatFooter" && isVisible(it) }
             ?.let { AnalysisPopup.bind(activity, it) }
@@ -576,6 +584,23 @@ object MessageSniffer {
 
     private fun isVisible(view: View) = view.isShown && view.isAttachedToWindow &&
         view.windowVisibility == View.VISIBLE && view.getGlobalVisibleRect(Rect())
+
+    /** Cached bindings can survive scrolling, layout changes and re-use of the same row view. */
+    private fun visibleLearningRow(view: View, row: BoundMessage, root: View): Boolean {
+        if (view.rootView !== root || !isVisible(view) ||
+            generateSequence(view) { it.parent as? View }.any { it.alpha <= 0f }) return false
+        val list = messageListParent(view) ?: return false
+        val rect = Rect()
+        val viewport = Rect()
+        if (!view.getGlobalVisibleRect(rect) || !list.getGlobalVisibleRect(viewport) ||
+            !rect.intersect(viewport) || rect.isEmpty) return false
+        if (row.listItem != null) {
+            if (list !is ListView || list.getPositionForView(view) != row.position) return false
+            val expected = row.listItem.get() ?: return false
+            return list.getItemAtPosition(row.position) === expected
+        }
+        return bindings[view] === row
+    }
 
     private fun refreshVisibleAdapters(activity: Activity) {
         val root = activity.window.decorView

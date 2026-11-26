@@ -2,6 +2,8 @@ package dev.jev.wechatmood.hook
 
 import android.content.Context
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import dev.jev.wechatmood.core.MoodLog
 import dev.jev.wechatmood.core.SettingsTransport
@@ -12,30 +14,59 @@ import dev.jev.wechatmood.reply.VoiceTurns
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /** Uses the ordinary foreground chat scan. Only already displayed, confirmed sent bubbles count. */
 internal object VisibleConversationLearning {
     data class Row(val position: Int, val message: MessageMetadata)
 
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "yanwai-visible-conversation") }
+    private val main by lazy { Handler(Looper.getMainLooper()) }
     private var lastPage = emptyList<Row>()
     private var lastAttempt = 0L
+    private var pageVersion = 0L
+    private var stillVisible: (() -> Boolean)? = null
 
-    fun observe(context: Context, talker: String, rows: List<Row>) {
+    fun observe(context: Context, talker: String, rows: List<Row>, verifyVisible: () -> Boolean) {
         val now = SystemClock.elapsedRealtime()
-        if (rows.none { visibleText(it.message, talker) }) return
+        if (rows.none { visibleText(it.message, talker) }) {
+            leave()
+            return
+        }
+        stillVisible = verifyVisible
         // A stable page needs occasional retry for a setting change or a failed bridge call.
         if (rows == lastPage && now - lastAttempt < 15_000) return
         lastPage = rows
         lastAttempt = now
+        val version = ++pageVersion
         val app = context.applicationContext
         worker.execute {
-            runCatching { collect(app, talker, rows) }
+            runCatching { if (isCurrentPage(version)) collect(app, talker, rows, version) }
                 .onFailure { MoodLog.w("CONVERSATION_COLLECT_FAILED " + it.javaClass.simpleName) }
         }
     }
 
-    fun leave() { lastPage = emptyList() }
+    fun leave() {
+        pageVersion++
+        stillVisible = null
+        lastPage = emptyList()
+    }
+
+    /** View geometry and recycler bindings belong to the UI thread. A busy UI skips this attempt. */
+    private fun isCurrentPage(version: Long): Boolean {
+        val check = FutureTask { pageVersion == version && stillVisible?.invoke() == true }
+        if (!main.post(check)) return false
+        return try {
+            check.get(1, TimeUnit.SECONDS)
+        } catch (_: TimeoutException) {
+            false
+        } finally {
+            main.removeCallbacks(check)
+            check.cancel(false)
+        }
+    }
 
     private fun visibleText(message: MessageMetadata, talker: String) =
         message.talker == talker && message.type == 1 && message.messageId > 0 && message.content.isNotBlank() &&
@@ -44,7 +75,7 @@ internal object VisibleConversationLearning {
     private fun sentText(message: MessageMetadata, talker: String) =
         message.isSend == 1 && visibleText(message, talker)
 
-    private fun collect(ctx: Context, talker: String, rows: List<Row>) {
+    private fun collect(ctx: Context, talker: String, rows: List<Row>, version: Long) {
         val anchor = rows.lastOrNull { visibleText(it.message, talker) }?.message ?: return
         val account = ReplyDatabaseHistory.replyAccount(ReplyContext(talker, emptyList(),
             historyAnchor = ReplyHistoryAnchor.from(anchor))) ?: return
@@ -65,7 +96,7 @@ internal object VisibleConversationLearning {
         args.putLong("from", from)
         args.putLong("until", maxOf(from, eligible.maxOf { it.message.messageId }))
         args.putString("rows", data.toString())
-        SettingsTransport.call(ctx, "conversation_collect", account, args)
+        if (isCurrentPage(version)) SettingsTransport.call(ctx, "conversation_collect", account, args)
     }
 
     internal fun encode(talker: String, name: String, rows: List<Row>, since: Long, authored: Set<Long>): JSONArray {
