@@ -73,6 +73,8 @@ internal data class ContactBatch(val samples: List<ContactSample>, val supplemen
     }
 }
 
+internal data class PendingDetail(val message: MemoryMessage, val supplementalReply: Boolean)
+
 /** The document cursor and queue are committed together, also when replay enriches a pending row. */
 internal data class ConversationQueue(val cursor: Long = 0, val pending: List<ContactSample> = emptyList(),
     val supplement: List<ContactSample> = emptyList(),
@@ -113,6 +115,11 @@ internal data class ConversationQueue(val cursor: Long = 0, val pending: List<Co
         status = "正在整理")
 
     fun batch(threshold: Int = MIN_THRESHOLD) = ContactBatch(pending.take(threshold).takeWhile { flushUntil == 0L || it.sent.id <= flushUntil }, supplement)
+
+    fun pendingDetails(): List<PendingDetail> {
+        val replies = supplement.mapNotNull { it.after?.id }.toSet()
+        return ContactBatch(pending, supplement).messages().map { PendingDetail(it, it.id in replies) }
+    }
 
     fun finished(batch: ContactBatch): ConversationQueue {
         val ids = batch.samples.map { it.sent.id }.toSet()

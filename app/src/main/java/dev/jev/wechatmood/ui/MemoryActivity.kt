@@ -65,6 +65,7 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
                 val progress = person.status.ifBlank {
                     when {
                         person.pending > 0 -> "待整理 ${person.pending} 条"
+                        person.hasSupplement -> "有待补充的回复"
                         showProfile -> "${person.book.facts.size} 条档案记录"
                         person.ownStyle.isNotBlank() || person.peerStyle.isNotBlank() -> "已整理口吻"
                         else -> "口吻待积累"
@@ -129,6 +130,7 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             if (contact == null) startActivity(android.content.Intent(this, MyVoiceActivity::class.java))
             else edit("联系人备注", contact.label, 64) { MemoryStorage.rename(this, contact.key, it) }
         }
+        header.count.setOnClickListener { current?.let { PendingMessagesDialog.open(supportFragmentManager, it.key) } }
         header.flush.setOnClickListener { current?.let { person -> change { ContactLearning.flush(this, person.key) } } }
     }
 
@@ -205,8 +207,12 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             if (!draggingThreshold) header.thresholdSlider.value = threshold.toFloat()
             if (contact != null) {
                 header.account.text = "微信账号 · " + contact.account
-                header.count.text = if (contact.pending <= threshold) "待整理  ${contact.pending} / $threshold 条"
-                    else "待整理  ${contact.pending} 条"
+                header.count.text = when {
+                    contact.pending == 0 && contact.hasSupplement -> "待整理 · 有待补充的回复"
+                    contact.pending <= threshold -> "待整理  ${contact.pending} / $threshold 条"
+                    else -> "待整理  ${contact.pending} 条"
+                }
+                header.count.contentDescription = "${header.count.text}，查看待整理明细"
                 header.progress.max = threshold
                 header.progress.progress = contact.pending.coerceAtMost(threshold)
                 header.status.text = when {

@@ -30,7 +30,10 @@
         <TextView android:id="@+id/account" style="@style/Yanwai.Caption" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="10dp" android:padding="16dp" android:orientation="vertical" android:background="@drawable/surface_panel">
-            <TextView android:id="@+id/count" style="@style/Yanwai.Body" android:textColor="@color/text_primary" android:textSize="18sp" android:fontFamily="sans-serif-medium" />
+            <TextView android:id="@+id/count" style="@style/Yanwai.Body" android:textColor="@color/text_primary"
+                android:textSize="18sp" android:fontFamily="sans-serif-medium" android:minHeight="48dp"
+                android:gravity="center_vertical" android:drawableEnd="@drawable/ic_chevron" android:drawablePadding="8dp"
+                android:focusable="true" android:background="?attr/selectableItemBackground" />
             <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
                 android:layout_width="match_parent" android:layout_height="8dp" android:layout_marginTop="12dp"
                 android:progressTint="@color/brand_primary" android:importantForAccessibility="no" />

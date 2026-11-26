@@ -50,6 +50,11 @@ object MemoryStorage {
     }
     internal fun book(row: JSONObject) = MemoryBook.read(row.optString("book").takeIf { it.isNotEmpty() })
 
+    internal fun pendingDetails(ctx: Context, key: String): List<PendingDetail> {
+        val learning = row(ctx, key)?.optJSONObject("learning") ?: return emptyList()
+        return ConversationQueue.read(learning).pendingDetails()
+    }
+
     data class Contact(val key: String, val label: String, val account: String, val book: MemoryBook,
         val pending: Int, val ownStyle: String, val peerStyle: String, val status: String,
         val lastOrganized: Long, val hasSupplement: Boolean)

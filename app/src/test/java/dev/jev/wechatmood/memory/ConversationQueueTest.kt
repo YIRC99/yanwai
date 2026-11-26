@@ -12,6 +12,23 @@ class ConversationQueueTest {
     private fun peer(id: Long) = MemoryMessage(id, id * 1000, "对方", "回应$id")
     private val firstTwenty = (1L..20L).map { sample(it) }
 
+    @Test fun pendingDetailsShowAllMessagesOnceEvenAcrossBatchBoundaries() {
+        val shared = peer(2)
+        val queue = ConversationQueue(pending = listOf(sample(3, before = shared), sample(1, after = shared)) +
+            (4L..25L).map { sample(it) }, supplement = listOf(sample(1, after = shared)))
+        val details = ConversationQueue.read(queue.json()).pendingDetails()
+        assertEquals((1L..25L).toList(), details.map { it.message.id })
+        assertEquals(shared.text, details.single { it.supplementalReply }.message.text)
+    }
+
+    @Test fun supplementRemainsViewableWithNoPendingOutgoingUntilProcessed() {
+        val done = ConversationQueue().append(20, firstTwenty).finished(ContactBatch(firstTwenty, emptyList()))
+        val late = done.append(20, listOf(sample(20, after = peer(21))))
+        assertTrue(late.pending.isEmpty())
+        assertEquals(listOf(20L to false, 21L to true), late.pendingDetails().map { it.message.id to it.supplementalReply })
+        assertTrue(late.finished(late.batch()).pendingDetails().isEmpty())
+    }
+
     @Test fun everySliderStepControlsTheTriggerAndPreservesAnAlreadyStartedBatch() {
         for (limit in 20..200 step 10) {
             val samples = (1L..limit.toLong()).map { sample(it) }
