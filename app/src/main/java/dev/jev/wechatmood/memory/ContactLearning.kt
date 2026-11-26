@@ -175,7 +175,7 @@ object ContactLearning {
         job.start()
     }
 
-    private data class Request(val batch: ContactBatch, val known: List<MemoryFact>, val own: String, val peer: String)
+    private data class Request(val batch: ContactBatch, val known: List<MemoryFact>, val own: String)
 
     private suspend fun drain(ctx: Context, key: String, since: Long) {
         var skippedInRun = false
@@ -188,8 +188,7 @@ object ContactLearning {
                 if (!queue.ready(System.currentTimeMillis(), limit)) return
                 val started = queue.started(limit)
                 save(ctx, key, row, started)
-                Request(started.batch(limit), MemoryStorage.book(row).facts.values.toList(), row.optString("ownStyle"),
-                    row.optString("peerStyle"))
+                Request(started.batch(limit), MemoryStorage.book(row).facts.values.toList(), row.optString("ownStyle"))
             }
             var failure = "整理失败，稍后重试"
             var skippedImages = false
@@ -203,10 +202,10 @@ object ContactLearning {
                     val capabilityKey = "image_unsupported." + AnalysisCacheKey.digest(config.endpoint, config.model, config.apiKey)
                     val prefs = MemoryStorage.prefs(ctx)
                     val skipImages = prefs.getBoolean(capabilityKey, false)
-                    val request = ContactModelRequest.prepare(config, task.batch, task.known, task.own, task.peer,
+                    val request = ContactModelRequest.prepare(config, task.batch, task.known, task.own,
                         includeImages = !skipImages) { token -> MemoryImages.dataUri(ctx, key, token) }
                     skippedImages = skipImages && request.batch.messages().any { it.image != null }
-                    val insights = if (request.messages.isEmpty()) BatchInsights(emptyList(), "", "") else {
+                    val insights = if (request.messages.isEmpty()) BatchInsights(emptyList(), "") else {
                         ReplyHttpClient().request(config, request.payload, { body ->
                             ConversationBatchProtocol.parse(body, request.messages, request.batch.authoredOwn, request.known)
                         }, onImagesSkipped = {
@@ -244,7 +243,6 @@ object ContactLearning {
                 book.apply(insights.changes, insights.changes.map { it.fact.messageId }.distinct())
                 row.put("book", book.json())
                 if (insights.ownStyle.isNotBlank()) row.put("ownStyle", insights.ownStyle)
-                if (insights.peerStyle.isNotBlank()) row.put("peerStyle", insights.peerStyle)
                 val newSamples = processed.messages()
                     .filter { it.image == null && it.complete && it.speaker == "我" && it.id in processed.authoredOwn }
                     .map { it.text.trim() }

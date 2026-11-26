@@ -15,7 +15,7 @@ internal data class ContactModelRequest(val batch: ContactBatch, val messages: L
         private const val MAX_BATCH_IMAGE_CHARS = 600_000
         private val imageHeaders = setOf("data:image/jpeg;base64", "data:image/png;base64", "data:image/webp;base64")
         fun prepare(config: ReplySettings, candidates: ContactBatch, facts: List<MemoryFact>,
-            own: String, peer: String, includeImages: Boolean = true,
+            own: String, includeImages: Boolean = true,
             imageLoader: (String) -> String? = { null }): ContactModelRequest {
             val relevant = MemoryTurn.relevant(facts, candidates.messages())
             val ordered = (relevant + facts.sortedByDescending { it.time }).distinctBy { it.key }
@@ -33,7 +33,7 @@ internal data class ContactModelRequest(val batch: ContactBatch, val messages: L
                 return images[token]
             }
             fun payload(batch: ContactBatch, messages: List<MemoryMessage>, imageData: (String) -> String) =
-                ConversationBatchProtocol.request(config, messages, batch.authoredOwn, known, own, peer, imageData)
+                ConversationBatchProtocol.request(config, messages, batch.authoredOwn, known, own, imageData)
             fun submitted(batch: ContactBatch): List<MemoryMessage> {
                 val messages = batch.messages()
                 if (includeImages) return messages

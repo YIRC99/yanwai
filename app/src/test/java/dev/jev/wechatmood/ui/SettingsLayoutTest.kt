@@ -26,8 +26,11 @@ class SettingsLayoutTest {
         }
         assertEquals("gone", views.getValue("notice").getAttribute("android:visibility"))
         assertEquals("记录此会话的消息", views.getValue("contactCapture").getAttribute("android:text"))
-        listOf("editOwnStyle", "deleteOwnStyle", "editPeerStyle", "deletePeerStyle").forEach { id ->
+        listOf("editOwnStyle", "deleteOwnStyle").forEach { id ->
             assertTrue("Missing style action $id", views.containsKey(id))
+        }
+        listOf("peerStyle", "editPeerStyle", "deletePeerStyle").forEach { id ->
+            assertFalse("Unexpected peer style view $id", views.containsKey(id))
         }
     }
 

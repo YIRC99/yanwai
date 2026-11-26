@@ -78,7 +78,7 @@ object MemoryStorage {
     }
 
     data class Contact(val key: String, val label: String, val account: String, val book: MemoryBook,
-        val pending: Int, val ownStyle: String, val peerStyle: String, val status: String,
+        val pending: Int, val ownStyle: String, val status: String,
         val lastOrganized: Long, val hasSupplement: Boolean, val captureEnabled: Boolean,
         val group: Boolean = false, val notice: String = "")
 
@@ -89,13 +89,12 @@ object MemoryStorage {
         val book = book(row)
         val pending = learning?.optJSONArray("pending")?.length() ?: 0
         val own = row.optString("ownStyle")
-        val peer = row.optString("peerStyle")
         val supplements = learning?.optJSONArray("supplement")?.length() ?: 0
         val lastOrganized = row.optLong("lastOrganized")
-        if (book.facts.isEmpty() && pending == 0 && own.isBlank() && peer.isBlank() && supplements == 0 &&
+        if (book.facts.isEmpty() && pending == 0 && own.isBlank() && supplements == 0 &&
             lastOrganized == 0L && !row.has("captureSince")) return@mapNotNull null
         val label = row.optString("alias").ifBlank { row.optString("name").ifBlank { row.getString("talker") } }
-        val contact = Contact(key, label, row.getString("account"), book, pending, own, peer,
+        val contact = Contact(key, label, row.getString("account"), book, pending, own,
             learning?.optString("status").orEmpty(), lastOrganized, supplements > 0, row.optLong("captureSince", 1) > 0,
             row.optString("talker").endsWith("@chatroom"), row.optString("lastNotice"))
         contact to maxOf(row.optLong("updated"), book.facts.values.maxOfOrNull { it.time } ?: 0)
@@ -106,20 +105,20 @@ object MemoryStorage {
         save(ctx, key, row.put("alias", name.trim().take(64)))
     }
 
-    internal fun applyStyleUpdate(row: JSONObject, own: Boolean, text: String?) {
+    internal fun applyStyleUpdate(row: JSONObject, text: String?) {
         val cleaned = text?.trim()?.take(600).orEmpty()
-        val field = if (own) "ownStyle" else "peerStyle"
+        row.remove("peerStyle")
         if (cleaned.isEmpty()) {
-            row.remove(field)
-            if (own) row.remove("ownSamples")
+            row.remove("ownStyle")
+            row.remove("ownSamples")
         } else {
-            row.put(field, cleaned)
+            row.put("ownStyle", cleaned)
         }
     }
 
-    @Synchronized fun updateStyle(ctx: Context, key: String, own: Boolean, text: String?) {
+    @Synchronized fun updateStyle(ctx: Context, key: String, text: String?) {
         val row = row(ctx, key) ?: return
-        applyStyleUpdate(row, own, text)
+        applyStyleUpdate(row, text)
         save(ctx, key, row)
     }
 
@@ -148,7 +147,6 @@ object MemoryStorage {
             putBoolean("enabled", true)
             putString("facts", JSONArray(relevant.map { it.json() }).toString())
             putString("ownStyle", row.optString("ownStyle"))
-            putString("peerStyle", if (talker?.endsWith("@chatroom") == true) "" else row.optString("peerStyle"))
             putStringArrayList("ownSamples", ArrayList(samples))
         }
     }
@@ -187,7 +185,7 @@ class HostMemory private constructor(val turn: MemoryTurn) {
                 val facts = JSONArray(data.getString("facts")).objects().map(MemoryFact::read)
                 val ownSamples = data.getStringArrayList("ownSamples").orEmpty()
                 HostMemory(MemoryTurn(facts, emptyList(), ownStyle = data.getString("ownStyle").orEmpty(),
-                    peerStyle = data.getString("peerStyle").orEmpty(), ownSamples = ownSamples))
+                    ownSamples = ownSamples))
             }.onFailure { MoodLog.w("MEMORY_READ_FAILED " + it.javaClass.simpleName) }.getOrNull()
         }
     }

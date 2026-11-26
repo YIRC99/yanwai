@@ -13,7 +13,7 @@ class ContactMediaBatchTest {
         val image = row(picture(1, "对方"))
         val text = row(message(2, "我", "我看到了")).copy(sent = message(2, "我", "我看到了").copy(previousId = 1))
         val queue = ConversationQueue().append(2, listOf(image, text)).flush()
-        val request = ContactModelRequest.prepare(config, queue.batch(), emptyList(), "", "", includeImages = false) {
+        val request = ContactModelRequest.prepare(config, queue.batch(), emptyList(), "", includeImages = false) {
             fail("A text-only model must not read image bytes")
             null
         }
@@ -22,7 +22,7 @@ class ContactMediaBatchTest {
         assertFalse(request.payload.toString().contains("image_url"))
         assertTrue(queue.finished(request.batch).pending.isEmpty())
         val onlyImage = ContactModelRequest.prepare(config, ContactBatch(listOf(image), emptyList()),
-            emptyList(), "", "", includeImages = false)
+            emptyList(), "", includeImages = false)
         assertTrue(onlyImage.messages.isEmpty())
         assertEquals(listOf(image), onlyImage.batch.samples)
     }
@@ -42,7 +42,7 @@ class ContactMediaBatchTest {
     private fun row(msg: MemoryMessage) = ContactSample(msg, true, null, null)
     private fun style(ids: List<Long>) = JSONObject().put("summary", "用简短的问句接话").put("ids", JSONArray(ids))
     private fun answer(ids: List<Long>, vararg changes: JSONObject): String {
-        val result = JSONObject().put("my_style", style(ids)).put("their_style", style(ids))
+        val result = JSONObject().put("my_style", style(ids))
             .put("memory_changes", JSONArray(changes.toList()))
         return JSONObject().put("choices", JSONArray().put(JSONObject().put("finish_reason", "stop")
             .put("message", JSONObject().put("content", result.toString())))).toString()
@@ -58,7 +58,7 @@ class ContactMediaBatchTest {
             row(after)), emptyList())
         val calls = mutableListOf<String>()
         val data = mapOf("token1" to "data:image/jpeg;base64,AAAA", "token3" to "data:image/jpeg;base64,BBBB")
-        val prepared = ContactModelRequest.prepare(config, batch, emptyList(), "", "") { calls += it; data[it] }
+        val prepared = ContactModelRequest.prepare(config, batch, emptyList(), "") { calls += it; data[it] }
         val parts = prepared.payload.getJSONArray("messages").getJSONObject(1).getJSONArray("content")
         val evidence = JSONObject(parts.getJSONObject(0).getString("text"))
         assertEquals(listOf(1L, 3L), evidence.getJSONArray("image_message_ids").ids())
@@ -76,7 +76,7 @@ class ContactMediaBatchTest {
     @Test fun imageCountAndEncodedBytesSplitAtRowBoundariesIndependentlyOfTextBudget() {
         val pictures = (1L..8L).map { row(picture(it, "我")) }
         fun fit(base64: String) = ContactModelRequest.prepare(config, ContactBatch(pictures, emptyList()),
-            emptyList(), "", "") { "data:image/jpeg;base64,$base64" }
+            emptyList(), "") { "data:image/jpeg;base64,$base64" }
         val small = fit("AAAA")
         assertEquals(4, small.batch.samples.size)
         val large = fit("A".repeat(180_000))
@@ -89,7 +89,7 @@ class ContactMediaBatchTest {
         val batch = ContactBatch(listOf(row(picture(1, "我"))), emptyList())
         for (invalid in listOf(null, "", "https://example.org/image.jpg", "data:image/jpeg;base64,",
             "data:image/jpeg;base64," + "A".repeat(200_000))) {
-            val error = runCatching { ContactModelRequest.prepare(config, batch, emptyList(), "", "") { invalid } }.exceptionOrNull()
+            val error = runCatching { ContactModelRequest.prepare(config, batch, emptyList(), "") { invalid } }.exceptionOrNull()
             assertEquals(ReplyFailureKind.IMAGE_UNAVAILABLE, (error as? ReplyRequestFailure)?.kind)
         }
     }
@@ -98,11 +98,11 @@ class ContactMediaBatchTest {
         val first = row(message(1, "我", "先发的文字"))
         val pendingImage = row(picture(2, "我"))
         val queue = ConversationQueue(cursor = 2, pending = listOf(first, pendingImage)).flush()
-        val ready = ContactModelRequest.prepare(config, queue.batch(), emptyList(), "", "") { null }
+        val ready = ContactModelRequest.prepare(config, queue.batch(), emptyList(), "") { null }
         assertEquals(listOf(first), ready.batch.samples)
         val remaining = queue.finished(ready.batch)
         assertEquals(listOf(pendingImage), remaining.pending)
-        assertTrue(runCatching { ContactModelRequest.prepare(config, remaining.batch(), emptyList(), "", "") { null } }.isFailure)
+        assertTrue(runCatching { ContactModelRequest.prepare(config, remaining.batch(), emptyList(), "") { null } }.isFailure)
     }
 
     @Test fun placeholdersCannotSupplyStyleOrFactsWithOrWithoutVisibleImageParts() {
@@ -110,7 +110,7 @@ class ContactMediaBatchTest {
             val pictures = (1L..2L).map { picture(it, speaker) }
             val learned = ConversationBatchProtocol.parse(answer(listOf(1, 2), fact(pictures.first(), "爱好")),
                 pictures, setOf(1, 2), emptyList())
-            assertEquals(BatchInsights(emptyList(), "", ""), learned)
+            assertEquals(BatchInsights(emptyList(), ""), learned)
         }
         val messages = listOf(picture(1, "我"), message(2, "我", "什么时候拍的？"), message(3, "我", "这张呢？"))
         val learned = ConversationBatchProtocol.parse(answer(listOf(2, 3)), messages, setOf(1, 2, 3), emptyList())
@@ -132,7 +132,6 @@ class ContactMediaBatchTest {
         val savedQ2 = book.facts.values.single { it.speaker == q2.speaker }
         assertEquals("我已经搬完家了", savedQ2.quote)
         assertEquals("q：已经搬完家", savedQ2.text)
-        assertTrue(result.peerStyle.isEmpty())
     }
 
     @Test fun modelFiledGroupFactsRequireTheActualSpeakersQuoteAndCannotRemoveAnotherMembersFact() {
@@ -157,6 +156,6 @@ class ContactMediaBatchTest {
             .put("proposal_id", 1).put("proposal_quote", proposal.text)
         val result = ConversationBatchProtocol.parse(answer(listOf(1, 2), agreement,
             fact(unknown, "求职")), listOf(proposal, reply, unknown), emptySet(), emptyList())
-        assertEquals(BatchInsights(emptyList(), "", ""), result)
+        assertEquals(BatchInsights(emptyList(), ""), result)
     }
 }

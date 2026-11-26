@@ -328,7 +328,7 @@ class ConversationQueueTest {
         var batches = 0
         while (queue.ready(100)) {
             queue = ConversationQueue.read(queue.started().json())
-            val request = ContactModelRequest.prepare(config, queue.batch(), emptyList(), "说话简明", "常用问句")
+            val request = ContactModelRequest.prepare(config, queue.batch(), emptyList(), "说话简明")
             assertTrue(request.payload.toString().length <= ContactModelRequest.MAX_CHARS)
             assertTrue(request.messages.isNotEmpty())
             queue = queue.finished(request.batch)
@@ -343,7 +343,7 @@ class ConversationQueueTest {
         val escaped = 1.toChar().toString().repeat(2000)
         val base = sample(3, before = peer(2).copy(text = escaped), after = peer(4))
         val row = base.copy(sent = base.sent.copy(text = escaped))
-        val prepared = ContactModelRequest.prepare(config, ContactBatch(listOf(row), emptyList()), emptyList(), "", "")
+        val prepared = ContactModelRequest.prepare(config, ContactBatch(listOf(row), emptyList()), emptyList(), "")
         assertEquals(1, prepared.batch.samples.size)
         assertTrue(prepared.payload.toString().length <= ContactModelRequest.MAX_CHARS)
         assertTrue(prepared.messages.all { it.text.isNotEmpty() && it.text.length < 2000 })

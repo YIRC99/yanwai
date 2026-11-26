@@ -33,7 +33,7 @@ class ConversationMemoryTest {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody(response(operation())))
             val config = ReplySettings.fromInput(server.url("/v1").toString(), "test", "chat")
-            val turn = MemoryTurn(listOf(fact), emptyList(), ownStyle = "短句", peerStyle = "先称呼再说事")
+            val turn = MemoryTurn(listOf(fact), emptyList(), ownStyle = "短句")
             val ctx = ReplyContext("friend", listOf(ReplyMessage(msg.id, msg.speaker, msg.time, msg.text)))
             val reply = ReplyHttpClient(memory = turn).generate(config, ctx, "未发草稿", "", "")
             assertEquals("好呀", reply.text)
@@ -43,6 +43,7 @@ class ConversationMemoryTest {
             assertFalse(evidence.has("memory_source_ids"))
             assertFalse(sent.getJSONObject(0).getString("content").contains("memory_changes"))
             assertEquals("短句", evidence.getJSONObject("conversation_style").getString("my_style"))
+            assertFalse(evidence.getJSONObject("conversation_style").has("their_style"))
             assertTrue(turn.changes.isEmpty())
             val later = msg.copy(id = 13, time = 2000, text = "周末好无聊，不知道干嘛")
             val next = MemoryTurn(MemoryTurn.relevant(listOf(fact), listOf(later)), emptyList())
@@ -194,27 +195,19 @@ class ConversationMemoryTest {
         assertFalse(MemoryTurn.isGoodStyleSample("我的手机号是13812345678"))
     }
 
-    @Test fun styleUpdateEditsAndDeletesOwnOrPeerStyleWithoutCrossEffects() {
+    @Test fun styleUpdateEditsAndDeletesOwnStyleAndClearsLegacyPeerStyle() {
         val row = JSONObject()
             .put("ownStyle", "旧的我的口吻")
             .put("peerStyle", "旧的对方口吻")
             .put("ownSamples", JSONArray(listOf("样本1", "样本2")))
-        MemoryStorage.applyStyleUpdate(row, own = true, text = "  新的我的口吻  ")
+        MemoryStorage.applyStyleUpdate(row, text = "  新的我的口吻  ")
         assertEquals("新的我的口吻", row.getString("ownStyle"))
-        assertEquals("旧的对方口吻", row.getString("peerStyle"))
-        assertEquals(2, row.getJSONArray("ownSamples").length())
-
-        MemoryStorage.applyStyleUpdate(row, own = false, text = null)
         assertFalse(row.has("peerStyle"))
-        assertEquals("新的我的口吻", row.getString("ownStyle"))
         assertEquals(2, row.getJSONArray("ownSamples").length())
 
-        MemoryStorage.applyStyleUpdate(row, own = false, text = "手写的对方口吻")
-        assertEquals("手写的对方口吻", row.getString("peerStyle"))
-
-        MemoryStorage.applyStyleUpdate(row, own = true, text = "   ")
+        MemoryStorage.applyStyleUpdate(row, text = "   ")
         assertFalse(row.has("ownStyle"))
         assertFalse(row.has("ownSamples"))
-        assertEquals("手写的对方口吻", row.getString("peerStyle"))
+        assertFalse(row.has("peerStyle"))
     }
 }

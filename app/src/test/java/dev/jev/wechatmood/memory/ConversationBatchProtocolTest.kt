@@ -20,14 +20,14 @@ class ConversationBatchProtocolTest {
     private fun style(summary: String, vararg ids: Long) =
         JSONObject().put("summary", summary).put("ids", JSONArray(ids.toList()))
 
-    private fun answer(own: JSONObject, peer: JSONObject, vararg changes: JSONObject): String {
-        val result = JSONObject().put("my_style", own).put("their_style", peer)
+    private fun answer(own: JSONObject, vararg changes: JSONObject): String {
+        val result = JSONObject().put("my_style", own)
             .put("memory_changes", JSONArray(changes.toList()))
         return JSONObject().put("choices", JSONArray().put(JSONObject().put("finish_reason", "stop")
             .put("message", JSONObject().put("content", result.toString())))).toString()
     }
 
-    @Test fun confirmedVisibleMessagesProduceOneBatchWithTwoSeparateVoicesAndSourceBackedFacts() = runBlocking {
+    @Test fun confirmedVisibleMessagesProduceOneBatchWithOwnVoiceAndSourceBackedFacts() = runBlocking {
         val rows = listOf(row(1, false, "以后叫我小林吧。"), row(2, true, "行呀"), row(3, true, "周五七点见？"),
             row(4, false, "好啊，七点见。"), row(5, true, "没发出去", server = 0), row(6, true, "隔壁聊天", "other"))
         val events = VisibleConversationLearning.encode("friend", "小林", rows, 1000, setOf(2, 3))
@@ -39,10 +39,10 @@ class ConversationBatchProtocolTest {
             .put("text", "双方约定周五七点见").put("proposal_id", 3).put("proposal_quote", "周五七点见？")
             .put("id", 4).put("quote", "好啊，七点见。")
         MockWebServer().use { server ->
-            val body = answer(style("常用简短语气词", 2, 3), style("约定时会复述时间", 1, 4), agreement)
+            val body = answer(style("常用简短语气词", 2, 3), agreement)
             server.enqueue(MockResponse().setBody(body))
             val config = ReplySettings.fromInput(server.url("/v1").toString(), "test", "chat")
-            val payload = ConversationBatchProtocol.request(config, messages, batch.authoredOwn, emptyList(), "", "")
+            val payload = ConversationBatchProtocol.request(config, messages, batch.authoredOwn, emptyList(), "")
             val insight = ReplyHttpClient().request(config, payload, { reply ->
                 ConversationBatchProtocol.parse(reply, messages, batch.authoredOwn, emptyList())
             })
@@ -50,7 +50,6 @@ class ConversationBatchProtocolTest {
             assertEquals(3L, insight.changes.single().fact.proposal?.id)
             assertEquals("双方约定周五七点见", insight.changes.single().fact.text)
             assertEquals("常用简短语气词", insight.ownStyle)
-            assertEquals("约定时会复述时间", insight.peerStyle)
             val wire = server.takeRequest().body.readUtf8()
             assertFalse(wire.contains("没发出去"))
             assertFalse(wire.contains("隔壁聊天"))
@@ -112,10 +111,10 @@ class ConversationBatchProtocolTest {
     @Test fun cannotCountGeneratedSuggestionsOrOtherSpeakerAsStyleEvidence() {
         val messages = listOf(MemoryMessage(1, 1, "我", "我的话"), MemoryMessage(2, 2, "我", "选中的候选"),
             MemoryMessage(3, 3, "对方", "好"), MemoryMessage(4, 4, "对方", "行"))
-        val body = answer(style("误学候选", 1, 2), style("误学我的口吻", 1, 3))
-        val result = ConversationBatchProtocol.parse(body, messages, setOf(1), emptyList())
-        assertTrue(result.ownStyle.isEmpty())
-        assertTrue(result.peerStyle.isEmpty())
+        val fromSuggestion = ConversationBatchProtocol.parse(answer(style("误学候选", 1, 2)), messages, setOf(1), emptyList())
+        assertTrue(fromSuggestion.ownStyle.isEmpty())
+        val fromPeer = ConversationBatchProtocol.parse(answer(style("误学对方", 1, 3)), messages, setOf(1), emptyList())
+        assertTrue(fromPeer.ownStyle.isEmpty())
     }
 
     @Test fun preservesModelSummaryAndCapturesColloquialLifeUpdatesLikeBreakup() {
@@ -130,7 +129,7 @@ class ConversationBatchProtocolTest {
             val msg = MemoryMessage(10L + index, 1000L + index, "对方", line)
             val op = JSONObject().put("op", "keep").put("subject", "contact").put("topic", "感情状态")
                 .put("text", "刚分手，目前单身").put("quote", line).put("id", msg.id)
-            val result = ConversationBatchProtocol.parse(answer(style(""), style(""), op), listOf(msg), emptySet(), emptyList())
+            val result = ConversationBatchProtocol.parse(answer(style(""), op), listOf(msg), emptySet(), emptyList())
             val fact = result.changes.single().fact
             assertEquals(line, "感情状态", fact.topic)
             assertEquals(line, "刚分手，目前单身", fact.text)
@@ -142,13 +141,13 @@ class ConversationBatchProtocolTest {
         val truncated = MemoryMessage(7, 1000, "对方", "我对花生过敏", complete = false)
         val op = JSONObject().put("op", "keep").put("subject", "contact").put("topic", "饮食")
             .put("text", "对花生过敏").put("quote", truncated.text).put("id", truncated.id)
-        assertTrue(ConversationBatchProtocol.parse(answer(style(""), style(""), op),
+        assertTrue(ConversationBatchProtocol.parse(answer(style(""), op),
             listOf(truncated), emptySet(), emptyList()).changes.isEmpty())
 
         val secret = MemoryMessage(8, 1001, "对方", "我的验证码是 123456")
         val secretOp = JSONObject().put("op", "keep").put("subject", "contact").put("topic", "验证码")
             .put("text", "验证码123456").put("quote", secret.text).put("id", secret.id)
-        assertTrue(ConversationBatchProtocol.parse(answer(style(""), style(""), secretOp),
+        assertTrue(ConversationBatchProtocol.parse(answer(style(""), secretOp),
             listOf(secret), emptySet(), emptyList()).changes.isEmpty())
     }
 
@@ -157,7 +156,7 @@ class ConversationBatchProtocolTest {
         val reply = MemoryMessage(8, 1001, "对方", "还没呢", previousId = 7)
         val op = JSONObject().put("op", "keep").put("subject", "contact").put("topic", "报名进度")
             .put("text", "还没有报名").put("quote", reply.text).put("id", reply.id).put("question_id", 7)
-        val fact = ConversationBatchProtocol.parse(answer(style(""), style(""), op),
+        val fact = ConversationBatchProtocol.parse(answer(style(""), op),
             listOf(question, reply), emptySet(), emptyList()).changes.single().fact
         assertEquals("报名进度", fact.topic)
         assertEquals("还没有报名", fact.text)
@@ -169,14 +168,14 @@ class ConversationBatchProtocolTest {
         val oldOp = JSONObject().put("op", "keep").put("subject", "contact").put("topic", "感情状态")
             .put("text", "正在恋爱中").put("quote", old.text).put("id", old.id)
         val book = MemoryBook()
-        val first = ConversationBatchProtocol.parse(answer(style(""), style(""), oldOp), listOf(old), emptySet(), emptyList())
+        val first = ConversationBatchProtocol.parse(answer(style(""), oldOp), listOf(old), emptySet(), emptyList())
         book.apply(first.changes, listOf(old.id))
         assertEquals("正在恋爱中", book.facts.values.single().text)
 
         val breakup = MemoryMessage(9, 2000, "对方", "我们分手了")
         val nextOp = JSONObject().put("op", "keep").put("subject", "contact").put("topic", "感情状态")
             .put("text", "刚分手，目前单身").put("quote", breakup.text).put("id", breakup.id)
-        val second = ConversationBatchProtocol.parse(answer(style(""), style(""), nextOp), listOf(breakup), emptySet(), book.facts.values.toList())
+        val second = ConversationBatchProtocol.parse(answer(style(""), nextOp), listOf(breakup), emptySet(), book.facts.values.toList())
         book.apply(second.changes, listOf(breakup.id))
         assertEquals("刚分手，目前单身", book.facts.values.single().text)
         assertEquals("我们分手了", book.facts.values.single().quote)

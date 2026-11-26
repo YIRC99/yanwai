@@ -52,7 +52,7 @@
         </LinearLayout>
         <LinearLayout android:id="@+id/styles" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
-            <TextView android:id="@+id/stylesTitle" style="@style/Yanwai.Section" android:text="双方口吻" android:layout_marginTop="24dp" />
+            <TextView android:id="@+id/stylesTitle" style="@style/Yanwai.Section" android:text="我的口吻" android:layout_marginTop="24dp" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="12dp">
                 <TextView style="@style/Yanwai.SpeakerLabel" android:layout_marginTop="0dp" android:text="我的表达" />
@@ -63,19 +63,6 @@
                     android:layout_width="wrap_content" android:text="删除" android:textColor="@color/status_error" />
             </LinearLayout>
             <TextView android:id="@+id/ownStyle" style="@style/Yanwai.VoiceExcerpt"
-                android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground" />
-            <View android:id="@+id/peerDivider" style="@style/Yanwai.Hairline" />
-            <LinearLayout android:id="@+id/peerHeader" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="12dp">
-                <TextView android:id="@+id/peerLabel" style="@style/Yanwai.SpeakerLabel" android:layout_marginTop="0dp"
-                    android:text="对方的表达" android:backgroundTint="@color/reply_surface" android:textColor="@color/reply_ink" />
-                <View android:layout_width="0dp" android:layout_height="0dp" android:layout_weight="1" />
-                <com.google.android.material.button.MaterialButton android:id="@+id/editPeerStyle" style="@style/Yanwai.Button.Text"
-                    android:layout_width="wrap_content" android:text="编辑" />
-                <com.google.android.material.button.MaterialButton android:id="@+id/deletePeerStyle" style="@style/Yanwai.Button.Text"
-                    android:layout_width="wrap_content" android:text="删除" android:textColor="@color/status_error" />
-            </LinearLayout>
-            <TextView android:id="@+id/peerStyle" style="@style/Yanwai.VoiceExcerpt"
                 android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground" />
         </LinearLayout>
     </LinearLayout>

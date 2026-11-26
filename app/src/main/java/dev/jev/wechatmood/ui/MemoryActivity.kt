@@ -68,7 +68,7 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
                         person.hasSupplement -> "有待补充的回复"
                         !person.captureEnabled -> "记录已关闭"
                         showProfile -> "${person.book.facts.size} 条档案记录"
-                        person.ownStyle.isNotBlank() || person.peerStyle.isNotBlank() -> "已整理口吻"
+                        person.ownStyle.isNotBlank() -> "已整理口吻"
                         else -> "口吻待积累"
                     }
                 }
@@ -139,14 +139,10 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             change { MemoryStorage.setCapture(this, contact.key, enable) }
         }
         header.flush.setOnClickListener { current?.let { person -> change { ContactLearning.flush(this, person.key) } } }
-        val editOwn = View.OnClickListener { current?.let { editStyle(it, own = true) } }
-        val editPeer = View.OnClickListener { current?.let { editStyle(it, own = false) } }
+        val editOwn = View.OnClickListener { current?.let { editStyle(it) } }
         header.editOwnStyle.setOnClickListener(editOwn)
         header.ownStyle.setOnClickListener(editOwn)
-        header.deleteOwnStyle.setOnClickListener { current?.let { deleteStyle(it, own = true) } }
-        header.editPeerStyle.setOnClickListener(editPeer)
-        header.peerStyle.setOnClickListener(editPeer)
-        header.deletePeerStyle.setOnClickListener { current?.let { deleteStyle(it, own = false) } }
+        header.deleteOwnStyle.setOnClickListener { current?.let { deleteStyle(it) } }
     }
 
     private var draggingThreshold = false
@@ -249,14 +245,9 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
                 header.notice.isVisible = enabled && contact.notice.isNotBlank()
                 header.flush.isVisible = enabled && (contact.pending > 0 || contact.hasSupplement)
                 header.flush.isEnabled = contact.status != "正在整理"
-                header.stylesTitle.text = if (contact.group) "会话口吻" else "双方口吻"
-                header.peerHeader.isVisible = !contact.group
-                header.peerStyle.isVisible = !contact.group
-                header.peerDivider.isVisible = !contact.group
+                header.stylesTitle.text = "我的口吻"
                 header.ownStyle.text = contact.ownStyle.ifBlank { "还在积累你的表达习惯，点「编辑」可直接手写" }
-                header.peerStyle.text = contact.peerStyle.ifBlank { "还在积累对方的表达习惯，点「编辑」可直接手写" }
                 header.deleteOwnStyle.isVisible = contact.ownStyle.isNotBlank()
-                header.deletePeerStyle.isVisible = !contact.group && contact.peerStyle.isNotBlank()
             }
             facts = if (showProfile) contact?.book?.facts?.values?.sortedByDescending { it.time }.orEmpty() else emptyList()
             header.listTitle.isVisible = contact == null || showProfile
@@ -298,10 +289,7 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             }.setNegativeButton("关闭", null).show()
     }
 
-    private fun editStyle(contact: MemoryStorage.Contact, own: Boolean) {
-        val currentText = if (own) contact.ownStyle else contact.peerStyle
-        val title = if (own) "编辑我的表达" else "编辑对方的表达"
-        val hint = if (own) "写下你在这段聊天里的句长、标点习惯、常用词或语气" else "写下对方在这段聊天里的说话方式"
+    private fun editStyle(contact: MemoryStorage.Contact) {
         val dp = resources.displayMetrics.density
         val padH = (20 * dp).toInt()
         val padV = (12 * dp).toInt()
@@ -310,30 +298,28 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             minLines = 3
             maxLines = 8
             isSingleLine = false
-            this.hint = hint
-            setText(currentText)
+            hint = "写下你在这段聊天里的句长、标点习惯、常用词或语气"
+            setText(contact.ownStyle)
             setSelection(length())
         }
         val box = android.widget.FrameLayout(this).apply {
             setPadding(padH, padV, padH, 0)
             addView(input)
         }
-        MaterialAlertDialogBuilder(this).setTitle(title).setView(box)
+        MaterialAlertDialogBuilder(this).setTitle("编辑我的表达").setView(box)
             .setNegativeButton("取消", null)
             .setPositiveButton("保存") { _, _ ->
                 val next = input.text.toString().trim().takeIf { it.isNotEmpty() }
-                change { MemoryStorage.updateStyle(this, contact.key, own, next) }
+                change { MemoryStorage.updateStyle(this, contact.key, next) }
             }.show()
     }
 
-    private fun deleteStyle(contact: MemoryStorage.Contact, own: Boolean) {
-        val title = if (own) "删除我的表达？" else "删除对方的表达？"
-        val message = if (own) "会清空当前会话已记录的「我的表达」和本人原话范本，后续可重新积累或手动填写。"
-        else "会清空当前会话已记录的「对方的表达」，后续可重新积累或手动填写。"
-        MaterialAlertDialogBuilder(this).setTitle(title).setMessage(message)
+    private fun deleteStyle(contact: MemoryStorage.Contact) {
+        MaterialAlertDialogBuilder(this).setTitle("删除我的表达？")
+            .setMessage("会清空当前会话已记录的「我的表达」和本人原话范本，后续可重新积累或手动填写。")
             .setNegativeButton("取消", null)
             .setPositiveButton("删除") { _, _ ->
-                change { MemoryStorage.updateStyle(this, contact.key, own, null) }
+                change { MemoryStorage.updateStyle(this, contact.key, null) }
             }.show()
     }
 
