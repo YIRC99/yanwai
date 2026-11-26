@@ -8,7 +8,7 @@
             android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp"
             android:textColor="@color/text_primary" android:textSize="17sp" android:saveEnabled="false"
             android:fontFamily="sans-serif-medium" android:text="随聊天积累" />
-        <TextView style="@style/Yanwai.Body" android:text="口吻和用户档案共用此设置。每位联系人单独计数，达到设定条数后，已发文字与相邻来信会交给回复模型整理。" />
+        <TextView style="@style/Yanwai.Body" android:text="口吻和用户档案共用此设置。在联系人详情中选择要记录的会话，达到设定条数后由回复模型整理。" />
         <View style="@style/Yanwai.Hairline" android:layout_marginVertical="16dp" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical">
@@ -28,6 +28,9 @@
     <LinearLayout android:id="@+id/profile" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:visibility="gone">
         <TextView android:id="@+id/account" style="@style/Yanwai.Caption" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/contactCapture"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
+            android:text="记录此会话的新消息" android:textColor="@color/text_primary" android:saveEnabled="false" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="10dp" android:padding="16dp" android:orientation="vertical" android:background="@drawable/surface_panel">
             <TextView android:id="@+id/count" style="@style/Yanwai.Body" android:textColor="@color/text_primary"

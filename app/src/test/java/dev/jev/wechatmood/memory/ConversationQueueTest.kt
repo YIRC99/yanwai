@@ -12,6 +12,19 @@ class ConversationQueueTest {
     private fun peer(id: Long) = MemoryMessage(id, id * 1000, "对方", "回应$id")
     private val firstTwenty = (1L..20L).map { sample(it) }
 
+    @Test fun conversationCaptureRequiresGlobalConsentAndHonorsEachContactsStartTime() {
+        val existing = JSONObject()
+        val paused = JSONObject().put("captureSince", -250L)
+        val firstSeen = JSONObject().put("captureSince", 0)
+        val enabled = JSONObject().put("captureSince", 300L)
+        assertEquals(100L, MemoryStorage.captureSince(100L, existing))
+        assertEquals(0L, MemoryStorage.captureSince(100L, firstSeen))
+        assertEquals(0L, MemoryStorage.captureSince(100L, paused))
+        assertEquals(0L, MemoryStorage.captureSince(0L, enabled))
+        assertEquals(300L, MemoryStorage.captureSince(100L, enabled))
+        assertEquals(400L, MemoryStorage.captureSince(400L, enabled))
+    }
+
     @Test fun pendingDetailsShowAllMessagesOnceEvenAcrossBatchBoundaries() {
         val shared = peer(2)
         val queue = ConversationQueue(pending = listOf(sample(3, before = shared), sample(1, after = shared)) +

@@ -61,14 +61,18 @@ object ContactLearning {
     fun dispatch(ctx: Context, uid: Int, method: String, account: String?, extras: Bundle?): Bundle =
         synchronized(MemoryStorage) {
             require(method == "conversation_state" || method == "conversation_collect")
-            val since = MemoryStorage.since(ctx)
-            if (since == 0L) return@synchronized state(0, 0, false)
+            val globalSince = MemoryStorage.since(ctx)
+            if (globalSince == 0L) return@synchronized state(0, 0, false)
             val args = requireNotNull(extras)
             val talker = requireNotNull(args.getString("talker"))
             require(!talker.startsWith("gh_") && talker !in setOf("filehelper", "weixin", "fmessage", "newsapp"))
             val key = MemoryStorage.key(uid, account, talker)
             val row = MemoryStorage.row(ctx, key) ?: JSONObject().put("talker", talker)
                 .put("account", AnalysisCacheKey.digest(uid.toString(), requireNotNull(account)).take(8))
+                .put("name", args.getString("name").orEmpty().take(64)).put("captureSince", 0)
+                .also { MemoryStorage.save(ctx, key, it) }
+            val since = MemoryStorage.captureSince(globalSince, row)
+            if (since == 0L) return@synchronized state(0, 0, false)
             var queue = ConversationQueue.read(row.optJSONObject("learning"))
             if (method == "conversation_collect") {
                 val until = args.getLong("until", -1)
@@ -92,7 +96,7 @@ object ContactLearning {
                     queue = next
                 }
             }
-            startIfReady(ctx.applicationContext, key, since, queue)
+            startIfReady(ctx.applicationContext, key, globalSince, queue)
             state(since, queue.cursor, true)
         }
 

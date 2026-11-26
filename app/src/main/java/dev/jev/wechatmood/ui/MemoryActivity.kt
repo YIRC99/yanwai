@@ -66,6 +66,7 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
                     when {
                         person.pending > 0 -> "待整理 ${person.pending} 条"
                         person.hasSupplement -> "有待补充的回复"
+                        !person.captureEnabled -> "记录已关闭"
                         showProfile -> "${person.book.facts.size} 条档案记录"
                         person.ownStyle.isNotBlank() || person.peerStyle.isNotBlank() -> "已整理口吻"
                         else -> "口吻待积累"
@@ -104,7 +105,7 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             header.enabledSwitch.isChecked = !enable
             MaterialAlertDialogBuilder(this)
                 .setTitle(if (enable) "开启随聊天积累？" else "关闭随聊天积累？")
-                .setMessage(if (enable) "从现在起，言外会在你打开的微信私聊中，把已发文字和相邻来信暂存在本机。各账号、各联系人分别计数，每满 ${ContactLearning.threshold(this)} 条，把相关对话交给当前配置的回复模型。整理出的口吻和用户档案会用于之后的分析与回复。"
+                .setMessage(if (enable) "在打开的微信私聊中，已开启记录的联系人会暂存已发文字和相邻来信。新联系人需要在详情中打开「记录此会话的新消息」。每满 ${ContactLearning.threshold(this)} 条，由回复模型整理口吻和档案。"
                     else "待整理原文将清除，聊天时停止使用已学内容。已有记录仍可在「口吻」和「用户档案」中查看。")
                 .setNegativeButton("取消", null).setPositiveButton(if (enable) "开启" else "关闭积累") { _, _ ->
                     change {
@@ -131,6 +132,12 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             else edit("联系人备注", contact.label, 64) { MemoryStorage.rename(this, contact.key, it) }
         }
         header.count.setOnClickListener { current?.let { PendingMessagesDialog.open(supportFragmentManager, it.key) } }
+        header.contactCapture.setOnClickListener {
+            val contact = current ?: return@setOnClickListener
+            val enable = header.contactCapture.isChecked
+            header.contactCapture.isEnabled = false
+            change { MemoryStorage.setCapture(this, contact.key, enable) }
+        }
         header.flush.setOnClickListener { current?.let { person -> change { ContactLearning.flush(this, person.key) } } }
     }
 
@@ -207,6 +214,8 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             if (!draggingThreshold) header.thresholdSlider.value = threshold.toFloat()
             if (contact != null) {
                 header.account.text = "微信账号 · " + contact.account
+                header.contactCapture.isChecked = enabled && contact.captureEnabled
+                header.contactCapture.isEnabled = enabled
                 header.count.text = when {
                     contact.pending == 0 && contact.hasSupplement -> "待整理 · 有待补充的回复"
                     contact.pending <= threshold -> "待整理  ${contact.pending} / $threshold 条"
@@ -233,7 +242,7 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             header.empty.isVisible = rows.count == 0 && header.listTitle.isVisible
             header.empty.text = when {
                 contact != null -> "还没有整理出这位联系人的近况、打算、偏好或约定。"
-                enabled -> "在微信私聊发出文字后，回来就能看到这位联系人的积累进度。"
+                enabled -> "打开有文字消息的微信私聊后，可在这里选择联系人并开启记录。"
                 else -> "开启积累后，新的聊天记录会按联系人出现在这里。"
             }
             val changedPage = displayed && displayedContact != selected

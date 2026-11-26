@@ -50,6 +50,20 @@ object MemoryStorage {
     }
     internal fun book(row: JSONObject) = MemoryBook.read(row.optString("book").takeIf { it.isNotEmpty() })
 
+    // Existing contacts inherit the original global start time. New contacts opt in individually.
+    internal fun captureSince(globalSince: Long, row: JSONObject): Long {
+        val local = row.optLong("captureSince", globalSince)
+        return if (globalSince > 0 && local > 0) maxOf(globalSince, local) else 0
+    }
+
+    @Synchronized fun setCapture(ctx: Context, key: String, enabled: Boolean) {
+        val row = row(ctx, key) ?: return
+        val global = since(ctx)
+        if (global == 0L || (captureSince(global, row) > 0) == enabled) return
+        val start = maxOf(System.currentTimeMillis(), global + 1, kotlin.math.abs(row.optLong("captureSince")) + 1)
+        save(ctx, key, row.put("captureSince", if (enabled) start else -start))
+    }
+
     internal fun pendingDetails(ctx: Context, key: String): List<PendingDetail> {
         val learning = row(ctx, key)?.optJSONObject("learning") ?: return emptyList()
         return ConversationQueue.read(learning).pendingDetails()
@@ -57,7 +71,7 @@ object MemoryStorage {
 
     data class Contact(val key: String, val label: String, val account: String, val book: MemoryBook,
         val pending: Int, val ownStyle: String, val peerStyle: String, val status: String,
-        val lastOrganized: Long, val hasSupplement: Boolean)
+        val lastOrganized: Long, val hasSupplement: Boolean, val captureEnabled: Boolean)
 
     fun contacts(ctx: Context): List<Contact> = prefs(ctx).all.mapNotNull { (key, value) ->
         if (!key.startsWith("book.") || value !is String) return@mapNotNull null
@@ -70,10 +84,10 @@ object MemoryStorage {
         val supplements = learning?.optJSONArray("supplement")?.length() ?: 0
         val lastOrganized = row.optLong("lastOrganized")
         if (book.facts.isEmpty() && pending == 0 && own.isBlank() && peer.isBlank() && supplements == 0 &&
-            lastOrganized == 0L) return@mapNotNull null
+            lastOrganized == 0L && !row.has("captureSince")) return@mapNotNull null
         val label = row.optString("alias").ifBlank { row.optString("name").ifBlank { row.getString("talker") } }
         val contact = Contact(key, label, row.getString("account"), book, pending, own, peer,
-            learning?.optString("status").orEmpty(), lastOrganized, supplements > 0)
+            learning?.optString("status").orEmpty(), lastOrganized, supplements > 0, row.optLong("captureSince", 1) > 0)
         contact to maxOf(row.optLong("updated"), book.facts.values.maxOfOrNull { it.time } ?: 0)
     }.sortedByDescending { it.second }.map { it.first }
 

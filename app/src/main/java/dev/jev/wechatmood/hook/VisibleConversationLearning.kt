@@ -23,7 +23,7 @@ internal object VisibleConversationLearning {
 
     fun observe(context: Context, talker: String, rows: List<Row>) {
         val now = SystemClock.elapsedRealtime()
-        if (rows.none { sentText(it.message, talker) }) return
+        if (rows.none { visibleText(it.message, talker) }) return
         // A stable page needs occasional retry for a setting change or a failed bridge call.
         if (rows == lastPage && now - lastAttempt < 15_000) return
         lastPage = rows
@@ -37,15 +37,19 @@ internal object VisibleConversationLearning {
 
     fun leave() { lastPage = emptyList() }
 
+    private fun visibleText(message: MessageMetadata, talker: String) =
+        message.talker == talker && message.type == 1 && message.messageId > 0 && message.content.isNotBlank() &&
+            (message.isSend == 0 || (message.isSend == 1 && message.serverId != 0L))
+
     private fun sentText(message: MessageMetadata, talker: String) =
-        message.talker == talker && message.type == 1 && message.isSend == 1 && message.serverId != 0L &&
-            message.messageId > 0 && message.content.isNotBlank()
+        message.isSend == 1 && visibleText(message, talker)
 
     private fun collect(ctx: Context, talker: String, rows: List<Row>) {
-        val anchor = rows.lastOrNull { sentText(it.message, talker) }?.message ?: return
+        val anchor = rows.lastOrNull { visibleText(it.message, talker) }?.message ?: return
         val account = ReplyDatabaseHistory.replyAccount(ReplyContext(talker, emptyList(),
             historyAnchor = ReplyHistoryAnchor.from(anchor))) ?: return
-        val args = Bundle().apply { putString("talker", talker) }
+        val name = ReplyDatabaseHistory.contactLabel(account, talker).orEmpty()
+        val args = Bundle().apply { putString("talker", talker); putString("name", name) }
         val state = SettingsTransport.call(ctx, "conversation_state", account, args) ?: return
         val since = state.getLong("since")
         if (since <= 0) return
@@ -56,7 +60,6 @@ internal object VisibleConversationLearning {
             ReplyMessage(m.messageId, "我", m.createdAt, m.content, ownPlainText = true)
         }))
         val authored = page.messages.filter { VoiceTurns.isAuthored(page, it) }.map { it.id }.toSet()
-        val name = ReplyDatabaseHistory.contactLabel(account, talker).orEmpty()
         val data = encode(talker, name, rows, since, authored)
         args.putLong("since", since)
         args.putLong("from", from)

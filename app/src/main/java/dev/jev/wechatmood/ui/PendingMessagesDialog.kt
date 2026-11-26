@@ -3,6 +3,7 @@ package dev.jev.wechatmood.ui
 import android.app.Dialog
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -14,6 +15,7 @@ import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import dev.jev.wechatmood.R
 import dev.jev.wechatmood.databinding.PendingMessageRowBinding
 import dev.jev.wechatmood.memory.MemoryStorage
 import dev.jev.wechatmood.memory.PendingDetail
@@ -53,9 +55,16 @@ class PendingMessagesDialog : DialogFragment(), SharedPreferences.OnSharedPrefer
             val detail = getItem(position)
             row.source.isVisible = detail != null
             if (detail == null) {
+                row.root.gravity = Gravity.CENTER_HORIZONTAL
+                row.body.setBackgroundResource(0)
                 row.body.text = if (details == null) "正在读取…" else "当前没有待整理的消息"
             } else {
                 val message = detail.message
+                val own = message.speaker == "我"
+                row.root.gravity = if (own) Gravity.RIGHT else Gravity.LEFT
+                row.body.setBackgroundResource(if (own) R.drawable.pending_bubble_own else R.drawable.pending_bubble_peer)
+                val width = parent.width - parent.paddingLeft - parent.paddingRight - row.root.paddingLeft - row.root.paddingRight
+                if (width > 0) row.body.maxWidth = (width * 0.85f).toInt()
                 row.source.text = buildString {
                     append(message.speaker).append(" · ").append(dates.format(Date(message.time)))
                     if (detail.supplementalReply) append(" · 待补充的回复")
