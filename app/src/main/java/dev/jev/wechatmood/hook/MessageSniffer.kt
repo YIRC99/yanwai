@@ -499,13 +499,20 @@ object MessageSniffer {
             displayedTalker = talker
         }
         if (activity.hasWindowFocus() && ModulePrefs.analysisSettings()?.conversationLearning == true && talker != null &&
-            !talker.endsWith("@chatroom") && !talker.startsWith("gh_") &&
+            !talker.startsWith("gh_") &&
             talker !in setOf("filehelper", "weixin", "fmessage", "newsapp")) {
             val visible = records.filter { (view, row) ->
                 row.metadata?.talker == talker && row.position >= 0 && visibleLearningRow(view, row, root)
             }.distinctBy { it.second.position }.sortedBy { it.second.position }
             val page = visible.map { (_, row) -> VisibleConversationLearning.Row(row.position, requireNotNull(row.metadata)) }
-            VisibleConversationLearning.observe(activity, talker, page) {
+            VisibleConversationLearning.observe(activity, talker, page, captureImages = { ids ->
+                visible.mapNotNull { (view, row) ->
+                    val message = row.metadata ?: return@mapNotNull null
+                    if (message.messageId !in ids || message.type != 3 || !visibleLearningRow(view, row, root))
+                        return@mapNotNull null
+                    MediaImage.captureVisible(view)?.let { message.messageId to it }
+                }.toMap()
+            }) {
                 active.get() === activity && !activity.isFinishing && !activity.isDestroyed &&
                     activity.hasWindowFocus() && displayedTalker == talker &&
                     visible.all { (view, row) -> visibleLearningRow(view, row, root) }

@@ -11,6 +11,135 @@ class ConversationQueueTest {
         authored, before, after)
     private fun peer(id: Long) = MemoryMessage(id, id * 1000, "对方", "回应$id")
     private val firstTwenty = (1L..20L).map { sample(it) }
+    private val imageToken = "ab".repeat(32)
+    private fun flatJson(id: Long, speaker: String = "对方", kind: String = "text",
+        previousId: Long = 0, time: Long = id * 1000, observedAt: Long = 100_000) = JSONObject()
+        .put("id", id).put("time", time).put("speaker", speaker).put("text", if (kind == "image") "图片" else "消息$id")
+        .put("kind", kind).put("previousId", previousId).put("observedAt", observedAt).put("authored", true)
+        .apply { if (kind == "image") put("image", imageToken) }
+    private fun flat(id: Long, speaker: String = "对方", kind: String = "text", previousId: Long = 0) =
+        requireNotNull(ContactSample.read(flatJson(id, speaker, kind, previousId), 1))
+
+    @Test fun flatIncomingOutgoingGroupAndImagesRoundTripWithTheirOriginalEvidence() {
+        val rows = listOf(flat(1, "对方"), flat(2, "我", previousId = 1),
+            flat(3, "群成员 · 小青", "image", 2), flat(4, "群成员", previousId = 3),
+            flat(5, "我", "image", 4))
+        val original = ConversationQueue().append(5, rows)
+        val restored = ConversationQueue.read(JSONObject(original.json().toString()))
+        assertEquals(original, restored)
+        assertEquals(5, restored.pending.size)
+        val batch = restored.batch()
+        assertEquals(listOf("对方", "我", "群成员 · 小青", "群成员", "我"), batch.messages().map { it.speaker })
+        assertEquals(listOf(0L, 1L, 2L, 3L, 4L), batch.messages().map { it.previousId })
+        assertEquals(listOf(null, null, imageToken, null, imageToken), batch.messages().map { it.image })
+        assertEquals(setOf(2L, 5L), batch.authoredOwn)
+        assertEquals(listOf("text", "text", "image", "text", "image"), restored.pending.map { it.json().getString("kind") })
+        assertTrue(restored.pending.all { it.json().getLong("observedAt") == 100_000L })
+    }
+
+    @Test fun flatRowsUseObservationConsentWhileRetainingOriginalMessageTime() {
+        val visibleOldMessage = flatJson(7, time = 1000, observedAt = 6000)
+        val accepted = requireNotNull(ContactSample.read(visibleOldMessage, 5000))
+        assertEquals(1000L, accepted.sent.time)
+        assertNotNull(ContactSample.read(visibleOldMessage, 6000))
+        assertNull(ContactSample.read(visibleOldMessage, 6001))
+        assertNull(ContactSample.read(flatJson(7, observedAt = 0), 1))
+        assertNull(ContactSample.read(flatJson(7, time = 0), 1))
+        assertNull(ContactSample.read(flatJson(7, time = -1), 1))
+        assertNull(ContactSample.read(flatJson(7).apply { remove("observedAt") }, 1))
+        val legacy = sample(7).json()
+        assertNotNull(ContactSample.read(legacy, 7000))
+        assertNull(ContactSample.read(legacy, 7001))
+    }
+
+    @Test fun flatMediaAcceptsOnlyLocalImageTokensAndNeverTreatsVideoAsText() {
+        for (invalid in listOf("", "token7", "A".repeat(64), "a".repeat(63), "../" + "a".repeat(64),
+            "https://example.org/image.png", "data:image/png;base64,AAAA")) {
+            assertNull(ContactSample.read(flatJson(7, kind = "image").put("image", invalid), 1))
+        }
+        assertNull(ContactSample.read(flatJson(7, kind = "image").apply { remove("image") }, 1))
+        assertNull(ContactSample.read(flatJson(7, kind = "video"), 1))
+        assertNull(ContactSample.read(flatJson(7, kind = "audio"), 1))
+        assertNull(ContactSample.read(flatJson(7, kind = ""), 1))
+        assertNull(requireNotNull(ContactSample.read(flatJson(7).put("image", imageToken), 1)).sent.image)
+    }
+
+    @Test fun flatRowsKeepOnlyProvenEarlierLinksAndDoNotInventNeighbors() {
+        val row = flatJson(7, previousId = 5).put("before", peer(6).let {
+            JSONObject().put("id", it.id).put("time", it.time).put("speaker", it.speaker).put("text", it.text)
+        })
+        val parsed = requireNotNull(ContactSample.read(row, 1))
+        assertNull(parsed.before)
+        assertNull(parsed.after)
+        assertEquals(5L, ContactBatch(listOf(parsed), emptyList()).messages().single().previousId)
+        for (invalid in listOf(-1L, 7L, 8L)) {
+            assertEquals(0L, requireNotNull(ContactSample.read(flatJson(7, previousId = invalid), 1)).sent.previousId)
+        }
+        val unlinked = flat(8)
+        assertEquals(0L, ContactBatch(listOf(parsed, unlinked), emptyList()).messages().last().previousId)
+        assertNull(ContactSample.read(flatJson(7, speaker = "旁观者"), 1))
+        assertNull(ContactSample.read(flatJson(7, speaker = "群成员 · "), 1))
+    }
+
+    @Test fun flatBatchesCountEveryUniqueReceivedOrSentMessageAndSortByOriginalTime() {
+        val rows = (1L..20L).map { flat(it, if (it % 2L == 0L) "我" else "对方") }
+        val queued = ConversationQueue().append(20, rows + rows)
+        assertEquals(20, queued.pending.size)
+        assertTrue(queued.ready(0))
+        val order = listOf(flatJson(9, time = 2000, observedAt = 6000), flatJson(8, time = 1000, observedAt = 7000))
+            .map { requireNotNull(ContactSample.read(it, 5000)) }
+        assertEquals(listOf(8L, 9L), ContactBatch(order, emptyList()).messages().map { it.id })
+        val done = ConversationQueue.read(queued.finished(queued.batch()).json())
+        assertTrue(done.pending.isEmpty())
+        assertTrue(done.receipts.values.all { it == 0L })
+        assertEquals(done, done.append(20, rows))
+    }
+
+    @Test fun flatReplayOfLegacyNeighborsDoesNotQueueDuplicateEvidenceDuringOrAfterProcessing() {
+        val legacy = sample(3, before = peer(2), after = peer(4))
+        val queued = ConversationQueue().append(4, listOf(legacy))
+        val batch = queued.batch()
+        val arrived = queued.append(5, listOf(flat(2), flat(4), flat(5)))
+        assertEquals(listOf(3L, 5L), arrived.pending.map { it.sent.id })
+        assertEquals(listOf(2L, 3L, 4L, 5L), arrived.pendingDetails().map { it.message.id })
+        val done = ConversationQueue.read(arrived.finished(batch).json())
+        assertEquals(listOf(5L), done.pending.map { it.sent.id })
+        assertEquals(done, done.append(5, listOf(flat(2), flat(3, "我"), flat(4), flat(5))))
+    }
+
+    @Test fun processedLegacySupplementNeighborsCannotReenterAsFlatMessages() {
+        val legacy = sample(3)
+        val done = ConversationQueue().append(3, listOf(legacy)).finished(ContactBatch(listOf(legacy), emptyList()))
+        val supplemented = done.append(3, listOf(legacy.copy(after = peer(4))))
+        assertEquals(supplemented, supplemented.append(3, listOf(flat(3, "我"))))
+        val replay = supplemented.append(4, listOf(flat(4)))
+        assertTrue(replay.pending.isEmpty())
+        assertEquals(1, replay.supplement.size)
+        val finished = ConversationQueue.read(replay.finished(replay.batch()).json())
+        assertEquals(finished, finished.append(4, listOf(flat(3, "我"), flat(4))))
+    }
+
+    @Test fun flatRowsNeverAcquireLegacyLateNeighborsBeforeOrAfterFinish() {
+        val original = flat(3, "我")
+        val ready = ConversationQueue().append(3, listOf(original))
+        val legacyReplay = sample(3, after = peer(4)).let { it.copy(sent = original.sent) }
+        assertEquals(ready, ready.append(3, listOf(legacyReplay)))
+        val done = ready.finished(ready.batch())
+        assertEquals(done, done.append(3, listOf(legacyReplay)))
+        val received = done.append(4, listOf(flat(4)))
+        assertEquals(listOf(4L), received.pending.map { it.sent.id })
+        assertTrue(received.supplement.isEmpty())
+    }
+
+    @Test fun flatMessageAlreadyPendingPreventsDuplicateLegacyLateSupplement() {
+        val legacy = sample(3)
+        val done = ConversationQueue().append(3, listOf(legacy)).finished(ContactBatch(listOf(legacy), emptyList()))
+        val queued = done.append(4, listOf(flat(4)))
+        val replay = queued.append(4, listOf(legacy.copy(after = peer(4))))
+        assertEquals(listOf(4L), replay.pending.map { it.sent.id })
+        assertTrue(replay.supplement.isEmpty())
+        assertEquals(0L, replay.receipts[3])
+    }
 
     @Test fun conversationCaptureRequiresGlobalConsentAndHonorsEachContactsStartTime() {
         val existing = JSONObject()

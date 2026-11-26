@@ -36,10 +36,18 @@ object MemoryStorage {
             }
         }
         check(edit.commit())
-        if (!value) ContactLearning.cancelAll(ctx)
+        if (!value) {
+            ContactLearning.cancelAll(ctx)
+            prefs.all.keys.filter { it.startsWith("book.") }.forEach { MemoryImages.prune(ctx, it, ConversationQueue()) }
+        }
     }
 
     internal fun key(uid: Int, account: String?, talker: String?): String {
+        if (talker?.endsWith("@chatroom") == true) {
+            require(account != null && account.matches(Regex("[a-f0-9]{64}")))
+            require(talker.matches(Regex("[A-Za-z0-9_@.\\-]{1,256}")))
+            return "book." + AnalysisCacheKey.digest(uid.toString(), "memory-group", account, talker)
+        }
         val contact = requireNotNull(ReplyContactKey.of(account, talker))
         return "book." + AnalysisCacheKey.digest(uid.toString(), contact.value)
     }
@@ -71,7 +79,8 @@ object MemoryStorage {
 
     data class Contact(val key: String, val label: String, val account: String, val book: MemoryBook,
         val pending: Int, val ownStyle: String, val peerStyle: String, val status: String,
-        val lastOrganized: Long, val hasSupplement: Boolean, val captureEnabled: Boolean)
+        val lastOrganized: Long, val hasSupplement: Boolean, val captureEnabled: Boolean,
+        val group: Boolean = false, val notice: String = "")
 
     fun contacts(ctx: Context): List<Contact> = prefs(ctx).all.mapNotNull { (key, value) ->
         if (!key.startsWith("book.") || value !is String) return@mapNotNull null
@@ -87,7 +96,8 @@ object MemoryStorage {
             lastOrganized == 0L && !row.has("captureSince")) return@mapNotNull null
         val label = row.optString("alias").ifBlank { row.optString("name").ifBlank { row.getString("talker") } }
         val contact = Contact(key, label, row.getString("account"), book, pending, own, peer,
-            learning?.optString("status").orEmpty(), lastOrganized, supplements > 0, row.optLong("captureSince", 1) > 0)
+            learning?.optString("status").orEmpty(), lastOrganized, supplements > 0, row.optLong("captureSince", 1) > 0,
+            row.optString("talker").endsWith("@chatroom"), row.optString("lastNotice"))
         contact to maxOf(row.optLong("updated"), book.facts.values.maxOfOrNull { it.time } ?: 0)
     }.sortedByDescending { it.second }.map { it.first }
 

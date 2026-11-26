@@ -15,7 +15,8 @@ internal data class ContactModelRequest(val batch: ContactBatch, val messages: L
         private const val MAX_BATCH_IMAGE_CHARS = 600_000
         private val imageHeaders = setOf("data:image/jpeg;base64", "data:image/png;base64", "data:image/webp;base64")
         fun prepare(config: ReplySettings, candidates: ContactBatch, facts: List<MemoryFact>,
-            own: String, peer: String, imageLoader: (String) -> String? = { null }): ContactModelRequest {
+            own: String, peer: String, includeImages: Boolean = true,
+            imageLoader: (String) -> String? = { null }): ContactModelRequest {
             val relevant = MemoryTurn.relevant(facts, candidates.messages())
             val ordered = (relevant + facts.sortedByDescending { it.time }).distinctBy { it.key }
             var left = 2000
@@ -33,14 +34,21 @@ internal data class ContactModelRequest(val batch: ContactBatch, val messages: L
             }
             fun payload(batch: ContactBatch, messages: List<MemoryMessage>, imageData: (String) -> String) =
                 ConversationBatchProtocol.request(config, messages, batch.authoredOwn, known, own, peer, imageData)
+            fun submitted(batch: ContactBatch): List<MemoryMessage> {
+                val messages = batch.messages()
+                if (includeImages) return messages
+                val texts = messages.filter { it.image == null }
+                val ids = texts.map { it.id }.toSet()
+                return texts.map { if (it.previousId in ids) it else it.copy(previousId = 0) }
+            }
             // Empty image_url values measure the actual escaped JSON overhead without charging pixels as text.
             val batch = candidates.fitting { candidate ->
-                val messages = candidate.messages()
+                val messages = submitted(candidate)
                 val tokens = messages.mapNotNull { it.image }
                 tokens.size <= MAX_IMAGES && payload(candidate, messages) { "" }.toString().length <= MAX_CHARS &&
                     tokens.sumOf { load(it)?.length ?: return@fitting false } <= MAX_BATCH_IMAGE_CHARS
             }
-            var messages = batch.messages()
+            var messages = submitted(batch)
             // One row with many escaped characters can itself be oversized.
             while (payload(batch, messages) { "" }.toString().length > MAX_CHARS) {
                 val longest = messages.maxOf { it.text.length }

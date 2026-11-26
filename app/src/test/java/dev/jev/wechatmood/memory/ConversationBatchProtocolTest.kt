@@ -32,8 +32,8 @@ class ConversationBatchProtocolTest {
             row(4, false, "好啊，七点见。"), row(5, true, "没发出去", server = 0), row(6, true, "隔壁聊天", "other"))
         val events = VisibleConversationLearning.encode("friend", "小林", rows, 1000, setOf(2, 3))
         val samples = events.objects().map { ContactSample.read(it, 1000)!! }
-        assertEquals(listOf(2L, 3L), samples.map { it.sent.id })
-        val batch = ConversationQueue().append(3L, samples).flush().batch()
+        assertEquals(listOf(1L, 2L, 3L, 4L), samples.map { it.sent.id })
+        val batch = ConversationQueue().append(4L, samples).flush().batch()
         val messages = batch.messages()
         val agreement = JSONObject().put("op", "keep").put("subject", "shared").put("topic", "周五见面")
             .put("text", "双方约定周五见").put("proposal_id", 3).put("proposal_quote", "周五七点见？")
@@ -56,6 +56,58 @@ class ConversationBatchProtocolTest {
             assertTrue(ConversationBatchProtocol.parse(body, messages.map { it.copy(previousId = 0) },
                 batch.authoredOwn, emptyList()).changes.isEmpty())
         }
+    }
+
+    @Test fun visibleOldIncomingTextUsesObservationTimeWithoutRewritingMessageTime() {
+        val events = VisibleConversationLearning.encode("friend", "小林",
+            listOf(row(1, false, "以前发的，现在才看到")), 50_000, emptySet(), observedAt = 60_000)
+        val message = events.getJSONObject(0)
+        assertEquals(1000L, message.getLong("time"))
+        assertEquals(60_000L, message.getLong("observedAt"))
+        assertEquals("对方", message.getString("speaker"))
+        assertEquals("text", message.getString("kind"))
+        assertFalse(message.getBoolean("authored"))
+        assertEquals(0, VisibleConversationLearning.encode("friend", "小林",
+            listOf(row(1, false, "开启前已离开屏幕")), 50_000, emptySet(), observedAt = 49_999).length())
+    }
+
+    @Test fun imagesRequireRealBoundedPixelsAndVideoNeverBecomesAnImage() {
+        val image = "data:image/jpeg;base64,/9j/AA=="
+        val rows = listOf(
+            row(1, false, "" ).let { it.copy(message = it.message.copy(type = 3), image = image) },
+            row(2, true, "").let { it.copy(message = it.message.copy(type = 3), image = image) },
+            row(3, false, "").let { it.copy(message = it.message.copy(type = 3)) },
+            row(4, false, "").let { it.copy(message = it.message.copy(type = 43), image = image) },
+            row(5, false, "").let { it.copy(message = it.message.copy(type = 3), image = "x".repeat(200_001)) })
+        val events = VisibleConversationLearning.encode("friend", "小林", rows, 1000, setOf(2), observedAt = 60_000)
+        assertEquals(listOf(1L, 2L), events.objects().map { it.getLong("id") })
+        assertTrue(events.objects().all { it.getString("image") == image && it.getString("kind") == "image" })
+        assertTrue(events.objects().all { !it.getBoolean("authored") })
+    }
+
+    @Test fun groupMembersKeepSeparateNamesAndCannotPretendToBeTheOwner() {
+        val room = "room@chatroom"
+        val rows = listOf(row(1, false, "wxid_a:\n来了", room).copy(speakerLabel = "小林"),
+            row(2, false, "wxid_b:\n好", room).copy(speakerLabel = "我"), row(3, true, "收到", room),
+            row(5, false, "没有相邻气泡", room))
+        val events = VisibleConversationLearning.encode(room, "朋友群", rows, 1000, setOf(1, 2, 3), observedAt = 60_000)
+        assertEquals(listOf("群成员 · 小林", "群成员 · 我", "我", "群成员 · 未知"),
+            events.objects().map { it.getString("speaker") })
+        assertEquals("来了", events.getJSONObject(0).getString("text"))
+        assertEquals(listOf(false, false, true, false), events.objects().map { it.getBoolean("authored") })
+        assertEquals(listOf(0L, 1L, 2L, 0L), events.objects().map { it.getLong("previousId") })
+    }
+
+    @Test fun ipcChunksStayWithinTheCharacterAndRowBudgetsWithoutDroppingImages() {
+        val image = "data:image/jpeg;base64," + "AAAA".repeat(45_000)
+        val rows = (1..4).map { id -> row(id, false, "").let {
+            it.copy(message = it.message.copy(type = 3), image = image)
+        } }
+        val encoded = VisibleConversationLearning.encode("friend", "小林", rows, 1000, emptySet(), observedAt = 60_000)
+        val chunks = VisibleConversationLearning.chunks(encoded)
+        assertEquals(4, chunks.size)
+        assertTrue(chunks.all { it.toString().length <= 250_000 && it.length() <= 100 })
+        assertEquals(listOf(1L, 2L, 3L, 4L), chunks.flatMap { it.objects() }.map { it.getLong("id") })
     }
 
     @Test fun cannotCountGeneratedSuggestionsOrOtherSpeakerAsStyleEvidence() {

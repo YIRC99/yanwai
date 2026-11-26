@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Receives already observed private-chat bubbles. Each job belongs to one contact and one consent epoch. */
+/** Receives observed chat bubbles. Each job belongs to one conversation and consent epoch. */
 object ContactLearning {
     private val worker = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = mutableMapOf<String, Job>()
@@ -80,11 +80,17 @@ object ContactLearning {
                 val until = args.getLong("until", -1)
                 if (args.getLong("since") != since || until < 0)
                     return@synchronized state(since, queue.cursor, false)
-                val data = JSONArray(requireNotNull(args.getString("rows")))
+                val payload = requireNotNull(args.getString("rows"))
+                require(payload.length <= 250_000)
+                val data = JSONArray(payload)
                 require(data.length() <= 100)
                 val rows = (0 until data.length()).mapNotNull { index ->
                     val sample = data.getJSONObject(index)
                     require(sample.getString("talker") == talker)
+                    if (sample.optString("kind") == "image") {
+                        require(sample.optLong("observedAt") >= since && sample.optLong("id") > 0)
+                        sample.put("image", MemoryImages.store(ctx, key, sample.getString("image")))
+                    }
                     ContactSample.read(sample, since)
                 }
                 val next = queue.append(until, rows)
@@ -96,6 +102,11 @@ object ContactLearning {
                     }
                     save(ctx, key, row, next)
                     queue = next
+                }
+                MemoryImages.prune(ctx, key, queue)
+                startIfReady(ctx.applicationContext, key, globalSince, queue)
+                return@synchronized state(since, queue.cursor, true).apply {
+                    putLongArray("acceptedIds", rows.map { it.sent.id }.toLongArray())
                 }
             }
             startIfReady(ctx.applicationContext, key, globalSince, queue)
@@ -167,6 +178,7 @@ object ContactLearning {
     private data class Request(val batch: ContactBatch, val known: List<MemoryFact>, val own: String, val peer: String)
 
     private suspend fun drain(ctx: Context, key: String, since: Long) {
+        var skippedInRun = false
         while (true) {
             val task = synchronized(MemoryStorage) {
                 if (MemoryStorage.since(ctx) != since) return
@@ -180,6 +192,7 @@ object ContactLearning {
                     row.optString("peerStyle"))
             }
             var failure = "整理失败，稍后重试"
+            var skippedImages = false
             val result = try {
                 val config = MyVoiceTasks.settings(ctx)
                 if (!config.isConfigured) {
@@ -187,10 +200,21 @@ object ContactLearning {
                     MoodLog.w("CONTACT_LEARNING_REQUEST_FAILED reason=NOT_CONFIGURED")
                     null
                 } else {
-                    val request = ContactModelRequest.prepare(config, task.batch, task.known, task.own, task.peer)
-                    request.batch to ReplyHttpClient().request(config, request.payload, { body ->
-                        ConversationBatchProtocol.parse(body, request.messages, request.batch.authoredOwn, request.known)
-                    })
+                    val capabilityKey = "image_unsupported." + AnalysisCacheKey.digest(config.endpoint, config.model, config.apiKey)
+                    val prefs = MemoryStorage.prefs(ctx)
+                    val skipImages = prefs.getBoolean(capabilityKey, false)
+                    val request = ContactModelRequest.prepare(config, task.batch, task.known, task.own, task.peer,
+                        includeImages = !skipImages) { token -> MemoryImages.dataUri(ctx, key, token) }
+                    skippedImages = skipImages && request.batch.messages().any { it.image != null }
+                    val insights = if (request.messages.isEmpty()) BatchInsights(emptyList(), "", "") else {
+                        ReplyHttpClient().request(config, request.payload, { body ->
+                            ConversationBatchProtocol.parse(body, request.messages, request.batch.authoredOwn, request.known)
+                        }, onImagesSkipped = {
+                            skippedImages = true
+                            prefs.edit().putBoolean(capabilityKey, true).apply()
+                        })
+                    }
+                    request.batch to insights
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -223,7 +247,13 @@ object ContactLearning {
                 if (insights.peerStyle.isNotBlank()) row.put("peerStyle", insights.peerStyle)
                 val now = System.currentTimeMillis()
                 row.put("updated", now).put("lastOrganized", now)
-                save(ctx, key, row, queue.finished(processed))
+                skippedInRun = skippedInRun || skippedImages
+                row.put("lastNotice", if (skippedInRun) "当前模型不支持图片，已跳过本批图片。文字会继续整理。"
+                    else if (processed.messages().all { it.image != null }) "图片已整理，暂无可引用的文字档案。"
+                    else "")
+                val remaining = queue.finished(processed)
+                save(ctx, key, row, remaining)
+                MemoryImages.prune(ctx, key, remaining)
             }
         }
     }

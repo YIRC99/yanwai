@@ -8,6 +8,26 @@ import org.w3c.dom.Element
 
 /** Resource contracts: choices remain accessible, keys stay out of saved view state. */
 class SettingsLayoutTest {
+    @Test fun pendingImagesKeepTheirAspectRatioAndOfferAnAccessiblePreviewTarget() {
+        val image = elements("pending_message_row").single { it.getAttribute("android:id") == "@+id/image" }
+        assertEquals("true", image.getAttribute("android:adjustViewBounds"))
+        assertEquals("fitCenter", image.getAttribute("android:scaleType"))
+        assertEquals("48dp", image.getAttribute("android:minWidth"))
+        assertEquals("48dp", image.getAttribute("android:minHeight"))
+        assertEquals("true", image.getAttribute("android:focusable"))
+        assertEquals("gone", image.getAttribute("android:visibility"))
+        assertTrue(image.getAttribute("android:contentDescription").contains("图片"))
+    }
+
+    @Test fun conversationCaptureAndModelNoticesHaveSeparateAccessibleStatusFields() {
+        val views = elements("conversation_learning_header").associateBy { it.getAttribute("android:id").substringAfterLast("/") }
+        listOf("captureStatus", "status", "notice").forEach { id ->
+            assertEquals("polite", views.getValue(id).getAttribute("android:accessibilityLiveRegion"))
+        }
+        assertEquals("gone", views.getValue("notice").getAttribute("android:visibility"))
+        assertEquals("记录此会话的消息", views.getValue("contactCapture").getAttribute("android:text"))
+    }
+
     @Test fun learningIsAPrimaryHomeCardAndBothModelsShareOneSettingsEntry() {
         val views = elements("activity_main").associateBy { it.getAttribute("android:id").substringAfterLast("/") }
         val analysis = views.getValue("entryAnalysis")

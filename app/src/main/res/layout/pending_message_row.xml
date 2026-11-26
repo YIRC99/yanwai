@@ -7,4 +7,12 @@
         android:layout_width="wrap_content" android:layout_marginTop="4dp"
         android:paddingHorizontal="12dp" android:paddingVertical="8dp"
         android:textColor="@color/text_primary" android:textSize="16sp" />
+    <ImageView android:id="@+id/image"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:padding="4dp"
+        android:minWidth="48dp" android:minHeight="48dp"
+        android:maxWidth="240dp" android:maxHeight="240dp" android:adjustViewBounds="true"
+        android:scaleType="fitCenter" android:contentDescription="查看聊天图片"
+        android:clickable="true" android:focusable="true" android:visibility="gone"
+        android:foreground="?attr/selectableItemBackground" />
 </LinearLayout>

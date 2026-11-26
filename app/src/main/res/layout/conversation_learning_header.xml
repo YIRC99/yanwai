@@ -8,7 +8,9 @@
             android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp"
             android:textColor="@color/text_primary" android:textSize="17sp" android:saveEnabled="false"
             android:fontFamily="sans-serif-medium" android:text="随聊天积累" />
-        <TextView style="@style/Yanwai.Body" android:text="口吻和用户档案共用此设置。在联系人详情中选择要记录的会话，达到设定条数后由回复模型整理。" />
+        <TextView style="@style/Yanwai.Body" android:text="口吻和用户档案共用此设置。打开微信私聊或群聊后，在这里选择会话并开启记录；新会话默认不记录。" />
+        <TextView style="@style/Yanwai.Caption" android:layout_marginTop="8dp"
+            android:text="仅记录开启后在聊天页面看到的文字和图片，包括翻到的历史消息，不含视频。双方及群成员消息均计数，满额后发送给回复模型整理；模型不支持图片时自动跳过图片。" />
         <View style="@style/Yanwai.Hairline" android:layout_marginVertical="16dp" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical">
@@ -30,7 +32,9 @@
         <TextView android:id="@+id/account" style="@style/Yanwai.Caption" />
         <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/contactCapture"
             android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
-            android:text="记录此会话的新消息" android:textColor="@color/text_primary" android:saveEnabled="false" />
+            android:text="记录此会话的消息" android:textColor="@color/text_primary" android:saveEnabled="false" />
+        <TextView android:id="@+id/captureStatus" style="@style/Yanwai.Caption"
+            android:accessibilityLiveRegion="polite" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="10dp" android:padding="16dp" android:orientation="vertical" android:background="@drawable/surface_panel">
             <TextView android:id="@+id/count" style="@style/Yanwai.Body" android:textColor="@color/text_primary"
@@ -41,19 +45,21 @@
                 android:layout_width="match_parent" android:layout_height="8dp" android:layout_marginTop="12dp"
                 android:progressTint="@color/brand_primary" android:importantForAccessibility="no" />
             <TextView android:id="@+id/status" style="@style/Yanwai.Caption" android:layout_marginTop="8dp" android:accessibilityLiveRegion="polite" />
+            <TextView android:id="@+id/notice" style="@style/Yanwai.Caption" android:layout_marginTop="8dp"
+                android:visibility="gone" android:accessibilityLiveRegion="polite" />
             <com.google.android.material.button.MaterialButton android:id="@+id/flush" style="@style/Yanwai.Button.Text"
                 android:layout_width="wrap_content" android:layout_gravity="end" android:text="立即整理" />
         </LinearLayout>
         <LinearLayout android:id="@+id/styles" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
-            <TextView style="@style/Yanwai.Section" android:text="双方口吻" android:layout_marginTop="24dp" />
+            <TextView android:id="@+id/stylesTitle" style="@style/Yanwai.Section" android:text="双方口吻" android:layout_marginTop="24dp" />
             <TextView style="@style/Yanwai.SpeakerLabel" android:text="我的表达" />
             <TextView android:id="@+id/ownStyle" style="@style/Yanwai.VoiceExcerpt" />
-            <View style="@style/Yanwai.Hairline" />
-            <TextView style="@style/Yanwai.SpeakerLabel" android:text="对方的表达" android:backgroundTint="@color/reply_surface" android:textColor="@color/reply_ink" />
+            <View android:id="@+id/peerDivider" style="@style/Yanwai.Hairline" />
+            <TextView android:id="@+id/peerLabel" style="@style/Yanwai.SpeakerLabel" android:text="对方的表达" android:backgroundTint="@color/reply_surface" android:textColor="@color/reply_ink" />
             <TextView android:id="@+id/peerStyle" style="@style/Yanwai.VoiceExcerpt" />
         </LinearLayout>
     </LinearLayout>
-    <TextView android:id="@+id/listTitle" style="@style/Yanwai.Section" android:layout_marginTop="24dp" android:text="联系人" />
+    <TextView android:id="@+id/listTitle" style="@style/Yanwai.Section" android:layout_marginTop="24dp" android:text="联系人与群聊" />
     <TextView android:id="@+id/empty" style="@style/Yanwai.Body" android:paddingBottom="16dp" />
 </LinearLayout>

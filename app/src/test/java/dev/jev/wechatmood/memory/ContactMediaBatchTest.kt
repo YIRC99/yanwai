@@ -9,6 +9,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ContactMediaBatchTest {
+    @Test fun textOnlyModelSkipsPicturesWithoutReadingFilesAndConsumesThem() {
+        val image = row(picture(1, "对方"))
+        val text = row(message(2, "我", "我看到了")).copy(sent = message(2, "我", "我看到了").copy(previousId = 1))
+        val queue = ConversationQueue().append(2, listOf(image, text)).flush()
+        val request = ContactModelRequest.prepare(config, queue.batch(), emptyList(), "", "", includeImages = false) {
+            fail("A text-only model must not read image bytes")
+            null
+        }
+        assertEquals(listOf(2L), request.messages.map { it.id })
+        assertEquals(0L, request.messages.single().previousId)
+        assertFalse(request.payload.toString().contains("image_url"))
+        assertTrue(queue.finished(request.batch).pending.isEmpty())
+        val onlyImage = ContactModelRequest.prepare(config, ContactBatch(listOf(image), emptyList()),
+            emptyList(), "", "", includeImages = false)
+        assertTrue(onlyImage.messages.isEmpty())
+        assertEquals(listOf(image), onlyImage.batch.samples)
+    }
+
+    @Test fun groupMemoryKeysAreScopedByUidAccountAndConversation() {
+        val account = "a".repeat(64)
+        val group = MemoryStorage.key(1, account, "123@chatroom")
+        assertNotEquals(group, MemoryStorage.key(2, account, "123@chatroom"))
+        assertNotEquals(group, MemoryStorage.key(1, "b".repeat(64), "123@chatroom"))
+        assertNotEquals(group, MemoryStorage.key(1, account, "124@chatroom"))
+        assertNotEquals(group, MemoryStorage.key(1, account, "123"))
+        assertNull(dev.jev.wechatmood.reply.ReplyContactKey.of(account, "123@chatroom"))
+    }
     private val config = ReplySettings.fromInput("https://example.org/v1", "test", "vision")
     private fun message(id: Long, speaker: String, text: String) = MemoryMessage(id, id, speaker, text)
     private fun picture(id: Long, speaker: String) = message(id, speaker, "图片").copy(image = "token$id")

@@ -3,26 +3,54 @@ package dev.jev.wechatmood.memory
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A confirmed outgoing bubble and the neighbors observed beside that same bubble. */
+/** A captured message, or a persisted legacy outgoing bubble with its observed neighbors. */
 internal data class ContactSample(val sent: MemoryMessage, val authored: Boolean,
-    val before: MemoryMessage?, val after: MemoryMessage?) {
+    val before: MemoryMessage?, val after: MemoryMessage?, val kind: String? = null,
+    val observedAt: Long = 0) {
     private fun messageJson(message: MemoryMessage) = JSONObject().put("id", message.id)
         .put("time", message.time).put("speaker", message.speaker).put("text", message.text)
-        .put("complete", message.complete)
+        .put("complete", message.complete).put("previousId", message.previousId).apply {
+            message.image?.let { put("image", it) }
+        }
 
     fun json() = messageJson(sent).put("authored", authored).apply {
+        kind?.let { put("kind", it).put("observedAt", observedAt) }
         before?.let { put("before", messageJson(it)) }
         after?.let { put("after", messageJson(it)) }
     }
 
     fun merge(newer: ContactSample): ContactSample {
-        if (sent.id != newer.sent.id || sent.time != newer.sent.time || sent.text != newer.sent.text) return this
+        if (kind != newer.kind || sent.id != newer.sent.id || sent.time != newer.sent.time ||
+            sent.speaker != newer.sent.speaker || sent.text != newer.sent.text || sent.image != newer.sent.image) return this
+        if (kind != null) return copy(sent = sent.copy(complete = sent.complete && newer.sent.complete),
+            authored = authored && newer.authored)
         return copy(sent = sent.copy(complete = sent.complete && newer.sent.complete),
             authored = authored && newer.authored, before = before ?: newer.before, after = after ?: newer.after)
     }
 
     companion object {
+        private val imageToken = Regex("[0-9a-f]{64}")
+
         fun read(row: JSONObject, since: Long): ContactSample? {
+            if (row.has("kind")) {
+                val kind = row.optString("kind")
+                if (kind != "text" && kind != "image") return null
+                val id = row.optLong("id")
+                val time = row.optLong("time")
+                val observedAt = row.optLong("observedAt")
+                val speaker = row.optString("speaker").trim()
+                val namedMember = speaker.startsWith("群成员 · ") && speaker.removePrefix("群成员 · ").isNotBlank()
+                if (id <= 0 || time <= 0 || observedAt <= 0 || observedAt < since ||
+                    (speaker !in setOf("我", "对方", "群成员") && !namedMember)) return null
+                val image = if (kind == "image") row.optString("image").takeIf(imageToken::matches) ?: return null else null
+                val raw = row.optString("text")
+                val text = raw.trim().take(2000).ifEmpty { if (image != null) "图片" else return null }
+                val previousId = row.optLong("previousId").takeIf { it > 0 && it < id } ?: 0
+                val message = MemoryMessage(id, time, speaker, text, previousId,
+                    complete = row.optBoolean("complete", true) && raw.length <= 2000, image = image)
+                return ContactSample(message, speaker == "我" && row.optBoolean("authored", false),
+                    null, null, kind, observedAt)
+            }
             fun message(obj: JSONObject, speaker: String): MemoryMessage? {
                 val id = obj.optLong("id")
                 val time = obj.optLong("time")
@@ -59,14 +87,14 @@ internal data class ContactBatch(val samples: List<ContactSample>, val supplemen
 
     fun messages(): List<MemoryMessage> {
         val records = linkedMapOf<Long, MemoryMessage>()
-        fun add(msg: MemoryMessage, previous: Long = 0L) {
+        fun add(msg: MemoryMessage, previous: Long = msg.previousId) {
             val existing = records[msg.id]
             if (existing == null || (existing.previousId == 0L && previous != 0L))
                 records[msg.id] = msg.copy(previousId = previous)
         }
         for (row in evidence) {
             row.before?.let { add(it) }
-            add(row.sent, row.before?.id ?: 0)
+            add(row.sent, row.before?.id ?: row.sent.previousId)
             row.after?.let { add(it, row.sent.id) }
         }
         return records.values.sortedWith(compareBy({ it.time }, { it.id }))
@@ -87,17 +115,34 @@ internal data class ConversationQueue(val cursor: Long = 0, val pending: List<Co
         val queued = pending.associateByTo(linkedMapOf()) { it.sent.id }
         val updated = receipts.toMutableMap()
         val late = supplement.toMutableList()
+        val known = ContactBatch(pending, supplement).messages().mapTo(mutableSetOf()) { it.id }
+        known.addAll(receipts.keys)
+        fun remember(row: ContactSample) {
+            known.add(row.sent.id)
+            row.before?.let { known.add(it.id) }
+            row.after?.let { known.add(it.id) }
+        }
         for (row in rows.sortedBy { it.sent.id }) {
             val id = row.sent.id
             if (id > until) continue
             val old = queued[id]
             when {
-                old != null -> queued[id] = old.merge(row)
-                updated[id] == row.sent.time && row.after?.speaker == "对方" -> {
-                    late.add(row.copy(before = null))
+                old != null -> {
+                    val merged = old.merge(row)
+                    queued[id] = merged
+                    remember(merged)
+                }
+                row.kind == null && updated[id] == row.sent.time && row.after?.speaker == "对方" -> {
+                    if (row.after.id !in known) {
+                        late.add(row.copy(before = null))
+                        remember(row)
+                    }
                     updated[id] = 0
                 }
-                id !in updated -> queued[id] = row
+                id !in updated && (row.kind == null || id !in known) -> {
+                    queued[id] = row
+                    remember(row)
+                }
             }
         }
         return copy(cursor = maxOf(cursor, until), pending = queued.values.sortedBy { it.sent.id },
@@ -126,12 +171,21 @@ internal data class ConversationQueue(val cursor: Long = 0, val pending: List<Co
         val current = pending.associateBy { it.sent.id }
         val late = supplement.filterNot { it in batch.supplements }.toMutableList()
         val updated = receipts.toMutableMap()
+        // Neighbors in an old row were also submitted. Remember their IDs so a later flat
+        // capture cannot count or submit the same message again after the upgrade.
+        batch.messages().forEach { updated[it.id] = 0 }
+        val remaining = pending.filterNot { it.sent.id in ids }
+        val retainedIds = ContactBatch(remaining, late).messages().mapTo(mutableSetOf()) { it.id }
+        retainedIds.addAll(updated.keys)
         for (sample in batch.samples) {
             val latest = current[sample.sent.id] ?: continue
-            if (sample.after == null && latest.after?.speaker == "对方") late.add(latest.copy(before = null))
-            updated[sample.sent.id] = if (latest.after == null) sample.sent.time else 0
+            if (sample.kind == null && sample.after == null && latest.after?.speaker == "对方" &&
+                latest.after.id !in retainedIds) {
+                late.add(latest.copy(before = null))
+                retainedIds.add(latest.after.id)
+            }
+            updated[sample.sent.id] = if (latest.kind == null && latest.after == null) sample.sent.time else 0
         }
-        val remaining = pending.filterNot { it.sent.id in ids }
         val manual = if (remaining.firstOrNull()?.sent?.id?.let { it <= flushUntil } == true ||
             (late.isNotEmpty() && batch.samples.isEmpty() && flushUntil > 0)) flushUntil else 0
         return copy(pending = remaining, supplement = late, receipts = updated,
