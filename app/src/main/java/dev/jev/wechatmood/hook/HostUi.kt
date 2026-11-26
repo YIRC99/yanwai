@@ -90,7 +90,7 @@ class HostUi(private val activity: Activity) {
         val selectedTalker = talker
         val selectedMessages = messages
         dialog = AlertDialog.Builder(activity).setTitle("言外 · $status")
-            .setItems(arrayOf("帮我回 / 上次建议", "分析本屏", "助手设置", "导出运行日志", "当前联系人的回复预览", "自定义回复")) { _, which ->
+            .setItems(arrayOf("帮我回 / 上次建议", "分析本屏", "助手设置", "导出运行日志", "自定义回复")) { _, which ->
                 when (which) {
                     0 -> replyUi.open()
                     1 -> if (MessageSniffer.setChatEnabled(selectedTalker, true)) {
@@ -99,8 +99,7 @@ class HostUi(private val activity: Activity) {
                     } else AnalysisPopup.feedback("分析开关未保存，请重新进入聊天后重试")
                     2 -> openSettings()
                     3 -> Diagnostics.show(activity)
-                    4 -> replyUi.configurePreview()
-                    5 -> replyUi.openCustom()
+                    4 -> replyUi.open()
                 }
             }
             .setNegativeButton("关闭", null).create().also { it.show() }

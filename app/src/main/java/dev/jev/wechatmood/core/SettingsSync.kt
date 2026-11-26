@@ -53,7 +53,6 @@ object SettingsSync {
             IntentSettings.load { bundle.getString(it) },
             CardDisplaySettings.load { bundle.getBoolean(it, true) }, emotion,
             bundle.getLong(ReplyIdentityProvider.KEY_ROLE_REVISION, 0),
-            bundle.getStringArrayList(dev.jev.wechatmood.preview.PreviewContacts.CONTACTS).orEmpty().toSet(),
             bundle.getBoolean(SettingsProvider.CONVERSATION_LEARNING))
     }.getOrNull()
 }

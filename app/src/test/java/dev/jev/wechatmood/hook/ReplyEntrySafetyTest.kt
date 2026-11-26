@@ -9,15 +9,12 @@ class ReplyEntrySafetyTest {
     private val sourceRoot = File("src/main/java/dev/jev/wechatmood")
     private fun source(name: String) = File(sourceRoot, "hook/$name.kt").readText()
 
-    @Test fun `automatic preview tick prepares replies and both entries render bubbles without a modal chooser`() {
-        val preview = source("ChatReplyPreview")
-        val tick = preview.substringAfter("fun update(").substringBefore("private fun eligible(")
-        assertTrue(tick.contains("read(it, page.messages.last().text.trim())"))
-        assertTrue(tick.contains("render(result, t)"))
-        assertTrue(preview.substringAfter("suspend fun openExisting").contains("render(result, t)"))
-        assertTrue(preview.contains("bubbles.show("))
-        assertFalse(preview.contains("AlertDialog"))
-        assertFalse(preview.contains("setSingleChoiceItems"))
+    @Test fun `incoming messages cannot start a reply preview or offer floating candidates`() {
+        val host = source("ReplyHostUi")
+        assertFalse(host.contains("ChatReplyPreview"))
+        assertFalse(host.contains("ReplyPreviewBubbles"))
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+        assertFalse(manifest.contains("android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"))
     }
 
     @Test fun `outside tap parks an active reply and reopening restores the same drawer`() {

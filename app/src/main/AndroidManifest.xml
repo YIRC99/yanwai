@@ -25,10 +25,6 @@
         <service android:name=".core.SettingsConnectionService" android:exported="true" />
         <service android:name=".memory.ContactRecoveryJob" android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
-        <service android:name=".preview.ReplyNotificationListener" android:exported="false"
-            android:label="言外 · 回复预览" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
-        </service>
 
         <!-- 旧的 Xposed API 用这三个 meta-data；现代 Module API 改用 META-INF/xposed/ -->
         <meta-data

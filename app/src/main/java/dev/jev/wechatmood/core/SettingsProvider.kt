@@ -33,7 +33,6 @@ class SettingsProvider : ContentProvider() {
                 MyVoiceTasks.register(ctx, dev.jev.wechatmood.reply.MyVoice.accountKey(caller, arg))
             }
             return when (method) {
-                "preview_set", "preview_status", "preview_prepare", "preview_read", "preview_used" -> dev.jev.wechatmood.preview.PreviewContacts.call(ctx, caller, method, arg, extras)
                 "reply_writing_context" -> ReplyEnvironment.bundle(ctx).apply {
                     if (arg != null) putString("style", MyVoiceTasks.read(ctx,
                         dev.jev.wechatmood.reply.MyVoice.accountKey(caller, arg)).writingStyle())
@@ -97,8 +96,6 @@ class SettingsProvider : ContentProvider() {
             return Bundle().apply {
                 putString(KEY_GENERATION, generation)
                 putBoolean(CONVERSATION_LEARNING, dev.jev.wechatmood.memory.MemoryStorage.enabled(context))
-                putStringArrayList(dev.jev.wechatmood.preview.PreviewContacts.CONTACTS,
-                    ArrayList(dev.jev.wechatmood.preview.PreviewContacts.contacts(context).keys))
                 putLong(KEY_REVISION, prefs.getLong(KEY_REVISION, 0L))
                 putLong(ReplyIdentityProvider.KEY_ROLE_REVISION, ReplyIdentityProvider.rolesRevision(context))
                 putBoolean(ModulePrefs.KEY_EXPLORE, prefs.getBoolean(ModulePrefs.KEY_EXPLORE, false))

@@ -101,14 +101,6 @@ object MemoryStorage {
             putString("peerStyle", row.optString("peerStyle"))
         }
     }
-
-    /** Foreground preview keys already include the verified host UID, account and contact. */
-    @Synchronized internal fun previewContext(ctx: Context, scopedKey: String, text: String, time: Long): MemoryTurn? {
-        if (!enabled(ctx)) return null
-        val row = row(ctx, "book." + scopedKey) ?: return null
-        return MemoryTurn(MemoryTurn.relevant(book(row).facts.values, text, time), emptyList(),
-            ownStyle = row.optString("ownStyle"), peerStyle = row.optString("peerStyle"))
-    }
 }
 
 class HostMemory private constructor(val turn: MemoryTurn) {

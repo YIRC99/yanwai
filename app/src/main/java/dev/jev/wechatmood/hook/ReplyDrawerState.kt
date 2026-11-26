@@ -7,19 +7,14 @@ internal class ReplyDrawerState(private val composition: ReplyComposition) {
     var showingResults = composition.result != null && composition.canUse
         private set
     private var parked = false
-    var showParkedPreview = false
-        private set
 
     fun parkIfWorking(working: Boolean): Boolean {
         parked = working
-        showParkedPreview = working
         return working
     }
-    fun dismissPreview() { showParkedPreview = false }
     fun restore(sameOwner: Boolean, sameTarget: Boolean): Boolean {
         if (!parked || !sameOwner || !sameTarget) return false
         parked = false
-        showParkedPreview = false
         return true
     }
 

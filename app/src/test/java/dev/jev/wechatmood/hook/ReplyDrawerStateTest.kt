@@ -12,7 +12,6 @@ class ReplyDrawerStateTest {
         val composition = ReplyComposition()
         val drawer = ReplyDrawerState(composition)
         assertTrue(drawer.parkIfWorking(true))
-        drawer.dismissPreview()
         assertTrue(composition.accept(context, reply.suggestion, "", null, ReplyRelationship.UNSPECIFIED))
         drawer.showResults()
         assertFalse(drawer.restore(sameOwner = false, sameTarget = true))

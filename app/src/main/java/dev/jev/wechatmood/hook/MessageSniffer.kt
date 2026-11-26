@@ -355,18 +355,6 @@ object MessageSniffer {
         .firstOrNull { view -> view is ListView || generateSequence(view.javaClass as Class<*>) { it.superclass }
             .any { it.name.endsWith(".RecyclerView") } }
 
-    fun replyPreviewList(talker: String): View? {
-        val activity = active.get() ?: return null
-        val rows = records(chatNodes(activity.window.decorView))
-        return rows.firstNotNullOfOrNull { (view, bound) ->
-            if (bound.talker == talker && isVisible(view)) messageListParent(view) else null
-        }
-    }
-
-    fun replyRowVisible(talker: String, id: Long) = recordsSnapshot?.rows?.any { (row, bound) ->
-        bound.talker == talker && bound.metadata?.messageId == id && isVisible(row)
-    } == true
-
     /** Cheap live boundary check, without re-reading 100 messages on every scan. */
     fun replyBoundary(): Long? {
         val activity = active.get() ?: return null

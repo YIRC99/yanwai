@@ -46,11 +46,6 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
     private var onChatBoundary: ((Long, Boolean) -> Unit)? = null
     private var invalidateRequest: (() -> Unit)? = null
     private var restoreDrawer: ((Long?) -> Boolean)? = null
-    private val parkedChip = ReplyPreviewBubbles(activity)
-    private var updateParked: (() -> Unit)? = null
-    private val preview = ChatReplyPreview(activity, scope, ::editor)
-    fun openCustom() = openDrawer(null, null, null, usePreview = false)
-
     // Android pauses the host while Yanwai obtains a foreground-only location fix.
     // Restore the drawer, never a generation/send action, after verifying the same owner.
     private class WeatherReturn(val activity: java.lang.ref.WeakReference<Activity>,
@@ -65,8 +60,6 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
         }
         if (currentTalker == null) return
         plusEntry.update(footer())
-        if (dialog == null && ModulePrefs.analysisSettings()?.noticePreviews == true) preview.update(currentTalker, footer())
-        else if (dialog == null) preview.clear()
         val returning = weatherReturn
         if (returning != null && returning.source.get() !== this) {
             weatherReturn = null
@@ -81,7 +74,6 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 job?.cancel(); historyJob?.cancel(); session.cancel(); invalidateRequest?.invoke()
             }
             updateNotice()
-            updateParked?.invoke()
         }
     }
     private fun updateNotice() {
@@ -117,45 +109,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
     fun open(focusMessageId: Long? = null, imageDataUri: String? = null) =
         openDrawer(focusMessageId, imageDataUri, null)
 
-    fun configurePreview() {
-        val page = runCatching { MessageSniffer.replyContext(requireBottom = false) }.getOrNull()
-        if (page == null || page.talker != talker || page.talker.endsWith("@chatroom")) { toast("请在联系人私聊中设置"); return }
-        val epoch = ReplyDatabaseHistory.pendingAccountScope()
-        fun current() = epoch == ReplyDatabaseHistory.pendingAccountScope() && page.talker == MessageSniffer.currentReplyTalker()
-        scope.launch {
-            try {
-                val account = withContext(Dispatchers.IO) { ReplyDatabaseHistory.replyAccount(page) }
-                val key = ReplyContactKey.of(account, page.talker) ?: error("暂未确认当前账号")
-                val (name, enabled) = withContext(Dispatchers.IO) {
-                    val label = ReplyDatabaseHistory.contactLabel(requireNotNull(account), page.talker)
-                    val response = dev.jev.wechatmood.core.SettingsTransport.call(activity, "preview_status", key.value, null)
-                    label to requireNotNull(response).getBoolean("enabled")
-                }
-                if (!current()) return@launch
-                if (name.isNullOrBlank() && !enabled) { toast("未读到联系人备注，请设置微信备注后重试"); return@launch }
-                AlertDialog.Builder(activity).setTitle(name ?: "当前联系人")
-                    .setMessage(if (enabled) "已开启此联系人的通知回复预览。" else
-                        "在聊天中会用对方最近一条文字自动起草，候选浮在右下角。开启通知使用权后，也可在打开聊天前起草。通知按备注匹配，请使用唯一备注。")
-                    .setNegativeButton("返回", null).setPositiveButton(if (enabled) "关闭预览" else "开启预览") { _, _ ->
-                        scope.launch {
-                            try {
-                                if (!current()) return@launch
-                                val args = android.os.Bundle().apply { if (!enabled) putString("label", name) }
-                                withContext(Dispatchers.IO) {
-                                    check(ReplyDatabaseHistory.replyAccount(page) == account)
-                                    checkNotNull(dev.jev.wechatmood.core.SettingsTransport.call(activity, "preview_set", key.value, args))
-                                }
-                                toast(if (enabled) "已关闭回复预览" else "已开启聊天悬浮预览")
-                            } catch (e: CancellationException) { throw e }
-                            catch (_: Exception) { toast("保存失败，请检查联系人备注是否唯一") }
-                        }
-                    }.show()
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { if (current()) toast("无法读取预览设置，请稍后重试") }
-        }
-    }
-
-    private fun openDrawer(focusMessageId: Long?, imageDataUri: String?, returningAccount: String?, usePreview: Boolean = true): Boolean {
+    private fun openDrawer(focusMessageId: Long?, imageDataUri: String?, returningAccount: String?): Boolean {
         val selectedTalker = talker ?: return false
         if (MessageSniffer.currentReplyTalker() != selectedTalker) return false
         if (dialog?.isShowing == true || openingJob?.isActive == true) return true
@@ -180,13 +134,6 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 val owner = ReplyIdentityOwner(epoch, account, selectedTalker)
                 if (!owner.isCurrent(ReplyDatabaseHistory.pendingAccountScope(), MessageSniffer.currentReplyTalker())) return@launch
                 val saved = history.recall(selectedTalker, focusMessageId, owner.historyScope)
-                if (usePreview && returningAccount == null && saved?.context?.latestLoadedId != live.latestLoadedId &&
-                    (focusMessageId == null || focusMessageId == live.latestLoadedId)) {
-                    val existing = try { preview.openExisting(live, account, footer()) }
-                        catch (e: CancellationException) { throw e }
-                        catch (_: Exception) { false }
-                    if (existing) return@launch
-                }
                 val identity = owner.key?.let { ReplyIdentityBridge.load(activity, it) } ?: ReplyIdentitySetting()
                 val background = owner.key?.let { ReplyIdentityBridge.loadBackground(activity, it) } ?: ContactBackground()
                 val preferredLimit = ReplyLimitBridge.load(activity, account)
@@ -274,13 +221,11 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                 runCatching(click).onFailure { MoodLog.w("REPLY_UI_FAILED ${it.javaClass.simpleName}"); toast("操作失败，请重试") }
             }
         fun line() = View(activity).apply { setBackgroundColor(theme.border) }
-        preview.clear()
         val drawerState = ReplyDrawerState(composition)
         val window = object : Dialog(activity) {
             override fun cancel() {
                 if (drawerState.parkIfWorking(job?.isActive == true || historyJob?.isActive == true)) {
                     hide()
-                    updateParked?.invoke()
                 } else super.cancel()
             }
         }
@@ -291,7 +236,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             owner.isCurrent(ReplyDatabaseHistory.pendingAccountScope(), MessageSniffer.currentReplyTalker())
         restoreDrawer = { requested ->
             val matches = drawerState.restore(ownsDrawer(), requested == null || requested == focusMessageId || requested == snapshot?.focusMessageId)
-            if (matches) { parkedChip.clear(); window.show() }
+            if (matches) window.show()
             matches
         }
         var detailDialog: AlertDialog? = null
@@ -1077,36 +1022,12 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             prepareHistory(composition.historyLimit)
         }
         renderParts(); controls(false)
-        updateParked = {
-            val boundary = snapshot?.latestLoadedId ?: live.latestLoadedId
-            if (drawerState.showParkedPreview && ownsDrawer() && MessageSniffer.replyBoundary() == boundary) {
-                val result = composition.result
-                val working = busy || reference.loading
-                val options = if (working || failed || !composition.canUse || result == null || result.topics != null)
-                    emptyList() else inlineReplyOptions(result.suggestion.parts.indices.map(result.suggestion::bubbles))
-                val rows = when {
-                    working -> emptyList()
-                    failed -> listOf("回复生成失败 · 查看")
-                    options.isEmpty() -> listOf("继续帮我回")
-                    else -> options.map { it.text }
-                }
-                parkedChip.show(footer(), selectedTalker, boundary, rows, pick@{ index ->
-                    if (!ownsDrawer() || MessageSniffer.replyBoundary() != boundary) return@pick
-                    val option = options.getOrNull(index)
-                    if (option == null) { open(focusMessageId); return@pick }
-                    if (!editor()?.text.isNullOrEmpty()) { toast("请先处理输入框里的草稿"); return@pick }
-                    composition.select(option.candidate)
-                    fillIntoEditor(option.text)
-                }, drawerState::dismissPreview)
-            } else parkedChip.clear()
-        }
         window.setContentView(body)
         window.setCanceledOnTouchOutside(true)
         window.setOnDismissListener {
             detailDialog?.dismiss()
             limitDialog?.dismiss()
             if (dialog !== window) return@setOnDismissListener
-            parkedChip.clear(); updateParked = null
             remember(); job?.cancel(); historyJob?.cancel(); reference.cancel(); session.cancel()
             progress.showLoading(null)
             if (dialog === window) { dialog = null; restoreDrawer = null; onChatBoundary = null; snapshot = null; invalidateRequest = null }
@@ -1148,8 +1069,6 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
             .putExtra("reply_tab", true).putExtra("show_reply_environment", environment))
     }.onFailure { toast("请从桌面打开言外，进入回复建议") }
     fun hide() {
-        preview.clear()
-        parkedChip.clear(); updateParked = null
         restoreDrawer = null
         plusEntry.clear()
         openingJob?.cancel(); ownerEpoch = null
