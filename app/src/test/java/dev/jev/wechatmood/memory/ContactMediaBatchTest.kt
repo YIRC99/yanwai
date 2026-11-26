@@ -47,8 +47,8 @@ class ContactMediaBatchTest {
         return JSONObject().put("choices", JSONArray().put(JSONObject().put("finish_reason", "stop")
             .put("message", JSONObject().put("content", result.toString())))).toString()
     }
-    private fun fact(msg: MemoryMessage, topic: String) = JSONObject().put("op", "keep")
-        .put("subject", "contact").put("topic", topic).put("text", "模型自行概括的内容")
+    private fun fact(msg: MemoryMessage, topic: String, text: String = "模型自行概括的内容") = JSONObject().put("op", "keep")
+        .put("subject", "contact").put("topic", topic).put("text", text)
         .put("id", msg.id).put("quote", msg.text)
 
     @Test fun eachImagePartMatchesItsOriginalMessageAndPrivateTokensStayOnDevice() {
@@ -117,25 +117,29 @@ class ContactMediaBatchTest {
         assertTrue(learned.ownStyle.isNotEmpty())
     }
 
-    @Test fun groupMemberSelfReportsRetainSeparateOwnersQuotesAndKeys() {
-        val members = listOf(message(1, "群成员 · Q", "我还没有搬家"), message(2, "群成员 · q", "我已经搬完家了"))
-        val result = ConversationBatchProtocol.parse(answer(listOf(1, 2)), members, emptySet(), emptyList())
-        val book = MemoryBook().apply { apply(result.changes, members.map { it.id }) }
+    @Test fun groupMemberFactsRetainSeparateOwnersQuotesAndColloquialUpdates() {
+        val q1 = message(1, "群成员 · Q", "刚分手")
+        val q2 = message(2, "群成员 · q", "我已经搬完家了")
+        val result = ConversationBatchProtocol.parse(
+            answer(listOf(1, 2), fact(q1, "感情状态", "刚分手"), fact(q2, "搬家进度", "已经搬完家")),
+            listOf(q1, q2), emptySet(), emptyList()
+        )
+        val book = MemoryBook().apply { apply(result.changes, listOf(1L, 2L)) }
         assertEquals(2, book.facts.size)
-        for (member in members) {
-            val saved = book.facts.values.single { it.speaker == member.speaker }
-            assertEquals(member.text, saved.quote)
-            assertEquals(member.id, saved.messageId)
-            assertTrue(saved.text.contains(member.speaker.removePrefix("群成员 · ")))
-        }
+        val savedQ1 = book.facts.values.single { it.speaker == q1.speaker }
+        assertEquals("刚分手", savedQ1.quote)
+        assertEquals("Q：刚分手", savedQ1.text)
+        val savedQ2 = book.facts.values.single { it.speaker == q2.speaker }
+        assertEquals("我已经搬完家了", savedQ2.quote)
+        assertEquals("q：已经搬完家", savedQ2.text)
         assertTrue(result.peerStyle.isEmpty())
     }
 
     @Test fun modelFiledGroupFactsRequireTheActualSpeakersQuoteAndCannotRemoveAnotherMembersFact() {
         val blue = message(1, "群成员 · 青", "我对花生过敏")
         val white = message(2, "群成员 · 白", "我对芝麻过敏")
-        val learned = ConversationBatchProtocol.parse(answer(emptyList(), fact(blue, "食物过敏"),
-            fact(white, "食物过敏"), fact(white, "编造").put("quote", blue.text)),
+        val learned = ConversationBatchProtocol.parse(answer(emptyList(), fact(blue, "食物过敏", "对花生过敏"),
+            fact(white, "食物过敏", "对芝麻过敏"), fact(white, "编造", "对花生过敏").put("quote", blue.text)),
             listOf(blue, white), emptySet(), emptyList())
         assertEquals(listOf(blue.text, white.text), learned.changes.map { it.fact.quote })
         val known = learned.changes.map { it.fact }
@@ -145,15 +149,14 @@ class ContactMediaBatchTest {
             emptySet(), known).changes.isEmpty())
     }
 
-    @Test fun groupQuestionsAgreementsAndUnknownMembersDoNotBecomePersonalRecords() {
+    @Test fun groupAgreementsAndUnknownMembersDoNotBecomePersonalRecords() {
         val proposal = message(1, "群成员 · 青", "周五七点见？")
         val reply = message(2, "群成员 · 白", "好啊，七点见。").copy(previousId = 1)
-        val ambiguous = message(3, "群成员 · 白", "还没有搬家")
-        val unknown = message(4, "群成员", "我想找工作")
+        val unknown = message(4, "群成员 · 未知", "我想找工作")
         val agreement = fact(reply, "见面").put("subject", "shared")
             .put("proposal_id", 1).put("proposal_quote", proposal.text)
-        val result = ConversationBatchProtocol.parse(answer(listOf(1, 2), agreement, fact(ambiguous, "搬家"),
-            fact(unknown, "求职")), listOf(proposal, reply, ambiguous, unknown), emptySet(), emptyList())
+        val result = ConversationBatchProtocol.parse(answer(listOf(1, 2), agreement,
+            fact(unknown, "求职")), listOf(proposal, reply, unknown), emptySet(), emptyList())
         assertEquals(BatchInsights(emptyList(), "", ""), result)
     }
 }

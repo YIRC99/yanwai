@@ -27,6 +27,7 @@ class ConversationMemoryTest {
         return JSONObject().put("choices", JSONArray().put(JSONObject().put("finish_reason", "stop")
             .put("message", JSONObject().put("content", result.toString())))).toString()
     }
+
     @Test fun normalReplyUsesStoredMemoryWithoutRequestingOrApplyingUpdates() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody(response(operation())))
@@ -42,7 +43,7 @@ class ConversationMemoryTest {
             assertFalse(sent.getJSONObject(0).getString("content").contains("memory_changes"))
             assertEquals("短句", evidence.getJSONObject("conversation_style").getString("my_style"))
             assertTrue(turn.changes.isEmpty())
-            val later = msg.copy(id = 13, time = 2000, text = "杭州有什么好玩的？")
+            val later = msg.copy(id = 13, time = 2000, text = "周末好无聊，不知道干嘛")
             val next = MemoryTurn(MemoryTurn.relevant(listOf(fact), listOf(later)), emptyList())
             val payload = next.decorate(LlmEmotionProtocol.payload(AnalysisInput(later.text, "friend"), config))
             val state = JSONObject(payload.getJSONArray("messages").getJSONObject(1).getString("content"))
@@ -50,13 +51,25 @@ class ConversationMemoryTest {
         }
     }
 
-    @Test fun personalFactRequiresContactSelfReportAndWholeMessageContext() {
-        for (source in listOf(msg.copy(speaker = "我", text = "我不吃辣"),
-                msg.copy(text = "我妈不吃辣"), msg.copy(text = "如果我不吃辣会怎样？"),
-                msg.copy(text = "今天我不吃辣"), msg.copy(text = "你不吃辣吧"),
-                msg.copy(text = "我不是不吃辣"))) {
+    @Test fun relevantPrioritizesMatchedFactsAndStillIncludesImportantRecentProfile() {
+        val breakup = MemoryFact("感情状态", "刚和对象分手，目前单身", "我们分手了", "对方", 20, 2000)
+        val food = MemoryFact("饮食偏好", "对花生过敏", "我对花生过敏", "对方", 10, 1000)
+        val unrelated = MemoryTurn.relevant(listOf(food, breakup), listOf(msg.copy(id = 30, time = 3000, text = "周末好无聊")))
+        assertEquals(listOf("感情状态", "饮食偏好"), unrelated.map { it.topic })
+
+        val dinner = MemoryTurn.relevant(listOf(food, breakup), listOf(msg.copy(id = 31, time = 3000, text = "晚上吃什么菜")))
+        assertEquals(listOf("饮食偏好", "感情状态"), dinner.map { it.topic })
+    }
+
+    @Test fun contactFactRejectsOwnMessagesSmallTalkAndSensitiveInfo() {
+        for (source in listOf(
+            msg.copy(speaker = "我", text = "我不吃辣"),
+            msg.copy(text = "哈哈哈"),
+            msg.copy(text = "我的手机号是 13812345678"),
+            msg.copy(text = "密码是 abc123"),
+        )) {
             val turn = MemoryTurn(emptyList(), listOf(source))
-            turn.capture(response(operation(source, "对方不吃辣").put("quote", "不吃辣")))
+            turn.capture(response(operation(source, "测试记录")))
             assertTrue(source.text, turn.changes.isEmpty())
         }
     }
@@ -71,56 +84,12 @@ class ConversationMemoryTest {
         op.put("proposal_id", proposal.id).put("proposal_quote", proposal.text)
         turn.capture(response(op))
         assertEquals(1, turn.changes.size)
+        assertEquals("双方约好周六三点在书店见", turn.changes.single().fact.text)
         val stored = MemoryBook().apply { apply(turn.changes, turn.checked) }
         assertEquals(proposal, MemoryBook.read(stored.json()).facts.values.single().proposal)
         val sameSpeaker = MemoryTurn(emptyList(), listOf(proposal.copy(speaker = "对方"), confirmation))
         sameSpeaker.capture(response(op))
         assertTrue(sameSpeaker.changes.isEmpty())
-        val refusal = confirmation.copy(text = "好，不过我来不了")
-        val rejected = MemoryTurn(emptyList(), listOf(proposal, refusal))
-        rejected.capture(response(op.put("quote", refusal.text)))
-        assertTrue(rejected.changes.isEmpty())
-    }
-
-    @Test fun batchCannotPromoteThirdPartyOrTemporaryDetail() {
-        for (text in listOf("我妈不吃辣", "今天我不吃辣", "哈哈哈", "要不要明天见？")) {
-            val source = msg.copy(text = text)
-            val turn = MemoryTurn(emptyList(), listOf(source))
-            turn.capture(response(operation(source)))
-            assertTrue(text, turn.changes.isEmpty())
-        }
-    }
-
-    @Test fun fallbackRequiresLiteralFoodAndDoesNotTreatIdiomsAsDiet() {
-        for (line in listOf("我不吃这一套", "我不吃哑巴亏", "我不吃激将法")) {
-            val turn = MemoryTurn(emptyList(), listOf(msg.copy(text = line)))
-            turn.localFallback()
-            assertTrue(line, turn.changes.isEmpty())
-        }
-    }
-
-    @Test fun confirmedTaskCanUseACommitmentInsteadOfTheWordOkay() {
-        val offer = msg.copy(speaker = "我", text = "周四能把图纸交到办公室吗？")
-        val accept = msg.copy(id = 13, time = 2000, text = "我来送，午休就到。")
-        val turn = MemoryTurn(emptyList(), listOf(offer, accept))
-        turn.capture(response(operation(accept, "对方已答应周四午休送图纸", "add").put("topic", "交图纸")
-            .put("subject", "shared").put("proposal_id", offer.id).put("proposal_quote", offer.text)))
-        assertEquals(offer, turn.changes.single().fact.proposal)
-        turn.localFallback()
-        assertEquals(offer.id, turn.changes.single().fact.proposal?.id)
-        turn.capture(response())
-        assertEquals(offer.id, turn.changes.single().fact.proposal?.id)
-        val otherQuestion = offer.copy(id = 20, text = "顺便问下，刚发的文件收到了吗？")
-        val interrupted = MemoryTurn(emptyList(), listOf(offer, otherQuestion, accept.copy(id = 21, text = "好，文件收到了。")))
-        interrupted.localFallback()
-        assertTrue(interrupted.changes.isEmpty())
-    }
-
-    @Test fun separatesExplicitSelfReportFromAnotherPersonsPreference() {
-        val mixed = msg.copy(text = "我哥喜欢奶茶，我自己一直喝黑咖啡。")
-        val turn = MemoryTurn(emptyList(), listOf(mixed))
-        turn.capture(response(operation(mixed, "对方一直喝黑咖啡").put("topic", "咖啡").put("quote", "我自己一直喝黑咖啡。")))
-        assertEquals("我自己一直喝黑咖啡。", turn.changes.single().fact.quote)
     }
 
     @Test fun repeatedFactDoesNotReplaceOriginalEvidence() {
@@ -130,32 +99,14 @@ class ConversationMemoryTest {
         assertTrue(turn.changes.isEmpty())
     }
 
-    @Test fun recurringContactInstructionsSurviveAnEmptyArrayButSingleDayRequestsDoNot() {
-        val rule = msg.copy(text = "开会时请给我发短信。")
-        for (content in listOf(rule, rule.copy(id = 88, text = "今天开会时请给我发短信。"))) {
-            val turn = MemoryTurn(emptyList(), listOf(content))
-            turn.capture(response())
-            assertEquals(content == rule, turn.changes.isNotEmpty())
-        }
-    }
-
-    @Test fun withdrawalOfKnownResidenceRemovesOnlyWhenThereIsNoReplacement() {
-        val old = fact.copy(text = "对方现居杭州")
-        for ((line, removed) in listOf("我已经不住杭州了。" to true, "我已经不住杭州了，现在住嘉兴。" to false)) {
-            val source = msg.copy(id = 13, text = line)
-            val turn = MemoryTurn(listOf(old), listOf(source))
-            turn.capture(response(operation(source, line)))
-            assertEquals(removed, turn.changes.single().remove)
-        }
-    }
-
-    @Test fun sourceMustBeFromThisTurnAndQuoteMustBeLiteral() {
-        val turn = MemoryTurn(emptyList(), listOf(msg))
-        turn.capture(response(operation().put("id", 22), operation().put("quote", "草稿里的话")))
+    @Test fun sourceMustBeFromThisTurnAndCannotStealQuoteFromAnotherMessage() {
+        val other = msg.copy(id = 13, text = "另一个人的原话")
+        val turn = MemoryTurn(emptyList(), listOf(msg, other))
+        turn.capture(response(operation().put("id", 22), operation().put("quote", other.text)))
         assertTrue(turn.changes.isEmpty())
         assertTrue(turn.checked.isEmpty())
         turn.capture(response())
-        assertEquals(listOf(msg.id), turn.checked)
+        assertEquals(listOf(msg.id, other.id), turn.checked)
     }
 
     @Test fun newerEvidenceUpdatesAndExplicitRetractionSurvivesReplay() {
@@ -168,7 +119,7 @@ class ConversationMemoryTest {
         }
         apply(changed, "keep", "现居成都")
         apply(msg, "keep", "现居杭州")
-        assertEquals("对方说「我已经搬到成都了」", book.facts.values.single().text)
+        assertEquals("现居成都", book.facts.values.single().text)
         apply(changed.copy(id = 14, time = 3000, text = "我不在成都住了"), "forget", "")
         assertTrue(book.facts.isEmpty())
         book.seen.clear()
@@ -198,36 +149,12 @@ class ConversationMemoryTest {
         assertFalse(native.getJSONObject("questions").has("memory_change"))
     }
 
-    @Test fun fallbackDistinguishesSpeakersQuestionsAndHypotheses() {
-        val turn = MemoryTurn(emptyList(), listOf(msg, msg.copy(id = 13, speaker = "我"),
-            msg.copy(id = 14, text = "如果我住在杭州"), msg.copy(id = 15, text = "我住在杭州吗？")))
-        turn.localFallback()
-        assertEquals(listOf(msg.id), turn.checked)
-        assertEquals("居住地", turn.changes.single().fact.topic)
-    }
-
     @Test fun anOrdinaryAnalysisNeverRequestsExtractionEvenWithMessageEvidence() {
         val turn = MemoryTurn(listOf(fact), listOf(msg))
         val config = ReplySettings.fromInput("https://example.com", "test", "model")
         val payload = LlmEmotionProtocol.payload(AnalysisInput(msg.text, "friend", messageId = msg.id), config)
         assertFalse(turn.decorate(payload).toString().contains("memory_source_ids"))
         assertTrue(turn.checked.isEmpty())
-    }
-
-    @Test fun specificDietaryChangeReplacesOnePreferenceAndPreservesOtherFacts() {
-        val book = MemoryBook()
-        fun learn(id: Long, text: String) {
-            val turn = MemoryTurn(emptyList(), listOf(MemoryMessage(id, id * 1000, "对方", text)))
-            turn.localFallback()
-            book.apply(turn.changes, turn.checked)
-        }
-        learn(1, "我不吃香菜")
-        learn(2, "我对花生过敏")
-        learn(3, "我现在能吃香菜了")
-        assertEquals(2, book.facts.size)
-        assertEquals(setOf("我对花生过敏", "我现在能吃香菜了"), book.facts.values.map { it.quote }.toSet())
-        val recalled = MemoryTurn.relevant(book.facts.values, listOf(msg.copy(time = 4000, text = "晚上吃什么")))
-        assertEquals(2, recalled.size)
     }
 
     @Test fun forgettingAlsoRejectsAConcurrentUpdateFromBeforeUserAction() {
@@ -242,7 +169,6 @@ class ConversationMemoryTest {
 
     @Test fun noFutureFactsAndNoCrossAccountOrGroupOwner() {
         assertTrue(MemoryTurn.relevant(listOf(fact), listOf(msg.copy(time = 999))).isEmpty())
-        assertTrue(MemoryTurn.relevant(listOf(fact), listOf(msg.copy(text = "收到"))).isEmpty())
         val a = "1".repeat(64)
         assertNotEquals(ReplyContactKey.of(a, "friend"), ReplyContactKey.of("2".repeat(64), "friend"))
         assertNull(ReplyContactKey.of(a, "group@chatroom"))

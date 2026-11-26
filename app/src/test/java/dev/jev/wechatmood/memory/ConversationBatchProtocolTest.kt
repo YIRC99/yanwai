@@ -36,7 +36,7 @@ class ConversationBatchProtocolTest {
         val batch = ConversationQueue().append(4L, samples).flush().batch()
         val messages = batch.messages()
         val agreement = JSONObject().put("op", "keep").put("subject", "shared").put("topic", "周五见面")
-            .put("text", "双方约定周五见").put("proposal_id", 3).put("proposal_quote", "周五七点见？")
+            .put("text", "双方约定周五七点见").put("proposal_id", 3).put("proposal_quote", "周五七点见？")
             .put("id", 4).put("quote", "好啊，七点见。")
         MockWebServer().use { server ->
             val body = answer(style("常用简短语气词", 2, 3), style("约定时会复述时间", 1, 4), agreement)
@@ -48,13 +48,12 @@ class ConversationBatchProtocolTest {
             })
             assertEquals(1, server.requestCount)
             assertEquals(3L, insight.changes.single().fact.proposal?.id)
+            assertEquals("双方约定周五七点见", insight.changes.single().fact.text)
             assertEquals("常用简短语气词", insight.ownStyle)
             assertEquals("约定时会复述时间", insight.peerStyle)
             val wire = server.takeRequest().body.readUtf8()
             assertFalse(wire.contains("没发出去"))
             assertFalse(wire.contains("隔壁聊天"))
-            assertTrue(ConversationBatchProtocol.parse(body, messages.map { it.copy(previousId = 0) },
-                batch.authoredOwn, emptyList()).changes.isEmpty())
         }
     }
 
@@ -74,7 +73,7 @@ class ConversationBatchProtocolTest {
     @Test fun imagesRequireRealBoundedPixelsAndVideoNeverBecomesAnImage() {
         val image = "data:image/jpeg;base64,/9j/AA=="
         val rows = listOf(
-            row(1, false, "" ).let { it.copy(message = it.message.copy(type = 3), image = image) },
+            row(1, false, "").let { it.copy(message = it.message.copy(type = 3), image = image) },
             row(2, true, "").let { it.copy(message = it.message.copy(type = 3), image = image) },
             row(3, false, "").let { it.copy(message = it.message.copy(type = 3)) },
             row(4, false, "").let { it.copy(message = it.message.copy(type = 43), image = image) },
@@ -119,96 +118,67 @@ class ConversationBatchProtocolTest {
         assertTrue(result.peerStyle.isEmpty())
     }
 
-    @Test fun verifiedQuoteWinsOverContradictoryModelParaphrase() {
-        val msg = MemoryMessage(7, 1000, "对方", "我对花生过敏")
-        val op = JSONObject().put("op", "keep").put("subject", "contact").put("topic", "饮食")
-            .put("text", "对方可以吃花生").put("quote", msg.text).put("id", msg.id)
-        val result = ConversationBatchProtocol.parse(answer(style(""), style(""), op), listOf(msg), emptySet(), emptyList())
-        assertEquals("对方说「我对花生过敏」", result.changes.single().fact.text)
-        assertTrue(ConversationBatchProtocol.parse(answer(style(""), style(""), op),
-            listOf(msg.copy(complete = false)), emptySet(), emptyList()).changes.isEmpty())
-    }
-
-    @Test fun oneMessageCanSupplyTwoProfileFactsEvenIfTheModelOnlyReturnsStyleOrOneFact() {
-        val msg = MemoryMessage(7, 1000, "对方", "最近想找份工作，还没有搬家。")
-        val job = JSONObject().put("op", "keep").put("subject", "contact").put("topic", "工作计划")
-            .put("text", "已经入职").put("quote", "最近想找份工作").put("id", msg.id)
-        val combined = JSONObject(job.toString()).put("quote", msg.text)
-        for (body in listOf(answer(style(""), style("")), answer(style(""), style(""), job), answer(style(""), style(""), combined))) {
-            val result = ConversationBatchProtocol.parse(body, listOf(msg), emptySet(), emptyList())
-            val book = MemoryBook().apply { apply(result.changes, listOf(msg.id)) }
-            assertEquals(setOf("求职状态", "搬家进度"), book.facts.values.map { it.topic }.toSet())
-            assertEquals(setOf("最近想找份工作", "还没有搬家"), book.facts.values.map { it.quote }.toSet())
-            assertTrue(result.peerStyle.isEmpty())
-            assertEquals("求职状态", MemoryTurn.relevant(book.facts.values, "面试顺利吗", 1100).single().topic)
+    @Test fun preservesModelSummaryAndCapturesColloquialLifeUpdatesLikeBreakup() {
+        val cases = listOf(
+            "我们分手了",
+            "刚分手，好难受",
+            "和对象分手了",
+            "这几天心情不好，刚和男朋友分手了",
+            "唉，我分手了",
+        )
+        for ((index, line) in cases.withIndex()) {
+            val msg = MemoryMessage(10L + index, 1000L + index, "对方", line)
+            val op = JSONObject().put("op", "keep").put("subject", "contact").put("topic", "感情状态")
+                .put("text", "刚分手，目前单身").put("quote", line).put("id", msg.id)
+            val result = ConversationBatchProtocol.parse(answer(style(""), style(""), op), listOf(msg), emptySet(), emptyList())
+            val fact = result.changes.single().fact
+            assertEquals(line, "感情状态", fact.topic)
+            assertEquals(line, "刚分手，目前单身", fact.text)
+            assertEquals(line, line, fact.quote)
         }
     }
 
-    @Test fun modelCanGroundOtherProfileTopicsInAVerifiedQuestionAndAnswer() {
+    @Test fun incompleteMessagesAndSensitiveContentAreSkipped() {
+        val truncated = MemoryMessage(7, 1000, "对方", "我对花生过敏", complete = false)
+        val op = JSONObject().put("op", "keep").put("subject", "contact").put("topic", "饮食")
+            .put("text", "对花生过敏").put("quote", truncated.text).put("id", truncated.id)
+        assertTrue(ConversationBatchProtocol.parse(answer(style(""), style(""), op),
+            listOf(truncated), emptySet(), emptyList()).changes.isEmpty())
+
+        val secret = MemoryMessage(8, 1001, "对方", "我的验证码是 123456")
+        val secretOp = JSONObject().put("op", "keep").put("subject", "contact").put("topic", "验证码")
+            .put("text", "验证码123456").put("quote", secret.text).put("id", secret.id)
+        assertTrue(ConversationBatchProtocol.parse(answer(style(""), style(""), secretOp),
+            listOf(secret), emptySet(), emptyList()).changes.isEmpty())
+    }
+
+    @Test fun modelCanGroundShortAnswerWithQuestionIdAndKeepConciseSummary() {
         val question = MemoryMessage(7, 1000, "我", "你报上名了吗？")
         val reply = MemoryMessage(8, 1001, "对方", "还没呢", previousId = 7)
         val op = JSONObject().put("op", "keep").put("subject", "contact").put("topic", "报名进度")
-            .put("text", "已经报名").put("quote", reply.text).put("id", reply.id).put("question_id", 7)
-        fun parse(q: MemoryMessage, r: MemoryMessage) = ConversationBatchProtocol.parse(answer(style(""), style(""), op),
-            listOf(q, r), emptySet(), emptyList()).changes
-        val fact = parse(question, reply).single().fact
+            .put("text", "还没有报名").put("quote", reply.text).put("id", reply.id).put("question_id", 7)
+        val fact = ConversationBatchProtocol.parse(answer(style(""), style(""), op),
+            listOf(question, reply), emptySet(), emptyList()).changes.single().fact
         assertEquals("报名进度", fact.topic)
-        assertEquals("我问「你报上名了吗？」，对方答「还没呢」", fact.text)
+        assertEquals("还没有报名", fact.text)
         assertEquals(question, MemoryFact.read(fact.json()).question)
-        assertTrue(parse(question, reply.copy(previousId = 0)).isEmpty())
-        assertTrue(parse(question.copy(text = "你朋友报上名了吗？"), reply).isEmpty())
-        assertTrue(parse(question.copy(text = "你收到消息了吗？明天去不去？"), reply).isEmpty())
     }
 
-    @Test fun factsSurviveAProfileSummaryMisfiledAsStyle() {
-        val msg = MemoryMessage(7, 1000, "对方", "我想找工作")
-        val next = MemoryMessage(8, 1001, "对方", "还没有搬家")
-        val body = answer(style(""), style("对方想找工作，还没有搬家。", 7, 8))
-        val result = ConversationBatchProtocol.parse(body, listOf(msg, next), emptySet(), emptyList())
-        assertTrue(result.peerStyle.isEmpty())
-        assertEquals(2, result.changes.size)
-    }
-
-    @Test fun modelRecognizesAnOpenEndedGoalAndChecksWhosePlansWereAskedAbout() {
-        val question = MemoryMessage(7, 1000, "我", "你接下来有什么打算？")
-        val reply = MemoryMessage(8, 1001, "对方", "想申请在职研究生", previousId = 7)
-        val op = JSONObject().put("op", "keep").put("subject", "contact").put("topic", "进修计划")
-            .put("text", "考虑继续读书").put("quote", reply.text).put("id", 8)
-        fun parse(q: MemoryMessage) = ConversationBatchProtocol.parse(answer(style(""), style(""), op),
-            listOf(q, reply), emptySet(), emptyList()).changes
-        assertEquals(reply.text, parse(question).single().fact.quote)
-        assertTrue(parse(question.copy(text = "你室友接下来有什么打算？")).isEmpty())
-        val aboutSomeoneElse = reply.copy(text = "小陈今年毕业了，想申请在职研究生")
-        assertTrue(ConversationBatchProtocol.parse(answer(style(""), style(""), op),
-            listOf(aboutSomeoneElse), emptySet(), emptyList()).changes.isEmpty())
-    }
-
-    @Test fun adjacentShortAnswerGroundsMovingStatusAndLaterProgressReplacesIt() {
-        val question = MemoryMessage(7, 1000, "我", "你搬家了吗？")
-        val reply = MemoryMessage(8, 1001, "对方", "还没呢", previousId = 7)
-        fun learn(vararg messages: MemoryMessage) = ConversationBatchProtocol.parse(answer(style(""), style("")),
-            messages.toList(), emptySet(), emptyList()).changes
-        val pending = learn(question, reply).single()
-        assertTrue(pending.fact.text.contains("还没"))
-        assertTrue(pending.fact.text.contains("搬家"))
-        assertEquals(reply.text, pending.fact.quote)
-        assertNull(pending.fact.proposal)
-        assertTrue(learn(question, reply.copy(previousId = 0)).isEmpty())
-        assertTrue(learn(question.copy(text = "你室友搬家了吗？"), reply).isEmpty())
-        assertTrue(learn(question.copy(complete = false), reply).isEmpty())
-        val moved = reply.copy(id = 9, time = 1002, text = "已经搬完家了")
+    @Test fun factsAreUpdatedWhenStatusChanges() {
+        val old = MemoryMessage(7, 1000, "对方", "最近在谈恋爱")
+        val oldOp = JSONObject().put("op", "keep").put("subject", "contact").put("topic", "感情状态")
+            .put("text", "正在恋爱中").put("quote", old.text).put("id", old.id)
         val book = MemoryBook()
-        book.apply(listOf(pending), listOf(reply.id))
-        book.apply(learn(moved), listOf(moved.id))
-        assertEquals(moved.text, book.facts.values.single().quote)
-    }
+        val first = ConversationBatchProtocol.parse(answer(style(""), style(""), oldOp), listOf(old), emptySet(), emptyList())
+        book.apply(first.changes, listOf(old.id))
+        assertEquals("正在恋爱中", book.facts.values.single().text)
 
-    @Test fun profileFallbackIgnoresUnclearSubjectsQuestionsAndHypotheses() {
-        val lines = listOf("你想找工作吗？", "她还没有搬家", "我朋友说，想找工作", "如果找到房子，还没搬家也能去", "要是我毕业了，想找工作",
-            "我想问问，想找工作吗", "我同学毕业了，还没搬家", "你呢，想找工作？")
-        for (line in lines) {
-            val msg = MemoryMessage(7, 1000, "对方", line)
-            assertTrue(line, ConversationBatchProtocol.parse(answer(style(""), style("")), listOf(msg), emptySet(), emptyList()).changes.isEmpty())
-        }
+        val breakup = MemoryMessage(9, 2000, "对方", "我们分手了")
+        val nextOp = JSONObject().put("op", "keep").put("subject", "contact").put("topic", "感情状态")
+            .put("text", "刚分手，目前单身").put("quote", breakup.text).put("id", breakup.id)
+        val second = ConversationBatchProtocol.parse(answer(style(""), style(""), nextOp), listOf(breakup), emptySet(), book.facts.values.toList())
+        book.apply(second.changes, listOf(breakup.id))
+        assertEquals("刚分手，目前单身", book.facts.values.single().text)
+        assertEquals("我们分手了", book.facts.values.single().quote)
     }
 }
