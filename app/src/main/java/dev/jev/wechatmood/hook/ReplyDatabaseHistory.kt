@@ -155,12 +155,70 @@ object ReplyDatabaseHistory {
         voiceTextUnchecked(record)
     }.getOrNull()
 
+    internal fun matchesVoiceTransKey(cmsgId: String?, fileToken: String, serverId: Long): Boolean {
+        val value = cmsgId?.trim().orEmpty()
+        return value.isEmpty() || value == fileToken || (serverId != 0L && value == serverId.toString())
+    }
+
+    private fun queryVoiceTranscript(db: Any, source: VoiceSource): String? {
+        query(db, "SELECT content, cmsgId FROM VoiceTransText WHERE msgId = ? LIMIT 1",
+            arrayOf(source.id.toString())).use {
+            if (it.moveToFirst() && matchesVoiceTransKey(it.getString(1), source.fileToken, source.serverId)) {
+                it.getString(0)?.trim()?.takeIf(String::isNotBlank)?.let { text -> return text }
+            }
+        }
+        if (source.fileToken.isNotBlank()) {
+            query(db, "SELECT content FROM VoiceTransText WHERE cmsgId = ? LIMIT 1",
+                arrayOf(source.fileToken)).use {
+                if (it.moveToFirst()) return it.getString(0)?.trim()?.takeIf(String::isNotBlank)
+            }
+        }
+        return null
+    }
+
+    internal fun voiceAccount(source: VoiceSource): String? {
+        if (source.id <= 0 || source.time <= 0 || source.fileToken.isBlank()) return null
+        val databases = synchronized(this) { handles.mapNotNull { it.get() } }
+        return databases.mapNotNull { db -> runCatching {
+            val account = scope(db) ?: return@runCatching null
+            query(db, "SELECT * FROM message WHERE talker = ? AND msgId = ? AND type = 34 LIMIT 1",
+                arrayOf(source.talker, source.id.toString())).use {
+                account.takeIf { _ -> it.moveToFirst() && metadata(it).voiceSource() == source }
+            }
+        }.getOrNull() }.distinct().singleOrNull()
+    }
+
+    internal fun voiceMatchesAccount(account: String, source: VoiceSource): Boolean {
+        if (source.id <= 0 || source.time <= 0 || source.fileToken.isBlank()) return false
+        val databases = synchronized(this) { handles.mapNotNull { it.get() } }
+        return databases.any { db -> runCatching {
+            scope(db) == account && query(db, "SELECT * FROM message WHERE talker = ? AND msgId = ? AND type = 34 LIMIT 1",
+                arrayOf(source.talker, source.id.toString())).use {
+                it.moveToFirst() && metadata(it).voiceSource() == source
+            }
+        }.getOrDefault(false) }
+    }
+
+    internal fun voiceTranscript(account: String, source: VoiceSource): String? {
+        if (source.id <= 0 || source.time <= 0 || source.fileToken.isBlank()) return null
+        val databases = synchronized(this) { handles.mapNotNull { it.get() } }
+        for (db in databases) {
+            val transcript = runCatching {
+                if (scope(db) != account) return@runCatching null
+                val matches = query(db, "SELECT * FROM message WHERE talker = ? AND msgId = ? AND type = 34 LIMIT 1",
+                    arrayOf(source.talker, source.id.toString())).use {
+                    it.moveToFirst() && metadata(it).voiceSource() == source
+                }
+                if (!matches) null else queryVoiceTranscript(db, source)
+            }.getOrNull()
+            if (transcript != null) return transcript
+        }
+        return null
+    }
+
     /** 调用方已经确认过语音仍然有效时用这个，避免每轮轮询多两次全表查询。 */
     internal fun voiceTextUnchecked(record: VerifiedVoice): String? = runCatching {
-        query(record.db, "SELECT content FROM VoiceTransText WHERE msgId = ? AND cmsgId = ? LIMIT 1",
-            arrayOf(record.source.id.toString(), record.source.fileToken)).use {
-            if (it.moveToFirst()) it.getString(0)?.trim()?.takeIf(String::isNotBlank) else null
-        }
+        queryVoiceTranscript(record.db, record.source)
     }.getOrNull()
 
     suspend fun load(loaded: ReplyContext, limit: Int = ReplyContext.MAX_MESSAGES): ReplyContext = withContext(Dispatchers.IO) {

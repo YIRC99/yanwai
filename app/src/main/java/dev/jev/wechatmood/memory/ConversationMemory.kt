@@ -6,7 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class MemoryMessage(val id: Long, val time: Long, val speaker: String, val text: String,
-    val previousId: Long = 0, val complete: Boolean = true, val image: String? = null)
+    val previousId: Long = 0, val complete: Boolean = true, val image: String? = null, val voice: Boolean = false)
 
 data class MemoryFact(val topic: String, val text: String, val quote: String, val speaker: String,
     val messageId: Long, val time: Long, val manual: Boolean = false, val proposal: MemoryMessage? = null,

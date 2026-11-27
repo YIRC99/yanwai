@@ -180,4 +180,74 @@ class ConversationBatchProtocolTest {
         assertEquals("刚分手，目前单身", book.facts.values.single().text)
         assertEquals("我们分手了", book.facts.values.single().quote)
     }
+
+    @Test fun transcribedIncomingAndGroupVoicesAreEncodedWithoutLeakingRawPayload() {
+        val peerVoice = VisibleConversationLearning.Row(1,
+            MessageMetadata(34, 0, "sender:3000:0", "friend", 10, 10_000, imagePath = "voice_10"),
+            voiceText = "我现在改住西湖区了")
+        val ownVoice = VisibleConversationLearning.Row(2,
+            MessageMetadata(34, 1, "me:4000:0", "friend", 11, 11_000, imagePath = "voice_11", serverId = 11),
+            voiceText = "周六三点咖啡店见")
+        val untranscribed = VisibleConversationLearning.Row(3,
+            MessageMetadata(34, 0, "sender:2000:0", "friend", 12, 12_000, imagePath = "voice_12"))
+        val unconfirmedOwn = VisibleConversationLearning.Row(4,
+            MessageMetadata(34, 1, "me:1000:0", "friend", 13, 13_000, imagePath = "voice_13", serverId = 0),
+            voiceText = "没发出去")
+        val events = VisibleConversationLearning.encode("friend", "小林",
+            listOf(peerVoice, ownVoice, untranscribed, unconfirmedOwn), 1000, setOf(11L), observedAt = 60_000)
+        assertEquals(listOf(10L, 11L), events.objects().map { it.getLong("id") })
+        val first = events.getJSONObject(0)
+        assertEquals("voice", first.getString("kind"))
+        assertEquals("对方", first.getString("speaker"))
+        assertEquals("我现在改住西湖区了", first.getString("text"))
+        assertFalse(first.getBoolean("authored"))
+        assertEquals(0L, first.getLong("previousId"))
+        val second = events.getJSONObject(1)
+        assertEquals("voice", second.getString("kind"))
+        assertEquals("我", second.getString("speaker"))
+        assertEquals("周六三点咖啡店见", second.getString("text"))
+        assertFalse(second.getBoolean("authored"))
+        assertEquals(10L, second.getLong("previousId"))
+        assertFalse(events.toString().contains("sender:3000:0"))
+        assertFalse(events.toString().contains("没发出去"))
+
+        val room = "room@chatroom"
+        val groupVoice = VisibleConversationLearning.Row(1,
+            MessageMetadata(34, 0, "wxid_member:3000:0", room, 20, 20_000, imagePath = "voice_20"),
+            speakerLabel = "阿青", voiceText = "我下周去上海出差")
+        val groupEvents = VisibleConversationLearning.encode(room, "朋友群", listOf(groupVoice), 1000, emptySet(), observedAt = 60_000)
+        assertEquals("群成员 · 阿青", groupEvents.getJSONObject(0).getString("speaker"))
+        assertEquals("我下周去上海出差", groupEvents.getJSONObject(0).getString("text"))
+    }
+
+    @Test fun voiceTranscriptsFeedMemoryAndAgreementsWithoutAffectingOwnTypingStyle() {
+        val peerVoice = MemoryMessage(10, 10_000, "对方", "我现在改住西湖区了", voice = true)
+        val ownVoice = MemoryMessage(11, 11_000, "我", "那周六三点去咖啡店见吧", previousId = 10, voice = true)
+        val confirmText = MemoryMessage(12, 12_000, "对方", "行，周六三点见", previousId = 11)
+        val config = ReplySettings.fromInput("https://example.org/v1", "test", "chat")
+        val payload = ConversationBatchProtocol.request(config, listOf(peerVoice, ownVoice, confirmText),
+            authoredOwn = setOf(11L), known = emptyList(), ownStyle = "")
+        val system = payload.getJSONArray("messages").getJSONObject(0).getString("content")
+        assertTrue(system.contains("voice_transcript"))
+        val evidence = JSONObject(payload.getJSONArray("messages").getJSONObject(1).getString("content"))
+        val wireMessages = evidence.getJSONArray("messages").objects()
+        assertEquals("voice_transcript", wireMessages[0].getString("message_source"))
+        assertFalse(wireMessages[0].getBoolean("authored"))
+        assertEquals("voice_transcript", wireMessages[1].getString("message_source"))
+        assertFalse(wireMessages[1].getBoolean("authored"))
+        assertFalse(wireMessages[2].has("message_source"))
+
+        val factOp = JSONObject().put("op", "keep").put("subject", "contact").put("topic", "居住地")
+            .put("text", "现居西湖区").put("id", 10).put("quote", "我现在改住西湖区了")
+        val agreementOp = JSONObject().put("op", "keep").put("subject", "shared").put("topic", "周六见面")
+            .put("text", "约定周六三点在咖啡店见面").put("proposal_id", 11).put("proposal_quote", "周六三点去咖啡店见吧")
+            .put("id", 12).put("quote", "行，周六三点见")
+        val insight = ConversationBatchProtocol.parse(answer(style("不应该学习语音口吻", 11), factOp, agreementOp),
+            listOf(peerVoice, ownVoice, confirmText), authoredOwn = setOf(11L), known = emptyList())
+        assertTrue(insight.ownStyle.isEmpty())
+        assertEquals(2, insight.changes.size)
+        assertEquals("现居西湖区", insight.changes[0].fact.text)
+        assertEquals("约定周六三点在咖啡店见面", insight.changes[1].fact.text)
+        assertEquals(11L, insight.changes[1].fact.proposal?.id)
+    }
 }

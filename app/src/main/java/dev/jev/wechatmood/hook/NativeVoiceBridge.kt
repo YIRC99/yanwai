@@ -87,6 +87,29 @@ object NativeVoiceBridge {
             ?: candidates.singleOrNull() ?: error("语音转写尚未连接当前聊天，请退出后重新进入")
     }
 
+    internal sealed class VoiceTranscriptPeek {
+        object InProgress : VoiceTranscriptPeek()
+        data class Ready(val text: String) : VoiceTranscriptPeek()
+        object Absent : VoiceTranscriptPeek()
+    }
+
+    /** Main-thread read-only probe of host transcript state; never starts a transcription task. */
+    internal fun peekTranscript(source: VoiceSource): VoiceTranscriptPeek {
+        val config = setup ?: return VoiceTranscriptPeek.Absent
+        if (source.id <= 0 || source.time <= 0 || source.fileToken.isBlank()) return VoiceTranscriptPeek.Absent
+        val host = runCatching { component(config, source) }.getOrNull() ?: return VoiceTranscriptPeek.Absent
+        val state = runCatching { (config.contract.state.invoke(host, source.id) as Enum<*>).name }.getOrNull()
+            ?: return VoiceTranscriptPeek.Absent
+        return when {
+            state in setOf("PreTransform", "Transforming") -> VoiceTranscriptPeek.InProgress
+            state == "Transformed" -> runCatching {
+                config.contract.text.invoke(host, source.id, source.fileToken) as? String
+            }.getOrNull()?.trim()?.takeIf(String::isNotBlank)?.let(VoiceTranscriptPeek::Ready)
+                ?: VoiceTranscriptPeek.Absent
+            else -> VoiceTranscriptPeek.Absent
+        }
+    }
+
     suspend fun transcribe(source: VoiceSource, allowed: () -> Boolean): String = lane.withLock {
         currentCoroutineContext().ensureActive()
         suspend fun checkChat() = withContext(Dispatchers.Main.immediate) {

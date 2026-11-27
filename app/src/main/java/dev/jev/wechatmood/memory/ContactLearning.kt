@@ -244,7 +244,7 @@ object ContactLearning {
                 row.put("book", book.json())
                 if (insights.ownStyle.isNotBlank()) row.put("ownStyle", insights.ownStyle)
                 val newSamples = processed.messages()
-                    .filter { it.image == null && it.complete && it.speaker == "我" && it.id in processed.authoredOwn }
+                    .filter { it.image == null && !it.voice && it.complete && it.speaker == "我" && it.id in processed.authoredOwn }
                     .map { it.text.trim() }
                     .filter { MemoryTurn.isGoodStyleSample(it) }
                 if (newSamples.isNotEmpty()) {

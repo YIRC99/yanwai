@@ -105,7 +105,7 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             header.enabledSwitch.isChecked = !enable
             MaterialAlertDialogBuilder(this)
                 .setTitle(if (enable) "开启随聊天积累？" else "关闭随聊天积累？")
-                .setMessage(if (enable) "仅暂存开启会话记录后、在微信私聊或群聊页面看到的文字和图片，包括翻到的历史消息，不含视频。新联系人和群聊需先打开对应聊天，再到详情中开启记录。每满 ${ContactLearning.threshold(this)} 条，会发送给所选回复模型整理口吻和档案；模型不支持图片时自动跳过图片。"
+                .setMessage(if (enable) "仅暂存开启会话记录后、在微信私聊或群聊页面看到的文字、已转文字的语音和图片，包括翻到的历史消息，不含视频。新联系人和群聊需先打开对应聊天，再到详情中开启记录。每满 ${ContactLearning.threshold(this)} 条，会发送给所选回复模型整理口吻和档案；模型不支持图片时自动跳过图片。"
                     else "待整理的文字和图片将清除，聊天时停止使用已学内容。已有口吻和档案仍可查看。")
                 .setNegativeButton("取消", null).setPositiveButton(if (enable) "开启" else "关闭积累") { _, _ ->
                     change {
@@ -222,7 +222,7 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
                 header.contactCapture.isEnabled = enabled
                 header.captureStatus.text = when {
                     !enabled -> "随聊天积累已关闭。"
-                    contact.captureEnabled -> "正在记录页面看到的文字和图片，包括翻到的历史消息，不含视频。"
+                    contact.captureEnabled -> "正在记录页面看到的文字、已转文字的语音和图片，包括翻到的历史消息，不含视频。"
                     else -> "此会话记录已关闭，已有待整理消息仍可查看和整理。"
                 }
                 header.count.text = when {
@@ -230,7 +230,7 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
                     contact.pending <= threshold -> "待整理  ${contact.pending} / $threshold 条"
                     else -> "待整理  ${contact.pending} 条"
                 }
-                header.count.contentDescription = "${header.count.text}，按本会话记录的文字和图片消息计数，查看待整理明细"
+                header.count.contentDescription = "${header.count.text}，按本会话记录的文字、语音转文字和图片消息计数，查看待整理明细"
                 header.progress.max = threshold
                 header.progress.progress = contact.pending.coerceAtMost(threshold)
                 header.status.text = when {

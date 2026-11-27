@@ -157,14 +157,18 @@ class HostMemory private constructor(val turn: MemoryTurn) {
         private var host: Context? = null
         fun init(ctx: Context) { host = ctx.applicationContext }
         fun analysis(input: AnalysisInput): HostMemory? {
-            val sources = input.context.filter { it.quoted == null && it.voice == null }.map {
+            val sources = input.context.filter {
+                it.quoted == null && (it.voice == null || it.voiceState == dev.jev.wechatmood.voice.VoiceState.READY)
+            }.map {
                 MemoryMessage(it.messageId, it.createdAt, it.speaker, it.text)
-            } + if (input.quoted == null && input.voice == null) listOf(
+            } + if (input.quoted == null && (input.voice == null || input.voiceState == dev.jev.wechatmood.voice.VoiceState.READY)) listOf(
                 MemoryMessage(input.messageId, input.createdAt, input.speaker, input.text)) else emptyList()
             return open(host ?: return null, input.accountScope, input.talker, sources)
         }
         fun reply(ctx: Context, account: String?, page: ReplyContext): HostMemory? = open(ctx, account, page.talker,
-            page.messages.filter { it.voice == null && !it.text.startsWith("【引用") }.map {
+            page.messages.filter {
+                (it.voice == null || it.voiceState == dev.jev.wechatmood.voice.VoiceState.READY) && !it.text.startsWith("【引用")
+            }.map {
                 MemoryMessage(it.id, it.time, it.speaker, it.text)
             })
         private fun open(ctx: Context, account: String?, talker: String, messages: List<MemoryMessage>): HostMemory? {

@@ -12,6 +12,7 @@ import dev.jev.wechatmood.reply.ReplyContext
 import dev.jev.wechatmood.reply.ReplyHistoryAnchor
 import dev.jev.wechatmood.reply.ReplyMessage
 import dev.jev.wechatmood.reply.VoiceTurns
+import dev.jev.wechatmood.voice.VoiceSource
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -22,7 +23,7 @@ import java.util.concurrent.TimeoutException
 /** Takes snapshots only from the ordinary, focused foreground chat scan. */
 internal object VisibleConversationLearning {
     data class Row(val position: Int, val message: MessageMetadata, val image: String? = null,
-        val speakerLabel: String = "")
+        val speakerLabel: String = "", val voiceText: String? = null)
     private data class Scope(val account: String, val talker: String, val since: Long)
 
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "yanwai-visible-conversation") }
@@ -30,6 +31,7 @@ internal object VisibleConversationLearning {
     private var lastPage = emptyList<Row>()
     private var lastAttempt = 0L
     private var pageVersion = 0L
+    @Volatile private var pendingVoices = emptySet<Long>()
     // Worker-owned acknowledgements avoid repeatedly rendering/compressing the same images.
     private val accepted = linkedMapOf<Scope, LinkedHashSet<Long>>()
 
@@ -40,8 +42,10 @@ internal object VisibleConversationLearning {
             leave()
             return
         }
+        val hasPendingVoice = pendingVoices.isNotEmpty() && rows.any { it.message.messageId in pendingVoices }
+        val minInterval = if (hasPendingVoice) 2_000L else 15_000L
         // A stable page still polls for consent changes and retries failed bridge calls.
-        if (rows == lastPage && now - lastAttempt < 15_000) return
+        if (rows == lastPage && now - lastAttempt < minInterval) return
         lastPage = rows.toList()
         lastAttempt = now
         val version = ++pageVersion
@@ -57,6 +61,7 @@ internal object VisibleConversationLearning {
     fun leave() {
         pageVersion++
         lastPage = emptyList()
+        pendingVoices = emptySet()
     }
 
     /** Consent is known before pixels are copied; bindings and clipping are checked on the UI thread. */
@@ -88,32 +93,93 @@ internal object VisibleConversationLearning {
         }
     }
 
+    private fun peekCurrentVoices(version: Long, sources: Map<Long, VoiceSource>,
+        verifyVisible: () -> Boolean): Map<Long, NativeVoiceBridge.VoiceTranscriptPeek>? {
+        if (sources.isEmpty()) return emptyMap()
+        var valid = false
+        var peeked = emptyMap<Long, NativeVoiceBridge.VoiceTranscriptPeek>()
+        val task = FutureTask {
+            if (pageVersion == version && verifyVisible()) {
+                valid = true
+                peeked = sources.mapValues { (_, source) -> NativeVoiceBridge.peekTranscript(source) }
+            }
+        }
+        if (!main.post(task)) return null
+        return try {
+            task.get(1, TimeUnit.SECONDS)
+            if (valid) peeked else null
+        } catch (_: Exception) {
+            null
+        } finally {
+            main.removeCallbacks(task)
+            task.cancel(false)
+        }
+    }
+
     private fun recordable(message: MessageMetadata, talker: String) =
-        message.talker == talker && message.type in setOf(1, 3) && message.messageId > 0 && message.createdAt > 0 &&
+        message.talker == talker && message.type in setOf(1, 3, 34) && message.messageId > 0 && message.createdAt > 0 &&
             (message.type != 1 || text(message).isNotBlank()) &&
+            (message.type != 34 || message.voiceSource() != null) &&
             (message.isSend == 0 || (message.isSend == 1 && message.serverId != 0L))
 
     private fun text(message: MessageMetadata): String =
         if (message.isSend == 0 && message.talker.endsWith("@chatroom") &&
             message.speaker() != "对方（群成员未知）") message.content.substringAfter(":\n") else message.content
 
+    private fun resolveAccount(talker: String, eligible: List<Row>): String? {
+        val nonVoice = eligible.lastOrNull { it.message.type != 34 }?.message
+        if (nonVoice != null) {
+            ReplyDatabaseHistory.replyAccount(ReplyContext(talker, emptyList(),
+                historyAnchor = ReplyHistoryAnchor.from(nonVoice)))?.let { return it }
+        }
+        val voice = eligible.lastOrNull { it.message.type == 34 }?.message ?: return null
+        return ReplyDatabaseHistory.replyAccount(ReplyContext(talker, emptyList(),
+            historyAnchor = ReplyHistoryAnchor.from(voice)))
+            ?: voice.voiceSource()?.let(ReplyDatabaseHistory::voiceAccount)
+    }
+
     private fun collect(ctx: Context, talker: String, rows: List<Row>, observedAt: Long, version: Long,
         verifyVisible: () -> Boolean, capture: (Set<Long>) -> Map<Long, Bitmap>) {
         val eligible = rows.filter { recordable(it.message, talker) }
-        val anchor = eligible.lastOrNull()?.message ?: return
-        val account = ReplyDatabaseHistory.replyAccount(ReplyContext(talker, emptyList(),
-            historyAnchor = ReplyHistoryAnchor.from(anchor))) ?: return
+        val account = resolveAccount(talker, eligible) ?: return
         val name = ReplyDatabaseHistory.contactLabel(account, talker).orEmpty()
         val args = Bundle().apply { putString("talker", talker); putString("name", name) }
         val state = SettingsTransport.call(ctx, "conversation_state", account, args) ?: return
         val since = state.getLong("since")
-        if (since <= 0 || observedAt < since) return
+        if (since <= 0 || observedAt < since) {
+            if (pageVersion == version) pendingVoices = emptySet()
+            return
+        }
         val scope = Scope(account, talker, since)
         accepted.keys.removeAll { it.account == account && it.talker == talker && it != scope }
         val known = accepted.getOrPut(scope) { linkedSetOf() }
         while (accepted.size > 8) accepted.remove(accepted.keys.first())
         val pending = eligible.filter { it.message.messageId !in known }
-        if (pending.isEmpty()) return
+        if (pending.isEmpty()) {
+            if (pageVersion == version) pendingVoices = emptySet()
+            return
+        }
+        val pendingVoiceSources = pending.mapNotNull { row ->
+            row.message.voiceSource()?.let { row.message.messageId to it }
+        }.toMap()
+        val peekedVoices = peekCurrentVoices(version, pendingVoiceSources, verifyVisible) ?: return
+        val voiceTexts = mutableMapOf<Long, String>()
+        val unresolvedVoices = linkedSetOf<Long>()
+        for ((id, source) in pendingVoiceSources) {
+            when (val peek = peekedVoices[id] ?: NativeVoiceBridge.VoiceTranscriptPeek.Absent) {
+                is NativeVoiceBridge.VoiceTranscriptPeek.InProgress -> unresolvedVoices += id
+                is NativeVoiceBridge.VoiceTranscriptPeek.Ready -> {
+                    if (ReplyDatabaseHistory.voiceMatchesAccount(account, source)) voiceTexts[id] = peek.text
+                    else unresolvedVoices += id
+                }
+                is NativeVoiceBridge.VoiceTranscriptPeek.Absent -> {
+                    val stored = ReplyDatabaseHistory.voiceTranscript(account, source)
+                    if (!stored.isNullOrBlank()) voiceTexts[id] = stored
+                    else unresolvedVoices += id
+                }
+            }
+        }
+        if (pageVersion == version) pendingVoices = unresolvedVoices
         val imageIds = pending.filter { it.message.type == 3 }.map { it.message.messageId }.toSet()
         val bitmaps = captureCurrentImages(version, imageIds, verifyVisible, capture)
         val images = try { bitmaps.mapValues { MediaImage.encodeVisible(it.value) } }
@@ -126,7 +192,7 @@ internal object VisibleConversationLearning {
                 sender != "对方（群成员未知）") labels.getOrPut(sender) {
                 ReplyDatabaseHistory.contactLabel(account, sender).orEmpty()
             } else row.speakerLabel
-            row.copy(image = images[m.messageId], speakerLabel = label)
+            row.copy(image = images[m.messageId], speakerLabel = label, voiceText = voiceTexts[m.messageId])
         }
         val page = MyVoiceBridge.markFilled(ctx, account, ReplyContext(talker,
             pending.filter { it.message.type == 1 && it.message.isSend == 1 }.map { row ->
@@ -154,13 +220,29 @@ internal object VisibleConversationLearning {
     internal fun encode(talker: String, name: String, rows: List<Row>, since: Long, authored: Set<Long>,
         observedAt: Long = System.currentTimeMillis()): JSONArray {
         if (since <= 0 || observedAt < since) return JSONArray()
-        val eligible = rows.filter { row -> recordable(row.message, talker) &&
-            (row.message.type == 1 || validImage(row.image)) }.distinctBy { it.message.messageId }.sortedBy { it.position }
+        val eligible = rows.filter { row ->
+            recordable(row.message, talker) && when (row.message.type) {
+                1 -> true
+                3 -> validImage(row.image)
+                34 -> !row.voiceText.isNullOrBlank()
+                else -> false
+            }
+        }.distinctBy { it.message.messageId }.sortedBy { it.position }
         val positions = eligible.associate { it.position to it.message }
         return JSONArray(eligible.map { row ->
             val m = row.message
-            val isImage = m.type != 1
-            val body = if (isImage) "[图片]" else text(m)
+            val isImage = m.type == 3
+            val isVoice = m.type == 34
+            val body = when {
+                isImage -> "[图片]"
+                isVoice -> row.voiceText!!.trim()
+                else -> text(m)
+            }
+            val kind = when {
+                isImage -> "image"
+                isVoice -> "voice"
+                else -> "text"
+            }
             val speaker = when {
                 m.isSend == 1 -> "我"
                 !talker.endsWith("@chatroom") -> "对方"
@@ -172,8 +254,8 @@ internal object VisibleConversationLearning {
             JSONObject().put("talker", talker).put("name", name.take(64)).put("id", m.messageId)
                 .put("time", m.createdAt).put("observedAt", observedAt).put("speaker", speaker)
                 .put("text", body.take(2000)).put("complete", body.length <= 2000)
-                .put("previousId", previous?.messageId ?: 0).put("kind", if (isImage) "image" else "text")
-                .put("authored", !isImage && m.isSend == 1 && m.messageId in authored)
+                .put("previousId", previous?.messageId ?: 0).put("kind", kind)
+                .put("authored", m.type == 1 && m.isSend == 1 && m.messageId in authored)
                 .apply { if (isImage) put("image", row.image) }
         })
     }

@@ -349,4 +349,23 @@ class ConversationQueueTest {
         assertTrue(prepared.messages.all { it.text.isNotEmpty() && it.text.length < 2000 })
         assertEquals(listOf(false, false, true), prepared.messages.map { it.complete })
     }
+
+    @Test fun voiceTranscriptSamplesRoundTripWithoutAuthorshipAndRejectBlankOrAudio() {
+        val voiceJson = flatJson(10, speaker = "我", kind = "voice", previousId = 9)
+            .put("text", "明天下午三点见")
+        val sample = requireNotNull(ContactSample.read(voiceJson, 1))
+        assertTrue(sample.sent.voice)
+        assertFalse(sample.authored)
+        assertEquals("明天下午三点见", sample.sent.text)
+
+        val queue = ConversationQueue().append(10, listOf(sample))
+        val restored = ConversationQueue.read(JSONObject(queue.json().toString()))
+        assertEquals(queue, restored)
+        assertTrue(restored.pendingDetails().single().message.voice)
+        assertTrue(restored.batch().authoredOwn.isEmpty())
+        assertEquals("voice", restored.pending.single().json().getString("kind"))
+
+        assertNull(ContactSample.read(flatJson(11, kind = "voice").put("text", "   "), 1))
+        assertNull(ContactSample.read(flatJson(12, kind = "audio").put("text", "语音"), 1))
+    }
 }

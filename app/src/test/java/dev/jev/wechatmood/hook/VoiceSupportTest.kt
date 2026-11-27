@@ -47,4 +47,13 @@ class VoiceSupportTest {
         assertNull(result.historyFailure)
         assertEquals(listOf(2L, 3L), result.messages.map { it.id })
     }
+
+    @Test fun voiceTransKeyMatchesFileTokenBlankOrNonZeroServerId() {
+        assertTrue(ReplyDatabaseHistory.matchesVoiceTransKey("voice_file_1", "voice_file_1", 0L))
+        assertTrue(ReplyDatabaseHistory.matchesVoiceTransKey("", "voice_file_1", 0L))
+        assertTrue(ReplyDatabaseHistory.matchesVoiceTransKey(null, "voice_file_1", 0L))
+        assertTrue(ReplyDatabaseHistory.matchesVoiceTransKey("987654321", "voice_file_1", 987654321L))
+        assertFalse(ReplyDatabaseHistory.matchesVoiceTransKey("0", "voice_file_1", 0L))
+        assertFalse(ReplyDatabaseHistory.matchesVoiceTransKey("other_token", "voice_file_1", 987654321L))
+    }
 }

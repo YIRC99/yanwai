@@ -101,6 +101,7 @@ class PendingMessagesDialog : DialogFragment(), SharedPreferences.OnSharedPrefer
                 row.image.maxWidth = if (width > 0) minOf(imageMax, (width * 0.85f).toInt()) else imageMax
                 row.source.text = buildString {
                     append(message.speaker).append(" · ").append(dates.format(Date(message.time)))
+                    if (message.voice) append(" · 语音转文字")
                     if (detail.supplementalReply) append(" · 待补充的回复")
                     if (!message.complete) append(" · 部分原文")
                 }
