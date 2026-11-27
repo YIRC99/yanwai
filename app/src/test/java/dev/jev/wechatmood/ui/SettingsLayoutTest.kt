@@ -21,9 +21,17 @@ class SettingsLayoutTest {
 
     @Test fun conversationCaptureAndModelNoticesHaveSeparateAccessibleStatusFields() {
         val views = elements("conversation_learning_header").associateBy { it.getAttribute("android:id").substringAfterLast("/") }
+        listOf("captureStatus", "status", "notice", "thresholdLabel").forEach { id ->
+            assertTrue("Missing field $id", views.containsKey(id))
+        }
         listOf("captureStatus", "status", "notice").forEach { id ->
             assertEquals("polite", views.getValue(id).getAttribute("android:accessibilityLiveRegion"))
         }
+        assertFalse(elements("conversation_learning_header").any {
+            it.getAttribute("android:text").contains("口吻和用户档案共用此设置")
+        })
+        assertTrue(elements("activity_memory").any { it.getAttribute("android:id") == "@+id/searchInput" })
+        assertTrue(elements("activity_todo").any { it.getAttribute("android:id") == "@+id/searchInput" })
         assertEquals("gone", views.getValue("notice").getAttribute("android:visibility"))
         assertEquals("记录此会话的消息", views.getValue("contactCapture").getAttribute("android:text"))
         listOf("editOwnStyle", "deleteOwnStyle").forEach { id ->

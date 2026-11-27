@@ -45,7 +45,8 @@
 
         <activity android:name=".ui.ReplyRoleEditorActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
-        <activity android:name=".ui.MemoryActivity" android:exported="false" />
+        <activity android:name=".ui.MemoryActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
         <activity android:name=".ui.TodoActivity" android:exported="false"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />

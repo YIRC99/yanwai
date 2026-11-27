@@ -6,11 +6,9 @@
         android:background="@drawable/surface_panel" android:paddingHorizontal="16dp" android:paddingBottom="16dp"
         android:orientation="vertical">
         <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/enabledSwitch"
-            android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
             android:textColor="@color/text_primary" android:textSize="17sp" android:saveEnabled="false"
             android:fontFamily="sans-serif-medium" android:text="自动识别聊天待办" />
-        <TextView style="@style/Yanwai.Body"
-            android:text="当对方在聊天里托你办事或约定安排时，在意图分析或记忆整理时顺带识别并弹出通知；点进来核对后可一键写入手机日历。" />
         <LinearLayout android:id="@+id/permissionBanner" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="12dp" android:padding="12dp" android:background="@drawable/status_pill"
             android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone">

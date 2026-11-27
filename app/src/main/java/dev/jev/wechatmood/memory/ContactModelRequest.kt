@@ -16,14 +16,17 @@ internal data class ContactModelRequest(val batch: ContactBatch, val messages: L
         private val imageHeaders = setOf("data:image/jpeg;base64", "data:image/png;base64", "data:image/webp;base64")
         fun prepare(config: ReplySettings, candidates: ContactBatch, facts: List<MemoryFact>,
             own: String, includeImages: Boolean = true,
+            track: LearningTrack? = null,
             imageLoader: (String) -> String? = { null }): ContactModelRequest {
-            val relevant = MemoryTurn.relevant(facts, candidates.messages())
-            val ordered = (relevant + facts.sortedByDescending { it.time }).distinctBy { it.key }
-            var left = 2000
-            val known = ordered.filter { fact ->
-                val size = fact.json().toString().length
-                if (size > left) false else { left -= size; true }
-            }.take(12)
+            val known = if (track == LearningTrack.STYLE) emptyList() else {
+                val relevant = MemoryTurn.relevant(facts, candidates.messages())
+                val ordered = (relevant + facts.sortedByDescending { it.time }).distinctBy { it.key }
+                var left = 2000
+                ordered.filter { fact ->
+                    val size = fact.json().toString().length
+                    if (size > left) false else { left -= size; true }
+                }.take(12)
+            }
             val images = mutableMapOf<String, String?>()
             fun load(token: String): String? {
                 if (token !in images) images[token] = imageLoader(token)?.takeIf { uri ->
@@ -33,7 +36,7 @@ internal data class ContactModelRequest(val batch: ContactBatch, val messages: L
                 return images[token]
             }
             fun payload(batch: ContactBatch, messages: List<MemoryMessage>, imageData: (String) -> String) =
-                ConversationBatchProtocol.request(config, messages, batch.authoredOwn, known, own, imageData)
+                ConversationBatchProtocol.request(config, messages, batch.authoredOwn, known, own, track, imageData)
             fun submitted(batch: ContactBatch): List<MemoryMessage> {
                 val messages = batch.messages()
                 if (includeImages) return messages

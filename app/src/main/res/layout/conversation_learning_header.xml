@@ -5,16 +5,13 @@
     <LinearLayout android:id="@+id/settings" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:background="@drawable/surface_panel" android:paddingHorizontal="16dp" android:paddingBottom="16dp" android:orientation="vertical">
         <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/enabledSwitch"
-            android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
             android:textColor="@color/text_primary" android:textSize="17sp" android:saveEnabled="false"
             android:fontFamily="sans-serif-medium" android:text="随聊天积累" />
-        <TextView style="@style/Yanwai.Body" android:text="口吻和用户档案共用此设置。打开微信私聊或群聊后，在这里选择会话并开启记录；新会话默认不记录。" />
-        <TextView style="@style/Yanwai.Caption" android:layout_marginTop="8dp"
-            android:text="仅记录开启后在聊天页面看到的文字和图片，包括翻到的历史消息，不含视频。双方及群成员消息均计数，满额后发送给回复模型整理；模型不支持图片时自动跳过图片。" />
-        <View style="@style/Yanwai.Hairline" android:layout_marginVertical="16dp" />
+        <View style="@style/Yanwai.Hairline" android:layout_marginVertical="8dp" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical">
-            <TextView style="@style/Yanwai.Body" android:layout_width="0dp" android:layout_weight="1"
+            <TextView android:id="@+id/thresholdLabel" style="@style/Yanwai.Body" android:layout_width="0dp" android:layout_weight="1"
                 android:textColor="@color/text_primary" android:fontFamily="sans-serif-medium" android:text="每次积累" />
             <TextView android:id="@+id/thresholdValue" style="@style/Yanwai.SpeakerLabel"
                 android:layout_marginTop="0dp" android:textSize="15sp" />

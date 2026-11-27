@@ -13,6 +13,7 @@ import android.text.InputFilter
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.widget.BaseAdapter
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -21,8 +22,10 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -54,7 +57,9 @@ class TodoActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
 
     private lateinit var ui: ActivityTodoBinding
     private lateinit var header: TodoHeaderBinding
+    private var allItems = emptyList<TodoItem>()
     private var items = emptyList<TodoItem>()
+    private var searchQuery = ""
     private var refresh: Job? = null
     private var pendingOpenId: String? = null
     private var pendingScheduleId: String? = null
@@ -138,6 +143,17 @@ class TodoActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         ui.list.setItemsCanFocus(true)
         ui.list.addHeaderView(header.root, null, false)
         ui.list.adapter = rows
+        ui.searchInput.doAfterTextChanged { text ->
+            searchQuery = text?.toString().orEmpty()
+            applyFilter()
+        }
+        ui.searchInput.setOnEditorActionListener { _, action, _ ->
+            if (action == EditorInfo.IME_ACTION_SEARCH) {
+                WindowCompat.getInsetsController(window, ui.root).hide(WindowInsetsCompat.Type.ime())
+                ui.searchInput.clearFocus()
+                true
+            } else false
+        }
         header.enabledSwitch.setOnCheckedChangeListener { _, checked ->
             if (syncingSwitch) return@setOnCheckedChangeListener
             lifecycleScope.launch {
@@ -180,24 +196,32 @@ class TodoActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
 
     override fun onSharedPreferenceChanged(prefs: SharedPreferences, key: String?) = render()
 
+    private fun applyFilter() {
+        items = FuzzyMatcher.filter(allItems, searchQuery) { item ->
+            listOf(item.title, item.contactName, item.speaker, item.detail, item.quote, item.dueHint)
+        }
+        val enabled = header.enabledSwitch.isChecked
+        header.empty.isVisible = items.isEmpty()
+        header.empty.text = when {
+            searchQuery.isNotBlank() && allItems.isNotEmpty() -> "没有找到匹配的待办"
+            enabled -> "暂无待办提醒。在微信开启意图分析或记忆记录后，对方托你办的事会自动出现在这里。"
+            else -> "待办识别已关闭，开启后会在分析或记忆整理时自动捕捉待办事项。"
+        }
+        rows.notifyDataSetChanged()
+    }
+
     private fun render() {
         refresh?.cancel()
         refresh = lifecycleScope.launch {
             val (enabled, loaded) = withContext(Dispatchers.IO) {
                 TodoStorage.enabled(this@TodoActivity) to TodoStorage.all(this@TodoActivity)
             }
-            items = loaded
+            allItems = loaded
             syncingSwitch = true
             header.enabledSwitch.isChecked = enabled
             syncingSwitch = false
             header.permissionBanner.isVisible = enabled && !TodoNotifier.hasPermission(this@TodoActivity)
-            header.empty.isVisible = loaded.isEmpty()
-            header.empty.text = if (enabled) {
-                "暂无待办提醒。在微信开启意图分析或记忆记录后，对方托你办的事会自动出现在这里。"
-            } else {
-                "待办识别已关闭，开启后会在分析或记忆整理时自动捕捉待办事项。"
-            }
-            rows.notifyDataSetChanged()
+            applyFilter()
             val targetId = pendingOpenId
             if (!targetId.isNullOrBlank()) {
                 pendingOpenId = null

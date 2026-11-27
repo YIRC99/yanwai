@@ -23,6 +23,7 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dev.jev.wechatmood.R
 import dev.jev.wechatmood.databinding.PendingMessageRowBinding
+import dev.jev.wechatmood.memory.LearningTrack
 import dev.jev.wechatmood.memory.MemoryImages
 import dev.jev.wechatmood.memory.MemoryStorage
 import dev.jev.wechatmood.memory.PendingDetail
@@ -38,17 +39,24 @@ import java.util.Date
 class PendingMessagesDialog : DialogFragment(), SharedPreferences.OnSharedPreferenceChangeListener {
     companion object {
         private const val CONTACT = "contact"
+        private const val TRACK = "track"
         private const val TAG = "pending_messages"
         private const val THUMBNAIL_BYTES = 8 * 1024 * 1024
 
-        fun open(manager: FragmentManager, key: String) {
+        fun open(manager: FragmentManager, key: String, track: LearningTrack = LearningTrack.PROFILE) {
             if (manager.findFragmentByTag(TAG) == null) {
-                PendingMessagesDialog().apply { arguments = bundleOf(CONTACT to key) }.showNow(manager, TAG)
+                PendingMessagesDialog().apply {
+                    arguments = bundleOf(CONTACT to key, TRACK to track.name)
+                }.showNow(manager, TAG)
             }
         }
     }
 
     private val key by lazy { requireNotNull(requireArguments().getString(CONTACT)) }
+    private val track by lazy {
+        arguments?.getString(TRACK)?.let { name -> runCatching { LearningTrack.valueOf(name) }.getOrNull() }
+            ?: LearningTrack.PROFILE
+    }
     private val dates = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
     private var refresh: Job? = null
     private var details: List<PendingDetail>? = null
@@ -181,7 +189,7 @@ class PendingMessagesDialog : DialogFragment(), SharedPreferences.OnSharedPrefer
         val context = requireContext().applicationContext
         val contact = key
         refresh = lifecycleScope.launch {
-            details = withContext(Dispatchers.IO) { MemoryStorage.pendingDetails(context, contact) }
+            details = withContext(Dispatchers.IO) { MemoryStorage.pendingDetails(context, contact, track) }
             val images = details.orEmpty().mapNotNull { it.message.image }.toSet()
             thumbnails.snapshot().keys.filterNot { it in images }.forEach { thumbnails.remove(it) }
             missingImages.snapshot().keys.filterNot { it in images }.forEach { missingImages.remove(it) }

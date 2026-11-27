@@ -220,6 +220,51 @@ class ConversationBatchProtocolTest {
         assertEquals("我下周去上海出差", groupEvents.getJSONObject(0).getString("text"))
     }
 
+    @Test fun profileAndStyleTracksAreIsolatedAndStyleTrackCountsOnlyOwnTypedText() {
+        val peerText = ContactSample(MemoryMessage(1, 1000, "对方", "你帮我找一下资料"), false, null, null, "text", 2000)
+        val ownImage = ContactSample(MemoryMessage(2, 2000, "我", "图片", image = "a".repeat(64)), true, null, null, "image", 2000)
+        val ownVoice = ContactSample(MemoryMessage(3, 3000, "我", "待会发你", voice = true), false, null, null, "voice", 3000)
+        val ownCandidate = ContactSample(MemoryMessage(4, 4000, "我", "选中的建议"), false, null, null, "text", 4000)
+        val ownTyped = ContactSample(MemoryMessage(5, 5000, "我", "行呀，一会发你"), true, null, null, "text", 5000)
+
+        val styleRows = ContactLearning.styleOnlyRows(listOf(peerText, ownImage, ownVoice, ownCandidate, ownTyped))
+        assertEquals(listOf(5L), styleRows.map { it.sent.id })
+
+        val config = ReplySettings.fromInput("https://example.org/v1", "test", "chat")
+        val allMsgs = listOf(peerText.sent, ownTyped.sent)
+        val stylePayload = ConversationBatchProtocol.request(config, listOf(ownTyped.sent), setOf(5L),
+            listOf(MemoryFact("职业", "设计师", "我是设计师", "对方", 1, 1000)), "简短", track = LearningTrack.STYLE)
+        val styleEvidence = JSONObject(stylePayload.getJSONArray("messages").getJSONObject(1).getString("content"))
+        assertFalse(styleEvidence.has("contact_memory"))
+        assertTrue(styleEvidence.has("conversation_style"))
+
+        val styleOnlyAnswer = JSONObject().put("choices", JSONArray().put(
+            JSONObject().put("finish_reason", "stop").put("message", JSONObject().put("content",
+                JSONObject().put("my_style", style("句末少标点", 5L)).toString()))
+        )).toString()
+        val styleParsed = ConversationBatchProtocol.parse(styleOnlyAnswer, listOf(ownTyped.sent), setOf(5L), emptyList(), LearningTrack.STYLE)
+        assertEquals("句末少标点", styleParsed.ownStyle)
+        assertTrue(styleParsed.changes.isEmpty())
+        assertTrue(styleParsed.todos.isEmpty())
+
+        val profilePayload = ConversationBatchProtocol.request(config, allMsgs, setOf(5L), emptyList(), "简短", track = LearningTrack.PROFILE)
+        val profileEvidence = JSONObject(profilePayload.getJSONArray("messages").getJSONObject(1).getString("content"))
+        assertFalse(profileEvidence.has("conversation_style"))
+        val profileAnswer = JSONObject().put("choices", JSONArray().put(
+            JSONObject().put("finish_reason", "stop").put("message", JSONObject().put("content",
+                JSONObject()
+                    .put("my_style", style("不该返回口吻", 5L))
+                    .put("memory_changes", JSONArray().put(JSONObject().put("op", "keep").put("subject", "contact")
+                        .put("topic", "事项").put("text", "需要找资料").put("id", 1L).put("quote", "找一下资料")))
+                    .put("todos", JSONArray().put(JSONObject().put("id", 1L).put("title", "帮对方找资料")))
+                    .toString()))
+        )).toString()
+        val profileParsed = ConversationBatchProtocol.parse(profileAnswer, allMsgs, setOf(5L), emptyList(), LearningTrack.PROFILE)
+        assertEquals("", profileParsed.ownStyle)
+        assertEquals(1, profileParsed.changes.size)
+        assertEquals(1, profileParsed.todos.size)
+    }
+
     @Test fun voiceTranscriptsFeedMemoryAndAgreementsWithoutAffectingOwnTypingStyle() {
         val peerVoice = MemoryMessage(10, 10_000, "对方", "我现在改住西湖区了", voice = true)
         val ownVoice = MemoryMessage(11, 11_000, "我", "那周六三点去咖啡店见吧", previousId = 10, voice = true)

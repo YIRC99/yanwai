@@ -32,7 +32,9 @@ object MemoryStorage {
             for ((key, raw) in prefs.all) {
                 if (!key.startsWith("book.") || raw !is String) continue
                 val row = JSONObject(raw)
-                if (row.remove("learning") != null) edit.putString(key, row.toString())
+                val removedProfile = row.remove(LearningTrack.PROFILE.queueField) != null
+                val removedStyle = row.remove(LearningTrack.STYLE.queueField) != null
+                if (removedProfile || removedStyle) edit.putString(key, row.toString())
             }
         }
         check(edit.commit())
@@ -72,31 +74,43 @@ object MemoryStorage {
         save(ctx, key, row.put("captureSince", if (enabled) start else -start))
     }
 
-    internal fun pendingDetails(ctx: Context, key: String): List<PendingDetail> {
-        val learning = row(ctx, key)?.optJSONObject("learning") ?: return emptyList()
+    internal fun pendingDetails(ctx: Context, key: String, track: LearningTrack = LearningTrack.PROFILE): List<PendingDetail> {
+        val learning = row(ctx, key)?.optJSONObject(track.queueField) ?: return emptyList()
         return ConversationQueue.read(learning).pendingDetails()
     }
 
     data class Contact(val key: String, val label: String, val account: String, val book: MemoryBook,
         val pending: Int, val ownStyle: String, val status: String,
         val lastOrganized: Long, val hasSupplement: Boolean, val captureEnabled: Boolean,
-        val group: Boolean = false, val notice: String = "")
+        val group: Boolean = false, val notice: String = "",
+        val talker: String = "", val rawName: String = "")
 
-    fun contacts(ctx: Context): List<Contact> = prefs(ctx).all.mapNotNull { (key, value) ->
+    fun contacts(ctx: Context, track: LearningTrack = LearningTrack.PROFILE): List<Contact> = prefs(ctx).all.mapNotNull { (key, value) ->
         if (!key.startsWith("book.") || value !is String) return@mapNotNull null
         val row = JSONObject(value)
-        val learning = row.optJSONObject("learning")
+        val learning = row.optJSONObject(track.queueField)
+        val otherLearning = row.optJSONObject(
+            if (track == LearningTrack.PROFILE) LearningTrack.STYLE.queueField else LearningTrack.PROFILE.queueField
+        )
         val book = book(row)
         val pending = learning?.optJSONArray("pending")?.length() ?: 0
+        val otherPending = otherLearning?.optJSONArray("pending")?.length() ?: 0
         val own = row.optString("ownStyle")
         val supplements = learning?.optJSONArray("supplement")?.length() ?: 0
-        val lastOrganized = row.optLong("lastOrganized")
-        if (book.facts.isEmpty() && pending == 0 && own.isBlank() && supplements == 0 &&
-            lastOrganized == 0L && !row.has("captureSince")) return@mapNotNull null
-        val label = row.optString("alias").ifBlank { row.optString("name").ifBlank { row.getString("talker") } }
+        val otherSupplements = otherLearning?.optJSONArray("supplement")?.length() ?: 0
+        val lastOrganized = row.optLong(track.lastOrganizedField)
+        val anyOrganized = row.optLong(LearningTrack.PROFILE.lastOrganizedField) > 0L ||
+            row.optLong(LearningTrack.STYLE.lastOrganizedField) > 0L
+        if (book.facts.isEmpty() && pending == 0 && otherPending == 0 && own.isBlank() &&
+            supplements == 0 && otherSupplements == 0 && !anyOrganized && !row.has("captureSince")) {
+            return@mapNotNull null
+        }
+        val talker = row.optString("talker")
+        val rawName = row.optString("name")
+        val label = row.optString("alias").ifBlank { rawName.ifBlank { talker } }
         val contact = Contact(key, label, row.getString("account"), book, pending, own,
             learning?.optString("status").orEmpty(), lastOrganized, supplements > 0, row.optLong("captureSince", 1) > 0,
-            row.optString("talker").endsWith("@chatroom"), row.optString("lastNotice"))
+            talker.endsWith("@chatroom"), row.optString(track.noticeField), talker, rawName)
         contact to maxOf(row.optLong("updated"), book.facts.values.maxOfOrNull { it.time } ?: 0)
     }.sortedByDescending { it.second }.map { it.first }
 
