@@ -47,6 +47,12 @@ class SettingsLayoutTest {
         assertEquals(4, icons.distinct().size)
         assertEquals("口吻", views.getValue("entryMyVoice").getAttribute("android:contentDescription"))
         assertEquals("用户档案", views.getValue("entryMemory").getAttribute("android:contentDescription"))
+        val todoCard = views.getValue("entryTodo")
+        assertSame(analysis.parentNode, todoCard.parentNode)
+        assertEquals("@style/Yanwai.FeatureCard", todoCard.getAttribute("style"))
+        assertEquals("待办提醒", todoCard.getAttribute("android:contentDescription"))
+        assertEquals("@drawable/feature_todo",
+            (todoCard.getElementsByTagName("ImageView").item(0) as Element).getAttribute("android:src"))
         assertFalse(elements("activity_my_voice").any { it.getAttribute("android:id") == "@+id/autoLearn" })
         assertTrue(elements("conversation_learning_header").any { it.getAttribute("android:id") == "@+id/thresholdSlider" })
         assertFalse(views.containsKey("buttonOpenWechat"))

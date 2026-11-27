@@ -175,7 +175,8 @@ object ContactLearning {
         job.start()
     }
 
-    private data class Request(val batch: ContactBatch, val known: List<MemoryFact>, val own: String)
+    private data class Request(val batch: ContactBatch, val known: List<MemoryFact>, val own: String,
+        val talker: String, val contactName: String)
 
     private suspend fun drain(ctx: Context, key: String, since: Long) {
         var skippedInRun = false
@@ -188,7 +189,10 @@ object ContactLearning {
                 if (!queue.ready(System.currentTimeMillis(), limit)) return
                 val started = queue.started(limit)
                 save(ctx, key, row, started)
-                Request(started.batch(limit), MemoryStorage.book(row).facts.values.toList(), row.optString("ownStyle"))
+                val talker = row.optString("talker")
+                val label = row.optString("alias").ifBlank { row.optString("name").ifBlank { talker } }
+                Request(started.batch(limit), MemoryStorage.book(row).facts.values.toList(),
+                    row.optString("ownStyle"), talker, label)
             }
             var failure = "整理失败，稍后重试"
             var skippedImages = false
@@ -223,6 +227,7 @@ object ContactLearning {
                 MoodLog.w("CONTACT_LEARNING_REQUEST_FAILED ${safeError.diagnostic}")
                 null
             }
+            var committedTodos: List<Pair<String, dev.jev.wechatmood.todo.TodoDraft>> = emptyList()
             synchronized(MemoryStorage) {
                 if (MemoryStorage.since(ctx) != since) return
                 val row = MemoryStorage.row(ctx, key) ?: return
@@ -263,6 +268,15 @@ object ContactLearning {
                 val remaining = queue.finished(processed)
                 save(ctx, key, row, remaining)
                 MemoryImages.prune(ctx, key, remaining)
+                val speakers = processed.messages().associate { it.id to it.speaker }
+                committedTodos = insights.todos.map { draft -> (speakers[draft.messageId] ?: "对方") to draft }
+            }
+            for ((speaker, draft) in committedTodos) {
+                dev.jev.wechatmood.todo.TodoStorage.recordFromMemory(
+                    ctx, key, task.talker, task.contactName, speaker, draft
+                )?.let { item ->
+                    dev.jev.wechatmood.todo.TodoNotifier.notify(ctx, item)
+                }
             }
         }
     }

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:paddingTop="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:background="@drawable/surface_panel" android:paddingHorizontal="16dp" android:paddingBottom="16dp"
+        android:orientation="vertical">
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/enabledSwitch"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp"
+            android:textColor="@color/text_primary" android:textSize="17sp" android:saveEnabled="false"
+            android:fontFamily="sans-serif-medium" android:text="自动识别聊天待办" />
+        <TextView style="@style/Yanwai.Body"
+            android:text="当对方在聊天里托你办事或约定安排时，在意图分析或记忆整理时顺带识别并弹出通知；点进来核对后可一键写入手机日历。" />
+        <LinearLayout android:id="@+id/permissionBanner" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:padding="12dp" android:background="@drawable/status_pill"
+            android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone">
+            <TextView style="@style/Yanwai.Caption" android:layout_width="0dp" android:layout_weight="1"
+                android:text="未开启弹窗通知权限，新待办将仅静默保存在此列表。" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/grantNotification" style="@style/Yanwai.Button.Text"
+                android:layout_width="wrap_content" android:text="去开启" />
+        </LinearLayout>
+    </LinearLayout>
+    <TextView android:id="@+id/listTitle" style="@style/Yanwai.Section" android:layout_marginTop="24dp" android:text="待办列表" />
+    <TextView android:id="@+id/empty" style="@style/Yanwai.Body" android:paddingBottom="16dp" />
+</LinearLayout>

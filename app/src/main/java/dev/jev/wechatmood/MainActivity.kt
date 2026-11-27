@@ -90,6 +90,8 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(this, dev.jev.wechatmood.ui.MemoryActivity::class.java)
                 .putExtra(dev.jev.wechatmood.ui.MemoryActivity.SHOW_PROFILE, true))
         }
+        binding.entryTodo.setOnClickListener { startActivity(Intent(this, dev.jev.wechatmood.ui.TodoActivity::class.java)) }
+        dev.jev.wechatmood.todo.TodoNotifier.ensureChannel(this)
         bindDisplaySettings()
         binding.knowledgeSource.setOnClickListener { openHelp(dev.jev.wechatmood.reply.ReplyKnowledge.SOURCE_URL) }
         binding.knowledgeLicense.setOnClickListener {
@@ -296,6 +298,7 @@ class MainActivity : AppCompatActivity() {
         environmentUi.onStart()
         getSharedPreferences(SettingsProvider.RUNTIME_FILE, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(stateListener)
         getSharedPreferences(ModulePrefs.FILE_NAME, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(stateListener)
+        dev.jev.wechatmood.todo.TodoStorage.prefs(this).registerOnSharedPreferenceChangeListener(stateListener)
     }
 
     override fun onStop() {
@@ -303,6 +306,7 @@ class MainActivity : AppCompatActivity() {
         binding.root.removeCallbacks(refreshAfterSettings)
         getSharedPreferences(SettingsProvider.RUNTIME_FILE, MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(stateListener)
         getSharedPreferences(ModulePrefs.FILE_NAME, MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(stateListener)
+        dev.jev.wechatmood.todo.TodoStorage.prefs(this).unregisterOnSharedPreferenceChangeListener(stateListener)
         super.onStop()
     }
 
@@ -324,6 +328,9 @@ class MainActivity : AppCompatActivity() {
         val host = SetupPresenter.resolve(false, false, ProbeState.UNTESTED, last, System.currentTimeMillis())
         binding.textHostBadge.text = host.hostLabel
         tintStatus(binding.textHostBadge, host.hostTone)
+        val pendingTodos = dev.jev.wechatmood.todo.TodoStorage.pendingCount(this)
+        binding.todoBadge.visibility = if (pendingTodos > 0) View.VISIBLE else View.GONE
+        if (pendingTodos > 0) binding.todoBadge.text = "$pendingTodos 待确认"
         if (currentPage == R.id.logsPanel) refreshLogs()
         renderOverview()
     }

@@ -4,6 +4,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <permission android:name="dev.jev.wechatmood.permission.SYNC_SETTINGS" android:protectionLevel="signature" />
     <uses-permission android:name="dev.jev.wechatmood.permission.SYNC_SETTINGS" />
     <queries><package android:name="com.tencent.mm" /></queries>
@@ -43,6 +46,9 @@
         <activity android:name=".ui.ReplyRoleEditorActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
         <activity android:name=".ui.MemoryActivity" android:exported="false" />
+        <activity android:name=".ui.TodoActivity" android:exported="false"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
         <activity android:name=".ui.MyVoiceActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
         <activity android:name=".ui.ReplyWeatherRefreshActivity" android:exported="false"

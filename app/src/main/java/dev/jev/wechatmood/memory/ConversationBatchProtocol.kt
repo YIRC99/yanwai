@@ -2,10 +2,13 @@ package dev.jev.wechatmood.memory
 
 import dev.jev.wechatmood.reply.ReplyProtocol
 import dev.jev.wechatmood.reply.ReplySettings
+import dev.jev.wechatmood.todo.TodoDraft
+import dev.jev.wechatmood.todo.TodoTimePlanner
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal data class BatchInsights(val changes: List<MemoryChange>, val ownStyle: String)
+internal data class BatchInsights(val changes: List<MemoryChange>, val ownStyle: String,
+    val todos: List<TodoDraft> = emptyList())
 
 internal object ConversationBatchProtocol {
     private const val GROUP_MEMBER_PREFIX = "群成员 · "
@@ -44,14 +47,21 @@ message_source="voice_transcript" 表示微信语音转文字结果，可能存�
 3. memory_changes 每项格式：
 - 必含字段：op（"keep" 或 "forget"）、subject（"contact" 或 "shared"）、topic（简短主题，如“感情状态”“居住地”“饮食偏好”“周五见面”）、text（简明准确的一句话档案结论，如“刚和对象分手，目前单身”，不超过 120 字）、id（支撑该事实的消息 id）、quote（该消息中的原话片段）。
 - 若对方是在简短回答我上一条提问（如“还没呢”“是的”），contact 可附 question_id 指向我上一条提问的 id。
-- subject="shared" 时另附 proposal_id 和 proposal_quote（指向提议消息），id 和 quote 指向另一方确认的消息；取消约定时 op="forget"，沿用原 topic。"""
+- subject="shared" 时另附 proposal_id 和 proposal_quote（指向提议消息），id 和 quote 指向另一方确认的消息；取消约定时 op="forget"，沿用原 topic。
+
+4. 待办提醒（todos，可选数组）：
+- 仅当对方或明确署名的群成员委托、要求或提醒“我”去办某件事（如找资料、发文件、帮忙查、按时回复、准备事项等，不含纯寒暄）且对话结束时尚未完成或取消时，提取为待办。
+- 每项格式：{"id":消息id,"title":"简短待办标题（2-20字，如帮大胡找项目资料）","detail":"具体事项说明（不超过80字）","quote":"原话片段","due_at":"ISO-8601日期时间或空字符串（按 current_time 推算；无法确定时间留空）","due_hint":"时间线索如明晚前（没有留空）"}。
+- 没有待办时返回 [] 或省略。"""
 
     fun request(config: ReplySettings, messages: List<MemoryMessage>, authoredOwn: Set<Long>,
         known: List<MemoryFact>, ownStyle: String,
         imageData: (String) -> String = { error("缺少待整理图片") }): JSONObject {
         val pictures = messages.filter { it.image != null }
         val group = isGroup(messages)
-        val evidence = JSONObject().put("messages", JSONArray(messages.map { msg ->
+        val evidence = JSONObject()
+            .put("current_time", java.time.OffsetDateTime.now().toString())
+            .put("messages", JSONArray(messages.map { msg ->
             JSONObject().put("id", msg.id).put("speaker", msg.speaker).put("text", msg.text).put("complete", msg.complete)
                 .put("time", ReplyProtocol.formatTime(msg.time)).put("authored", msg.image == null && !msg.voice && msg.id in authoredOwn)
                 .apply {
@@ -102,7 +112,24 @@ message_source="voice_transcript" 表示微信语音转文字结果，可能存�
                 !MemoryTurn.repeatsProfileInStyle(it, facts) }.orEmpty()
         }
         val own = text.filter { !it.voice && it.speaker == "我" && it.id in authoredOwn }.map { it.id }.toSet()
-        return BatchInsights(changes, style("my_style", own))
+        val todos = parseTodos(complete, result.optJSONArray("todos"))
+        return BatchInsights(changes, style("my_style", own), todos)
+    }
+
+    private fun parseTodos(complete: List<MemoryMessage>, operations: JSONArray?): List<TodoDraft> {
+        if (operations == null) return emptyList()
+        val byId = complete.associateBy { it.id }
+        return operations.objects().take(10).mapNotNull { obj ->
+            val msg = byId[obj.optLong("id")] ?: return@mapNotNull null
+            if (msg.speaker == "我" || msg.speaker.endsWith("未知")) return@mapNotNull null
+            val rawQuote = obj.optString("quote").trim()
+            if (rawQuote.length >= 2 && !msg.text.contains(rawQuote) &&
+                complete.any { it.id != msg.id && it.text.contains(rawQuote) }) {
+                return@mapNotNull null
+            }
+            val quote = if (rawQuote.isNotEmpty() && msg.text.contains(rawQuote)) rawQuote else msg.text.take(160)
+            TodoTimePlanner.parseDraft(obj, defaultMessageId = msg.id, defaultMessageTime = msg.time, defaultQuote = quote)
+        }.distinctBy { it.messageId }.take(5)
     }
 
     private fun isGroup(messages: List<MemoryMessage>) = messages.any { it.speaker != "我" && it.speaker != "对方" }

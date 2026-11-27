@@ -97,6 +97,12 @@ object SignalAnalyzer {
             }
             val result = mood.copy(detail = mood.detail + note)
             if (!active()) throw CancellationException("分析已关闭或配置已改变")
+            if (verifiedAccount && !result.intentFailed && result.todo != null &&
+                prepared.messageId > 0 && prepared.speaker != "我") {
+                val contactName = dev.jev.wechatmood.hook.ReplyDatabaseHistory
+                    .contactLabel(prepared.accountScope, prepared.talker).orEmpty()
+                dev.jev.wechatmood.todo.HostTodos.report(prepared, result.todo, contactName)
+            }
             if (verifiedAccount && !result.intentFailed) {
                 AnalysisResultCache.save(input, snapshot, result, AnalysisState.build(prepared).toString())
             }

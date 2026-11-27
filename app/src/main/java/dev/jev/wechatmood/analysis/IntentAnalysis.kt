@@ -19,7 +19,7 @@ object IntentAnalysis {
         return try {
             val reading = exchangeLlm(IntentProtocol.payload(input, intent.llm))
             checkActive()
-            emotion.copy(label = "智能分析", detail = emotion.detail + "\n智能分析\n" + reading.display())
+            emotion.copy(label = "智能分析", detail = emotion.detail + "\n智能分析\n" + reading.display(), todo = reading.todo)
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) {
             checkActive()
