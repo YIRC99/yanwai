@@ -130,6 +130,35 @@ class ReplyProtocolTest {
         assertEquals(0.7, payload.getDouble("temperature"), 0.001)
     }
 
+    @Test fun `reply payload disables thinking for official endpoints without guessing custom gateways`() {
+        val deepseek = ReplySettings.fromInput("https://api.deepseek.com/v1", "secret", "deepseek-chat")
+        val dsPayload = ReplyProtocol.payload(deepseek, context, "", "", "")
+        assertEquals("disabled", dsPayload.getJSONObject("thinking").getString("type"))
+        assertEquals("json_object", dsPayload.getJSONObject("response_format").getString("type"))
+
+        val customPayload = ReplyProtocol.payload(settings, context, "", "", "")
+        assertFalse(customPayload.has("thinking"))
+        assertFalse(customPayload.has("response_format"))
+    }
+
+    @Test fun `knowledge selector skips irrelevant small talk and matches recent context within tight budget`() {
+        val longKnowledge = buildString {
+            append("## 通用原则\n").append("不要照抄话术。".repeat(40)).append("\n\n")
+            append("## 职场沟通\n").append("甲方需求变更和排期确认时先对齐边界与交付时间。".repeat(30)).append("\n\n")
+            append("## 约会看展\n").append("周末约看摄影展和咖啡馆散步可以留出轻松转场空间。".repeat(30)).append("\n\n")
+            append("## 礼物准备\n").append("挑生日礼物重在呼应平时提过的细节。".repeat(30))
+        }
+        assertTrue(longKnowledge.length > 1_600)
+        assertEquals("", ReplyKnowledgeSelector.select(longKnowledge, "吃了吗 晚安"))
+
+        val oldHistory = "甲方排期需求变更\n" + "嗯嗯好的。".repeat(900)
+        val recentChat = "\n周末想去摄影展和咖啡馆"
+        val picked = ReplyKnowledgeSelector.select(longKnowledge, oldHistory + recentChat)
+        assertTrue(picked.contains("约会看展"))
+        assertFalse(picked.contains("职场沟通"))
+        assertTrue(picked.length <= 1_600)
+    }
+
     private fun envelope(content: String, finish: String = "stop") = JSONObject().put("choices", org.json.JSONArray().put(
         JSONObject().put("finish_reason", finish).put("message", JSONObject().put("content", content)))).toString()
 }

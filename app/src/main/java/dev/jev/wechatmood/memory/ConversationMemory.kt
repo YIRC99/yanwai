@@ -123,7 +123,7 @@ class MemoryTurn(val known: List<MemoryFact>, private val examined: List<MemoryM
         val extra = buildString {
             append("\n").append(GUIDANCE)
             if (ownStyle.isNotBlank()) {
-                append("\n\n【我在这个聊天里的专属口吻】\n").append(ownStyle)
+                append("\n\n【最高优先 · 我在这个聊天里的专属口吻（与通用口吻冲突时一律以此为准）】\n").append(ownStyle)
             }
             if (ownSamples.isNotEmpty()) {
                 append("\n\n【我在这个聊天里真实发过的原话范本（重点模仿句长、标点、用词和语气，不要照抄事实）】\n")

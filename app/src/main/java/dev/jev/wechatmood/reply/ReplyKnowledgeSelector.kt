@@ -8,29 +8,32 @@ package dev.jev.wechatmood.reply
  * 目标 4.6K 字符以内，不联网、不引第三方依赖。
  */
 object ReplyKnowledgeSelector {
-    private const val MAX_CHARS = 3_500
-    private const val HEAD_CHARS = 1_000
-    private const val MAX_SECTIONS = 4
+    private const val MAX_CHARS = 1_600
+    private const val MAX_SECTIONS = 2
     private const val MIN_SECTION_CHARS = 120
+    private const val MIN_SCORE = 2
 
     fun select(knowledge: String, sample: String): String {
         if (knowledge.length <= MAX_CHARS) return knowledge
-        val head = knowledge.take(HEAD_CHARS)
         val keywords = keywords(sample)
-        if (keywords.isEmpty()) return head + "\n\n（知识库较长，本次对话没有可用于检索的关键词）"
+        if (keywords.isEmpty()) return ""
         val picked = sections(knowledge)
             .map { it to score(it, keywords) }
-            .filter { it.second > 0 }
+            .filter { it.second >= MIN_SCORE }
             .sortedByDescending { it.second }
             .take(MAX_SECTIONS)
-        if (picked.isEmpty()) return head + "\n\n（知识库较长，本次对话未命中相关片段，只保留通用原则）"
-        val builder = StringBuilder(head)
-        builder.append("\n\n（以下片段按本次对话检索得出，未必覆盖全部方法）")
-        var budget = MAX_CHARS - head.length
+        if (picked.isEmpty()) return ""
+        val builder = StringBuilder()
+        var budget = MAX_CHARS
         for ((text, _) in picked) {
             if (budget <= MIN_SECTION_CHARS) break
             val chunk = text.take(minOf(text.length, budget))
-            builder.append("\n\n").append(chunk)
+            if (builder.isNotEmpty()) {
+                if (budget <= 2 + MIN_SECTION_CHARS) break
+                builder.append("\n\n")
+                budget -= 2
+            }
+            builder.append(chunk)
             budget -= chunk.length
         }
         return builder.toString()
@@ -50,9 +53,9 @@ object ReplyKnowledgeSelector {
         return result.filter { it.length >= MIN_SECTION_CHARS }
     }
 
-    /** 中文取二元组，拉丁取整词；忽略虚词与纯标点。 */
+    /** 中文取二元组，拉丁取整词；忽略虚词与纯标点。优先检索末尾最近消息。 */
     private fun keywords(sample: String): Set<String> {
-        val text = sample.take(4_000)
+        val text = sample.takeLast(4_000)
         val result = mutableSetOf<String>()
         var cjk = StringBuilder()
         var latin = StringBuilder()

@@ -935,7 +935,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     }
                     val knowledge = withContext(Dispatchers.IO) {
                         ReplyKnowledge.loadFor(activity, relationship,
-                            current.messages.joinToString("\n") { it.text } + "\n" + baselineDraft + "\n" + notes)
+                            current.messages.takeLast(10).joinToString("\n") { it.text } + "\n" + baselineDraft + "\n" + notes)
                     }
                     // Upload only the prepared evidence, after rechecking configuration, conversation and settings.
                     ensureActive()
@@ -1006,7 +1006,14 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     if (busy || !ownsDrawer()) return@setOnMenuItemClickListener false
                     when (item.itemId) {
                         1 -> { drawerState.edit(); controls(false); scrollToTop() }
-                        2 -> generate(instruction.text.toString() + "\n保持原意，更简短一点")
+                        2 -> {
+                            val selected = composition.takeIf { it.canUse && it.bubbles.isNotEmpty() }
+                                ?.bubbles?.joinToString(" / ")?.take(200)
+                            val shorterNote = if (!selected.isNullOrBlank()) {
+                                "把这一条改得更简短口语、去掉铺垫并保留原意：$selected"
+                            } else "保持原意，更简短一点"
+                            generate(listOf(instruction.text.toString(), shorterNote).filter { it.isNotBlank() }.joinToString("\n"))
+                        }
                         3 -> showEvidence(result.context)
                         4 -> showDetail("建议理由", result.suggestion.reason)
                         5 -> openSettings(environment = true)

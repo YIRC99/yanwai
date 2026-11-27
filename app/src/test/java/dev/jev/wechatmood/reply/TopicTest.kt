@@ -125,6 +125,20 @@ class TopicTest {
         assertFalse(messages.getJSONObject(0).getString("content").contains("数组是同一轮连续消息"))
     }
 
+    @Test fun `topic request includes ambient weather clock and applies thinking settings`() {
+        val nowMs = System.currentTimeMillis()
+        val weather = NearbyWeather(nowMs - 60_000L, 14.5, 61)
+        val withAmbient = context.copy(ambient = ReplyAmbient("杭州市", nowMs, weather))
+        val deepseek = ReplySettings.fromInput("https://api.deepseek.com/v1", "key", "deepseek-chat")
+        val payload = TopicProtocol.payload(deepseek, withAmbient, "", "", "", relationship, time)
+        val evidence = JSONObject(payload.getJSONArray("messages").getJSONObject(1).getString("content"))
+        val ambient = evidence.getJSONObject("ambient")
+        assertEquals("杭州市", ambient.getString("my_approximate_city"))
+        assertEquals("小雨", ambient.getJSONObject("my_nearby_weather").getString("conditions"))
+        assertEquals(1400, payload.getInt("max_tokens"))
+        assertEquals("disabled", payload.getJSONObject("thinking").getString("type"))
+    }
+
     @Test fun `fixed calendar occasions cross year without inventing vacation schedules`() {
         val now = ZonedDateTime.parse("2026-12-28T23:50:00+08:00[Asia/Shanghai]")
         val occasions = TopicTimeContext.fixedOccasions(now.toLocalDate())

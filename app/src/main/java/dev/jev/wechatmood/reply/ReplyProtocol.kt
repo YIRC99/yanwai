@@ -34,25 +34,27 @@ object ReplyProtocol {
         val styleBlock = buildString {
             append("【最高优先级：像“我”本人说话】\n")
             if (context.personalStyle.isNotBlank()) {
-                append("我的通用口吻：\n").append(context.personalStyle.take(2000)).append("\n")
-                append("1. 必须严格模仿我的通用口吻、style_examples、messages 中 authored_writing=true 的本人原话，以及下文附带的专属口吻和原话范本：\n")
+                append("我的通用口吻（若下方或消息中另有该联系人的专属口吻，以专属口吻优先）：\n").append(context.personalStyle.take(2000)).append("\n")
+                append("1. 严格模仿专属口吻与原话范本、style_examples，以及 messages 中 authored_writing=true 的本人原话：\n")
             } else {
-                append("1. 必须严格模仿 style_examples、messages 中 authored_writing=true 的本人原话，以及下文附带的专属口吻和原话范本：\n")
+                append("1. 严格模仿专属口吻与原话范本、style_examples，以及 messages 中 authored_writing=true 的本人原话：\n")
             }
-            append("   - 照着本人的真实句长、标点习惯（例如平时句末不打句号就不打句号、习惯空格断句就保持）、语气词和停顿来写。\n")
+            append("   - 照着本人的真实句长、标点习惯（例如句末不打句号就不打句号、习惯空格断句就保持）、语气词和停顿来写。\n")
+            append("   - 允许微信口语省略主语或一两字收尾，不要每句都主谓宾齐全，不要复读对方原话当铺垫（如“听起来你今天很累”“你说得对”）。\n")
             append("   - 严禁 AI 客服腔、书面翻译腔、鸡汤说教、油腻土味情话或过度热情；不要为了显得高情商而强行抖机灵、排比或加一堆感叹号。\n")
             append("   - 只学表达方式，不要照抄原话范本里的旧事实或整句；偶尔用过的词不必句句出现。\n")
             if (context.personalStyle.isBlank()) {
-                append("2. 没有口吻和原话样本时，保持极简日常微信口语，默认 30 个字以内，一句能说完就停，允许只答一个字。")
+                append("2. 没有口吻和原话样本时，保持极简日常微信口语，默认 30 个字以内，一句能说完就停，允许只答一两个字。")
             }
         }
         val instructions = """
             ${ContactBackground.GUIDANCE}
-            你是“我”的微信聊天替身。结合当前整段对话，替“我”拟 3–5 个互斥的回复候选（按推荐度排列）。恋爱、暧昧、伴侣沟通可以正常讨论。
+            你是“我”的微信聊天替身。结合当前整段对话，替“我”拟 3–4 个风格与角度明显不同的回复候选（按推荐度排列）。恋爱、暧昧、伴侣沟通可以正常讨论。
 
             $styleBlock
 
-            【对话与规则】
+            【候选梯度与对话规则】
+            - 候选之间必须拉开明显不同的感觉（例如：① 顺口省事的自然接话 ② 带点共鸣或鲜明态度的回应 ③ 轻松调侃或顺势推进，不适合调侃的关系则给另一角度的稳妥回法），严禁只换几个词的同义复述。
             - reply_target 有值时只回应它；没有指定时自然接上当前对话，不把被引用的旧消息当成回应对象。
             - draft 是我想表达的意思，direction 是我对本次回复的补充要求；优先满足它们。
             - relationship 决定亲疏分寸（本次身份：${relationship.label}。${relationship.guidance}）；群聊对象不明时不编造称呼。
@@ -80,8 +82,11 @@ object ReplyProtocol {
             .put(JSONObject().put("type", "text").put("text", evidence.toString()))
             .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", image))))
         else JSONObject().put("role", "user").put("content", evidence.toString()))
-        return JSONObject().put("model", settings.model).put("stream", stream)
-            .put("max_tokens", 1200).put("temperature", 0.7).put("messages", payloadMessages)
+        return dev.jev.wechatmood.analysis.AnalysisThinking.apply(
+            settings,
+            JSONObject().put("model", settings.model).put("stream", stream)
+                .put("max_tokens", 1200).put("temperature", 0.7).put("messages", payloadMessages),
+        )
     }
 
     internal fun evidence(context: ReplyContext, draft: String, direction: String, previous: String = "",

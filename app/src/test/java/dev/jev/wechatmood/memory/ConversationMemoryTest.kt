@@ -189,6 +189,7 @@ class ConversationMemoryTest {
         turn.decorate(payload)
         val system = payload.getJSONArray("messages").getJSONObject(0).getString("content")
         assertTrue(system.contains("每条 5-12 字"))
+        assertTrue(system.contains("与通用口吻冲突时一律以此为准"))
         assertTrue(system.contains("确实 这玩意挺离谱的"))
         assertTrue(MemoryTurn.isGoodStyleSample("确实 这玩意挺离谱的"))
         assertFalse(MemoryTurn.isGoodStyleSample("哈哈哈哈"))
