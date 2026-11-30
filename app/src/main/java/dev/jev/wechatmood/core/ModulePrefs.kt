@@ -73,14 +73,16 @@ object ModulePrefs {
     private fun warmReplySnapshot() {
         if (warmScheduled) return
         val ctx = context ?: return
-        val generation = session.current?.generation ?: return
+        val current = session.current ?: return
+        val generation = current.generation
+        val version = "${current.generation}:${current.rolesRevision}"
         warmScheduled = true
         bridgeWorker.execute {
             runCatching {
                 val response = SettingsTransport.call(ctx, "reply_role_list", null,
                     Bundle().apply { putString(SettingsProvider.KEY_GENERATION, generation) })
                 val roles = response?.getStringArrayList("roles") ?: return@runCatching
-                ReplySnapshotCache.saveRoles(ctx, roles)
+                ReplySnapshotCache.saveRoles(ctx, roles, version)
                 MoodLog.i("REPLY_ROLES_WARMED count=${roles.size}")
             }.onFailure {
                 warmScheduled = false
