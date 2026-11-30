@@ -101,7 +101,16 @@ object ImageDigest {
         return saved
     }
 
-    private fun key(talker: String, messageId: Long) = "d:${talker.hashCode()}:$messageId"
+    /**
+     * 缓存键用 SHA-256 而不是 String.hashCode：hashCode 只有 32 位，不同联系人可能落到同一个槽，
+     * 把另一个会话的图片描述当成本图内容塞进提示词。键里也带账号占位，切账号后不会互相串。
+     */
+    private fun key(talker: String, messageId: Long, account: String = ""): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest((account + "\u0000" + talker).toByteArray(Charsets.UTF_8))
+        val hex = digest.joinToString("") { "%02x".format(it) }.take(24)
+        return "d:$hex:$messageId"
+    }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }

@@ -324,8 +324,11 @@ internal class GroupStatsUi(private val activity: Activity, private val context:
         }
         if (!visible || clean.startsWith("对方（群成员未知")) {
             if (clean.isNotEmpty()) {
-                val codes = clean.codePoints().toArray().take(8).joinToString(",")
-                dev.jev.wechatmood.core.MoodLog.w("STATS_BLANK_NAME len=${clean.length} codes=$codes")
+                // 只记长度和摘要，不把姓名（哪怕是零宽字符）写进会被导出的 mood.log。
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(clean.toByteArray(Charsets.UTF_8))
+                    .joinToString("") { "%02x".format(it) }.take(8)
+                dev.jev.wechatmood.core.MoodLog.w("STATS_BLANK_NAME len=${clean.length} hash=$digest")
             }
             return null
         }
