@@ -36,7 +36,8 @@ object TodoNotifier {
     }
 
     fun notify(ctx: Context, item: TodoItem) {
-        if (!hasPermission(ctx)) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         ensureChannel(ctx)
         val openIntent = Intent(ctx, TodoActivity::class.java).apply {
             putExtra(TodoActivity.EXTRA_TODO_ID, item.id)

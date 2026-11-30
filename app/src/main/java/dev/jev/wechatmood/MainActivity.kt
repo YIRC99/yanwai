@@ -80,6 +80,8 @@ class MainActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        listOf(binding.entryAnalysis, binding.entryReply, binding.entryMyVoice, binding.entryMemory, binding.entryTodo)
+            .forEach { it.clipToOutline = true }
         environmentUi = dev.jev.wechatmood.ui.ReplyEnvironmentUi(this, binding, uiScope)
         binding.toolbar.title = getString(R.string.app_title_version, BuildConfig.VERSION_NAME)
         onBackPressedDispatcher.addCallback(this, backToHome)

@@ -81,7 +81,6 @@
         <item name="android:gravity">center_vertical</item>
         <item name="android:orientation">horizontal</item>
         <item name="android:foreground">?attr/selectableItemBackground</item>
-        <item name="android:clipToOutline">true</item>
     </style>
     <style name="Yanwai.FeatureIcon" parent="">
         <item name="android:layout_width">72dp</item>
