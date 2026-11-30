@@ -21,6 +21,7 @@ import dev.jev.wechatmood.core.AnalysisAccountScopes
 
 /** Reuses WeChat's open WCDB handle. Never opens files, obtains keys, writes, or closes its database. */
 object ReplyDatabaseHistory {
+    private val SCOPE_PATTERN = Regex("[0-9a-f]{64}")
     private val known = WeakHashMap<Any, Boolean>()
     private val handles = ArrayList<WeakReference<Any>>()
     private val moduleQuery = ThreadLocal<Boolean>()
@@ -31,6 +32,13 @@ object ReplyDatabaseHistory {
     fun resetAccountScope() = accountScopes.reset()
     private fun scope(db: Any): String? = (db.javaClass.getMethod("getPath").invoke(db) as? String)
         ?.replace('\\', '/')?.takeIf { it.endsWith("/EnMicroMsg.db") }?.let { AnalysisCacheKey.digest(it) }
+
+    /** 当前已打开库的账号摘要集合；判断一条档案是不是眼前这些账号的。 */
+    fun currentAccountScopes(): Set<String> = synchronized(this) {
+        openedDatabases().mapNotNull { db -> runCatching { scope(db) }.getOrNull() }.toSet()
+    }
+
+    private fun openedDatabases(): List<Any> = synchronized(this) { handles.mapNotNull { it.get() } }
 
     /**
      * 只保留与当前账号匹配的库。
@@ -407,8 +415,14 @@ object ReplyDatabaseHistory {
         require(limit in 1..ReplyContext.MAX_MESSAGES)
         val startedAt = android.os.SystemClock.elapsedRealtime()
         val active = coroutineContext
-        val databases = synchronized(this@ReplyDatabaseHistory) { handles.mapNotNull { it.get() } }
-        val sources = databases.map { db -> ReplyHistoryQuery { sql, args ->
+        val databases = openedDatabases()
+        // 账号确认了才过滤；没确认时保持原行为（调用方用屏幕上的锚点自己核一遍）。
+        // 切账号后旧库可能还开着，不过滤就会把另一个账号的历史当成本次回复的上下文。
+        val scoped = accountScope?.takeIf { it.matches(SCOPE_PATTERN) }
+            ?.let { databasesForScope(databases, it) } ?: databases
+        // 过滤后为空说明账号已确认但对不上任何已打开的库：与「历史尚未就绪」区分开，便于排查。
+        if (scoped.isEmpty() && databases.isNotEmpty()) MoodLog.w("REPLY_HISTORY_SCOPE_EMPTY opened=${databases.size}")
+        val sources = scoped.map { db -> ReplyHistoryQuery { sql, args ->
             active.ensureActive()
             check(db.javaClass.getMethod("isOpen").invoke(db) == true)
             val cursor = query(db, sql, args)
@@ -422,7 +436,7 @@ object ReplyDatabaseHistory {
             }
         } }
         ReplyHistoryReader.read(loaded, sources, limit) { active.ensureActive() }.also {
-            MoodLog.i("REPLY_HISTORY_RESULT requested=$limit handles=${databases.size} source=${it.source} " +
+            MoodLog.i("REPLY_HISTORY_RESULT requested=$limit handles=${scoped.size}/${databases.size} source=${it.source} " +
                 "count=${it.messages.size} trimmed=${it.trimmed} took=${android.os.SystemClock.elapsedRealtime() - startedAt}ms " +
                 "quoted=${it.messages.count { message -> message.text.startsWith("【引用") }}")
         }.let { read ->

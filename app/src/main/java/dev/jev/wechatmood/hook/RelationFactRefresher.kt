@@ -106,7 +106,9 @@ internal object RelationFactRefresher {
         }
         // 页面上往往只有十几条，抽不出稳定事实；优先用本机历史补足，读不到再退回页面消息。
         // 读一整窗（最多 100 条）来看清积压：以前只读 limit 条，间隔久了中间那段会被永久跳过。
-        val window = runCatching { ReplyDatabaseHistory.load(live, ReplyContext.MAX_MESSAGES) }
+        // 带上确认过的账号，切账号后不会把另一个账号的同群消息抽进这份档案。
+        val account = withContext(Dispatchers.IO) { runCatching { ReplyDatabaseHistory.replyAccount(live) }.getOrNull() }
+        val window = runCatching { ReplyDatabaseHistory.load(live, ReplyContext.MAX_MESSAGES, account) }
             .getOrNull()?.messages?.takeIf { it.isNotEmpty() } ?: live.messages
         val meta = withContext(Dispatchers.IO) { RelationFactBridge.meta(context, key) }
         // 增量：只看上次水位之后的新消息；还没抽过（水位 0）时等于全量。

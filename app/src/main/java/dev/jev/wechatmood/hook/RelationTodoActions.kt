@@ -91,12 +91,23 @@ internal object RelationTodoActions {
      */
     private fun openChat(c: Context, intent: Intent) {
         val talker = intent.getStringExtra(EXTRA_TALKER)?.takeIf { it.matches(TALKER) }
-        cancelNotice(c, intent)
         if (talker == null) {
+            cancelNotice(c, intent)
             MoodLog.w("RELATION_OPEN no_talker")
             start(c, Intent().setClassName("com.tencent.mm", "com.tencent.mm.ui.LauncherUI"))
             return
         }
+        // 切账号后旧库还开着时，同一 wxid 在两个账号下都会存在；只按 talker 跳会进错人。
+        // 判断不了（没有唯一候选账号）时 verdict 为 null，照常跳。
+        val verdict = RelationOpenGuard.verdict(talker, intent.getStringExtra(EXTRA_KEY),
+            ReplyDatabaseHistory.currentAccountScopes())
+        if (verdict == false) {
+            // 通知先留着：这条可能属于另一个账号，撤掉就等于把提醒弄丢。
+            MoodLog.w("RELATION_OPEN_OTHER_ACCOUNT")
+            start(c, Intent().setClassName("com.tencent.mm", "com.tencent.mm.ui.LauncherUI"))
+            return
+        }
+        cancelNotice(c, intent)
         val opened = start(c, Intent().apply {
             setClassName("com.tencent.mm", "com.tencent.mm.ui.chatting.ChattingUI")
             putExtra("Chat_User", talker)

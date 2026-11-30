@@ -31,7 +31,7 @@ internal class RelationOverviewUi(private val activity: Activity) {
     private val listContainer = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private var dialog: Dialog? = null
 
-    private data class Row(val talker: String?, val name: String, val fact: RelationFact)
+    private data class Row(val talker: String?, val name: String, val fact: RelationFact, val key: String)
 
     fun show() {
         val dialog = Dialog(activity)
@@ -73,7 +73,7 @@ internal class RelationOverviewUi(private val activity: Activity) {
             runCatching { RelationFactBridge.timedContacts(activity, now) }.getOrDefault(emptyList())
         }
         val rows = groups.flatMap { group ->
-            group.facts.map { Row(group.talker, group.name.ifBlank { "未命名会话" }, it) }
+            group.facts.map { Row(group.talker, group.name.ifBlank { "未命名会话" }, it, group.key) }
         }.filter { it.fact.occurredAt > 0 }.sortedBy { it.fact.occurredAt }
         MoodLog.i("RELATION_OVERVIEW_LOAD contacts=" + groups.size + " rows=" + rows.size)
         if (activity.isFinishing || activity.isDestroyed) return
@@ -113,7 +113,7 @@ internal class RelationOverviewUi(private val activity: Activity) {
             val whenText = if (overdueFirst) "已过 · " + FactTimes.label(row.fact.occurredAt, now)
                 else FactTimes.label(row.fact.occurredAt, now)
             listContainer.addView(kit.listRow(row.fact.text, row.name + " · " + whenText) {
-                openChat(row.talker)
+                openChat(row.talker, row.key)
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = theme.dp(2) })
         }
     }
@@ -130,11 +130,18 @@ internal class RelationOverviewUi(private val activity: Activity) {
      * 打开对应会话。这版微信的 LauncherUI 不认带 Chat_User 的 extra，
      * 点了只会回到首页；ChattingUI 才是真正的聊天页入口。
      */
-    private fun openChat(talker: String?) {
+    private fun openChat(talker: String?, contactKey: String) {
         val target = talker?.takeIf { it.matches(TALKER) }
         if (target == null) {
             MoodLog.w("RELATION_OVERVIEW_OPEN no_talker")
             kit.info("打不开这个聊天", "档案里还没记下它对应哪个会话；重新进一次那个聊天就会补上。")
+            return
+        }
+        // 切账号后旧库还开着时，同一 wxid 在两个账号下都有档案；只按 talker 跳会进错人。
+        val verdict = RelationOpenGuard.verdict(target, contactKey, ReplyDatabaseHistory.currentAccountScopes())
+        if (verdict == false) {
+            MoodLog.w("RELATION_OVERVIEW_OPEN_OTHER_ACCOUNT")
+            kit.info("这条可能属于另一个微信账号", "档案按账号分开记；切回那个账号再点，才能进到对应的人。")
             return
         }
         dialog?.dismiss()
