@@ -114,6 +114,12 @@ object RelationFactBridge {
         store(context).dueContacts(now)
     }.getOrDefault(emptyList())
 
+    /** 关系总览用：所有带时间的有效条目，含明天与之后，不做到期筛选。 */
+    fun timedContacts(context: Context, now: Long = System.currentTimeMillis()): List<DueContact> = runCatching {
+        runPendingClearThrottled(context)
+        store(context).timedContacts(now)
+    }.getOrDefault(emptyList())
+
     /** 通知上的「标完成」：按哈希键 + 条目 id 精确改状态，返回真正改掉的条数。 */
     fun markDone(context: Context, contactKey: String, factIds: List<String>): Int = runCatching {
         val key = ReplyContactKey(contactKey)

@@ -302,4 +302,22 @@ class RelationFactStoreTest {
         assertEquals("manual", active.single().source)
     }
 
+
+    @Test fun `overview keeps tomorrow items that the reminder path drops`() {
+        val key = ReplyContactKey("c".repeat(64))
+        val store = RelationFactStore(db())
+        val now = FactTimes.startOfDay(System.currentTimeMillis()) + 20 * 3_600_000L
+        val todayAt = now - 3_600_000L
+        val tomorrowAt = FactTimes.startOfDay(now) + 86_400_000L + 10 * 3_600_000L
+        store.addManual(key, "约定", "今天回电话", todayAt)
+        store.addManual(key, "约定", "明天交材料", tomorrowAt)
+
+        // 总览要「明天/之后」两节，必须拿到不筛日期的集合。
+        val timed = store.timedContacts(now)
+        assertEquals(2, timed.sumOf { it.facts.size })
+        // 提醒路径仍然只提醒今天与逾期，不能被总览的需求带跑。
+        val due = store.dueContacts(now)
+        assertEquals(1, due.sumOf { it.facts.size })
+        assertEquals("今天回电话", due.first().facts.first().text)
+    }
 }

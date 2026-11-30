@@ -67,8 +67,10 @@ internal class RelationOverviewUi(private val activity: Activity) {
     private suspend fun load() {
         val now = System.currentTimeMillis()
         // 只读本地档案库；读不到就当空，不把异常抛到界面。
+        // 总览要分「逾期／今天／明天／之后」，必须取全部带时间的有效条目；
+        // dueContacts 只保留逾期和今天，用它会让后两节恒为空。
         val groups = withContext(Dispatchers.IO) {
-            runCatching { RelationFactBridge.dueContacts(activity) }.getOrDefault(emptyList())
+            runCatching { RelationFactBridge.timedContacts(activity, now) }.getOrDefault(emptyList())
         }
         val rows = groups.flatMap { group ->
             group.facts.map { Row(group.talker, group.name.ifBlank { "未命名会话" }, it) }

@@ -262,11 +262,15 @@ class RelationFactStore(private val db: AnalysisCacheDatabase,
         val normalized = existing.replace(" ", "").lowercase()
         if ("primarykey(contact_key,fact_id)" in normalized) return
         MoodLog.i("RELATION_FACT_ITEMS_MIGRATE legacy_primary=fact_id")
-        db.execute("ALTER TABLE relation_fact_items RENAME TO relation_fact_items_legacy")
-        db.execute(CREATE_ITEMS)
-        db.execute("INSERT OR REPLACE INTO relation_fact_items(fact_id, contact_key, status, kind, occurred_at, updated_at, payload) " +
-            "SELECT fact_id, contact_key, status, kind, occurred_at, updated_at, payload FROM relation_fact_items_legacy")
-        db.execute("DROP TABLE relation_fact_items_legacy")
+        // 四条语句必须同进同退：中途被杀会留下「旧表已改名、新表是空」，
+        // 下次 init 看到主键正确就直接返回，整份档案就永久丢了。
+        transaction {
+            db.execute("ALTER TABLE relation_fact_items RENAME TO relation_fact_items_legacy")
+            db.execute(CREATE_ITEMS)
+            db.execute("INSERT OR REPLACE INTO relation_fact_items(fact_id, contact_key, status, kind, occurred_at, updated_at, payload) " +
+                "SELECT fact_id, contact_key, status, kind, occurred_at, updated_at, payload FROM relation_fact_items_legacy")
+            db.execute("DROP TABLE relation_fact_items_legacy")
+        }
         MoodLog.i("RELATION_FACT_ITEMS_MIGRATED")
     }
 
@@ -375,9 +379,12 @@ class RelationFactStore(private val db: AnalysisCacheDatabase,
         val exists = db.query("SELECT 1 FROM relation_fact_items WHERE fact_id = ? AND contact_key = ?",
             listOf(factId, key.value)) != null
         if (!exists) return false
-        db.execute("DELETE FROM relation_fact_items WHERE fact_id = ? AND contact_key = ?", listOf(factId, key.value))
-        db.execute("INSERT OR REPLACE INTO relation_fact_tombstones(contact_key, fact_id, deleted_at) VALUES(?, ?, ?)",
-            listOf(key.value, factId, now().toString()))
+        // 删行和忽略标记要一起生效：只删行不落标记，下次整理会把同一句话按同一派生 id 抽回来。
+        transaction {
+            db.execute("DELETE FROM relation_fact_items WHERE fact_id = ? AND contact_key = ?", listOf(factId, key.value))
+            db.execute("INSERT OR REPLACE INTO relation_fact_tombstones(contact_key, fact_id, deleted_at) VALUES(?, ?, ?)",
+                listOf(key.value, factId, now().toString()))
+        }
         return true
     }
 
@@ -483,6 +490,32 @@ class RelationFactStore(private val db: AnalysisCacheDatabase,
 
     private fun contactTalker(contactKey: String): String? =
         db.query("SELECT talker FROM relation_contact_dir WHERE contact_key = ?", listOf(contactKey))
+
+    /**
+     * 全部联系人带时间的有效条目，按联系人分组，不筛日期。
+     * 关系总览要分「逾期／今天／明天／之后」，用 [dueContacts] 会只剩逾期和今天，
+     * 后面两节永远是空的。
+     */
+    fun timedContacts(now: Long = System.currentTimeMillis()): List<DueContact> {
+        val placeholders = RelationFact.TIMED_KINDS.joinToString(",") { "?" }
+        val rows = db.queryRows(
+            "SELECT contact_key || ':' || payload FROM relation_fact_items " +
+                "WHERE status = 'active' AND kind IN ($placeholders) AND occurred_at > 0",
+            RelationFact.TIMED_KINDS.toList())
+        val grouped = LinkedHashMap<String, MutableList<RelationFact>>()
+        for (row in rows) {
+            if (row.length < 66 || row[64] != ':') continue
+            val contactKey = row.substring(0, 64)
+            if (!contactKey.matches(Regex("[0-9a-f]{64}"))) continue
+            val fact = runCatching { RelationFact.decode(JSONObject(row.substring(65))) }.getOrNull() ?: continue
+            grouped.getOrPut(contactKey) { mutableListOf() } += fact
+        }
+        return grouped.mapNotNull { (contactKey, facts) ->
+            val open = facts.filter { it.isOpen && it.isTimed && it.occurredAt > 0 }.sortedBy { it.occurredAt }
+            if (open.isEmpty()) return@mapNotNull null
+            DueContact(contactKey, contactTalker(contactKey), contactName(contactKey), open)
+        }.sortedBy { it.facts.first().occurredAt }
+    }
 
     /** 全部联系人的到期条目：进微信首页时用它统一提醒一次，不用先把每个聊天点一遍。 */
     fun dueContacts(now: Long = System.currentTimeMillis()): List<DueContact> {
