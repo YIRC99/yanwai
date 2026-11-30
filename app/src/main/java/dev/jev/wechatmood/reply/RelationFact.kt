@@ -341,6 +341,25 @@ class RelationFactStore(private val db: AnalysisCacheDatabase,
             .mapNotNull { payload -> runCatching { RelationFact.decode(JSONObject(payload)) }.getOrNull() }
     }
 
+    /**
+     * 合并、写回与水位推进在同一个事务里。
+     *
+     * 自动整理与手动「整理一次」可能交错：各自先 [listAll] 再 [replace] 时，
+     * 后写的那个基于过期快照，会把对方刚写入的条目覆盖掉。读也要进同一把锁。
+     */
+    fun mergeAndSave(key: ReplyContactKey, incoming: List<RelationFact>, now: Long,
+        keepStatus: Boolean = false, meta: RelationMeta? = null): List<RelationFact> =
+        synchronized(writeLock) {
+            val ignored = ignored(key)
+            val merged = RelationFacts.merge(listAll(key), incoming, now, keepStatus)
+            transaction {
+                db.execute("DELETE FROM relation_fact_items WHERE contact_key = ?", listOf(key.value))
+                merged.filter { it.factId !in ignored }.forEach { upsert(key.value, it) }
+                if (meta != null) saveMeta(key, meta)
+            }
+            list(key)
+        }
+
     /** 整体替换该联系人；传入的列表已经由 [RelationFacts.merge] 合并与裁剪。 */
     fun replace(key: ReplyContactKey, facts: List<RelationFact>) = synchronized(writeLock) {
         val ignored = ignored(key)
@@ -374,22 +393,22 @@ class RelationFactStore(private val db: AnalysisCacheDatabase,
      * 彻底删除一条：删行并留下忽略标记。
      * 返回 false 表示这条已经不在（可能刚被重新整理过），界面应刷新而不是假装成功。
      */
-    fun delete(key: ReplyContactKey, factId: String): Boolean {
-        if (!factId.matches(RelationFact.ID_PATTERN)) return false
+    fun delete(key: ReplyContactKey, factId: String): Boolean = synchronized(writeLock) {
+        if (!factId.matches(RelationFact.ID_PATTERN)) return@synchronized false
         val exists = db.query("SELECT 1 FROM relation_fact_items WHERE fact_id = ? AND contact_key = ?",
             listOf(factId, key.value)) != null
-        if (!exists) return false
+        if (!exists) return@synchronized false
         // 删行和忽略标记要一起生效：只删行不落标记，下次整理会把同一句话按同一派生 id 抽回来。
         transaction {
             db.execute("DELETE FROM relation_fact_items WHERE fact_id = ? AND contact_key = ?", listOf(factId, key.value))
             db.execute("INSERT OR REPLACE INTO relation_fact_tombstones(contact_key, fact_id, deleted_at) VALUES(?, ?, ?)",
                 listOf(key.value, factId, now().toString()))
         }
-        return true
+        true
     }
 
     /** 手动重新加回一条时解除忽略：手动是明确意图，不该被上次的删除拦住。 */
-    fun forget(key: ReplyContactKey, factId: String) {
+    fun forget(key: ReplyContactKey, factId: String) = synchronized(writeLock) {
         db.execute("DELETE FROM relation_fact_tombstones WHERE contact_key = ? AND fact_id = ?", listOf(key.value, factId))
     }
 
@@ -419,11 +438,11 @@ class RelationFactStore(private val db: AnalysisCacheDatabase,
      * 还原一条被作废的事实（改期前的旧约定、换工作前的旧说法）。
      * 同 kind 相近的现行条目会让位，避免还原后两条同义并存。
      */
-    fun restore(key: ReplyContactKey, factId: String): Boolean {
-        if (!factId.matches(RelationFact.ID_PATTERN)) return false
+    fun restore(key: ReplyContactKey, factId: String): Boolean = synchronized(writeLock) {
+        if (!factId.matches(RelationFact.ID_PATTERN)) return@synchronized false
         val items = listAll(key)
-        val target = items.firstOrNull { it.factId == factId } ?: return false
-        if (target.status != RelationFact.STATUS_SUPERSEDED) return false
+        val target = items.firstOrNull { it.factId == factId } ?: return@synchronized false
+        if (target.status != RelationFact.STATUS_SUPERSEDED) return@synchronized false
         val stamp = now()
         // 与合并时一致的阈值：时间型宽一点，静态条目严一点。
         val threshold = if (target.isTimed) 0.45 else 0.55
@@ -438,13 +457,14 @@ class RelationFactStore(private val db: AnalysisCacheDatabase,
         }
         replace(key, next)
         MoodLog.i("RELATION_FACT_RESTORED kind=" + target.kind)
-        return true
+        true
     }
 
     /** 手动补一条档案；类型和长度照抽取的同一套约束，重复添加同一句只会留下一条。 */
-    fun addManual(key: ReplyContactKey, kind: String, text: String, occurredAt: Long = 0): List<RelationFact>? {
+    fun addManual(key: ReplyContactKey, kind: String, text: String, occurredAt: Long = 0): List<RelationFact>? =
+        synchronized(writeLock) {
         val clean = text.trim()
-        if (kind !in RelationFact.KINDS || clean.isEmpty() || clean.length > RelationFact.MAX_TEXT) return null
+        if (kind !in RelationFact.KINDS || clean.isEmpty() || clean.length > RelationFact.MAX_TEXT) return@synchronized null
         val stamp = now()
         val fact = RelationFact(kind = kind, text = clean, evidenceTime = 0, updatedAt = stamp,
             source = "manual", confidence = 1.0, occurredAt = occurredAt.coerceAtLeast(0))
@@ -459,7 +479,7 @@ class RelationFactStore(private val db: AnalysisCacheDatabase,
                 RelationFacts.similarity(previous.text, clean) >= threshold
         }
         replace(key, RelationFacts.merge(cleaned, listOf(fact), stamp))
-        return list(key)
+        list(key)
     }
 
     /** 待办：带绝对时间的约定与重要日期，按时间先后排；过期不等于无效，由界面决定怎么显示。 */
