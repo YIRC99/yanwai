@@ -95,9 +95,14 @@ data class MessageMetadata(val type: Int, val isSend: Int, val content: String, 
     /** 发送者标识（wxid 或微信号），和 speaker 一起用就能把「显示名 → 原始 id」对上。 */
     fun senderId(): String = if (isSend == 1) "" else groupSender().orEmpty()
 
+    /**
+     * 群消息优先用正文里的发言人 id。displayName 是反射取到的字段，含义随微信版本变，
+     * 有可能是会话/好友显示名；若它排在前面，整群消息会被归到同一个名字下。
+     * 成员名由 ReplyDatabaseHistory 按当前账号的库另行替换。
+     */
     fun speaker(): String = when {
         isSend == 1 -> "我"
-        talker.endsWith("@chatroom") -> displayName.takeIf { it.isNotBlank() } ?: groupSender() ?: "对方（群成员未知）"
+        talker.endsWith("@chatroom") -> groupSender() ?: displayName.takeIf { it.isNotBlank() } ?: "对方（群成员未知）"
         else -> "对方"
     }
     companion object {

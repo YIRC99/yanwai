@@ -68,4 +68,12 @@ class MessageMetadataTest {
     @Test fun `missing conversation identity fails closed`() {
         assertNull(MessageMetadata.read(Fields(field_talker = null))?.incomingText())
     }
+
+    @Test fun `group speaker prefers the sender id over a reflected display name`() {
+        val withPrefix = MessageMetadata(1, 0, "wxid_abc123:\n在吗", "123@chatroom", displayName = "老王")
+        assertEquals("wxid_abc123", withPrefix.speaker())
+        // 没有发言人前缀时才退回显示名，避免整群消息都归到同一个名字。
+        val noPrefix = MessageMetadata(1, 0, "在吗", "123@chatroom", displayName = "老王")
+        assertEquals("老王", noPrefix.speaker())
+    }
 }
