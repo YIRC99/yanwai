@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
+import android.widget.Toast
 import dev.jev.wechatmood.core.MoodLog
 import dev.jev.wechatmood.core.RelationFactBridge
 import dev.jev.wechatmood.reply.ReplyContactKey
@@ -104,6 +105,10 @@ internal object RelationTodoActions {
         if (verdict == false) {
             // 通知先留着：这条可能属于另一个账号，撤掉就等于把提醒弄丢。
             MoodLog.w("RELATION_OPEN_OTHER_ACCOUNT")
+            // 后台进程的 Toast 可能被系统丢掉，所以它只是补充，不能替代「通知留着」。
+            runCatching {
+                Toast.makeText(c, "这条待办属于另一个微信账号，切回去再点", Toast.LENGTH_LONG).show()
+            }
             start(c, Intent().setClassName("com.tencent.mm", "com.tencent.mm.ui.LauncherUI"))
             return
         }

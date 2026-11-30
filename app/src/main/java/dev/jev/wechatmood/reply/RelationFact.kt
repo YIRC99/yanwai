@@ -317,11 +317,11 @@ class RelationFactStore(private val db: AnalysisCacheDatabase,
     }
 
     /** 上次提取的时间与最后一条消息，用来控制自动提取的频率。 */
-    fun meta(key: ReplyContactKey): RelationMeta {
+    fun meta(key: ReplyContactKey): RelationMeta = synchronized(writeLock) {
         val payload = db.query("SELECT last_at || ':' || last_message_id FROM relation_meta WHERE contact_key = ?",
-            listOf(key.value)) ?: return RelationMeta()
+            listOf(key.value)) ?: return@synchronized RelationMeta()
         val parts = payload.split(':')
-        return RelationMeta(parts.getOrNull(0)?.toLongOrNull() ?: 0, parts.getOrNull(1)?.toLongOrNull() ?: 0)
+        RelationMeta(parts.getOrNull(0)?.toLongOrNull() ?: 0, parts.getOrNull(1)?.toLongOrNull() ?: 0)
     }
 
     fun saveMeta(key: ReplyContactKey, meta: RelationMeta) {
@@ -335,9 +335,13 @@ class RelationFactStore(private val db: AnalysisCacheDatabase,
     /** 含已作废、已完成，用于合并和排查。 */
     fun listAll(key: ReplyContactKey): List<RelationFact> = rows(key, null)
 
-    private fun rows(key: ReplyContactKey, filter: String?): List<RelationFact> {
+    /**
+     * 读也进同一把 [writeLock]：整表写回是「先删、再逐条插回」，
+     * 不加锁的读方会在这个窗口里看到空档案或半份档案。
+     */
+    private fun rows(key: ReplyContactKey, filter: String?): List<RelationFact> = synchronized(writeLock) {
         val where = if (filter == null) "contact_key = ?" else "contact_key = ? AND $filter"
-        return db.queryRows("SELECT payload FROM relation_fact_items WHERE $where ORDER BY updated_at DESC", listOf(key.value))
+        db.queryRows("SELECT payload FROM relation_fact_items WHERE $where ORDER BY updated_at DESC", listOf(key.value))
             .mapNotNull { payload -> runCatching { RelationFact.decode(JSONObject(payload)) }.getOrNull() }
     }
 
@@ -483,9 +487,9 @@ class RelationFactStore(private val db: AnalysisCacheDatabase,
     }
 
     /** 待办：带绝对时间的约定与重要日期，按时间先后排；过期不等于无效，由界面决定怎么显示。 */
-    fun todos(key: ReplyContactKey): List<RelationFact> {
+    fun todos(key: ReplyContactKey): List<RelationFact> = synchronized(writeLock) {
         val placeholders = RelationFact.TIMED_KINDS.joinToString(",") { "?" }
-        return db.queryRows("SELECT payload FROM relation_fact_items WHERE contact_key = ? AND status = 'active' " +
+        db.queryRows("SELECT payload FROM relation_fact_items WHERE contact_key = ? AND status = 'active' " +
             "AND kind IN ($placeholders) AND occurred_at > 0 ORDER BY occurred_at ASC",
             listOf(key.value) + RelationFact.TIMED_KINDS.toList())
             .mapNotNull { payload -> runCatching { RelationFact.decode(JSONObject(payload)) }.getOrNull() }
