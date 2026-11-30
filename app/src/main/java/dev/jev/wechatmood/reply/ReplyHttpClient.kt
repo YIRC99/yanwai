@@ -160,6 +160,10 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
         val source = body.source()
         val content = StringBuilder()
         var truncated = false
+        // 断流与正常结束必须分开：只看到半段正文时不能合成 finish_reason=stop，
+        // 否则摘要会把半句话当成功结果展示、还允许复制。
+        var sawStop = false
+        var sawDone = false
         var emitted = false
         var size = 0L
         val startedAt = System.currentTimeMillis()
@@ -172,7 +176,8 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
             check(size <= 1024 * 1024L) { "模型响应过长，请换一个模型后重试" }
             if (!line.startsWith("data:")) continue
             val data = line.substring(5).trim()
-            if (data.isEmpty() || data == "[DONE]") continue
+            if (data == "[DONE]") { sawDone = true; continue }
+            if (data.isEmpty()) continue
             val json = runCatching { JSONObject(data) }.getOrNull() ?: continue
             json.optJSONObject("usage")?.let { usage ->
                 usagePrompt = usage.optLong("prompt_tokens", 0L)
@@ -181,7 +186,10 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
             val choices = json.optJSONArray("choices") ?: continue
             if (choices.length() == 0) continue
             val choice = choices.optJSONObject(0) ?: continue
-            if (choice.optString("finish_reason") == "length") truncated = true
+            when (choice.optString("finish_reason")) {
+                "length" -> truncated = true
+                "stop" -> sawStop = true
+            }
             val delta = choice.optJSONObject("delta") ?: choice.optJSONObject("message")
             val piece = delta?.optString("content").orEmpty()
             if (piece.isEmpty()) continue
@@ -195,6 +203,8 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
             }
         }
         check(content.isNotEmpty()) { "模型没有返回内容，请重试" }
+        // 没有结束标记时按内容是否自洽兜底，避免把断流当成完整响应。
+        if (!sawStop && !sawDone) truncated = !looksComplete(content)
         // 只记耗时和长度，不记内容：用于确认流式是否真的生效。
         dev.jev.wechatmood.core.MoodLog.i(
             "REPLY_STREAM ok chars=${content.length} first=${if (firstAt == 0L) -1 else firstAt - startedAt}ms total=${System.currentTimeMillis() - startedAt}ms usage=${usagePrompt}+${usageCompletion}")
@@ -202,6 +212,27 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
         return JSONObject().put("choices", JSONArray().put(JSONObject()
             .put("message", JSONObject().put("content", content.toString()).put("refusal", JSONObject.NULL))
             .put("finish_reason", if (truncated) "length" else "stop"))).toString()
+    }
+
+    /** 没收到结束标记时的兜底判据：括号配平且不在字符串中间，才算拿到了完整内容。 */
+    internal fun looksComplete(text: CharSequence): Boolean {
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (ch in text) {
+            if (inString) {
+                when {
+                    escaped -> escaped = false
+                    ch == '\\' -> escaped = true
+                    ch == '"' -> inString = false
+                }
+            } else when (ch) {
+                '"' -> inString = true
+                '{', '[' -> depth++
+                '}', ']' -> depth--
+            }
+        }
+        return depth == 0 && !inString
     }
 
     /** 从还没写完的 JSON 里取出第一个已经闭合的 replies 元素。 */

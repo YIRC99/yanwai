@@ -1,5 +1,6 @@
 package dev.jev.wechatmood.reply
 
+import org.junit.Assert.assertTrue
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -55,5 +56,11 @@ class ReplyStreamTest {
 
     @Test fun `blank candidate is ignored`() {
         assertNull(ReplyHttpClient.firstReply("{\"replies\":[\"   \""))
+    }
+
+
+    @Test fun `stream without a finish marker needs a self consistent body`() {
+        assertTrue(ReplyHttpClient().looksComplete("""{"replies":["好的"]}"""))
+        assertFalse(ReplyHttpClient().looksComplete("{\"replies\":[\"好的\""))
     }
 }

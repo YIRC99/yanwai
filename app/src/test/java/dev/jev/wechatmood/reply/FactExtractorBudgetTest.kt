@@ -85,4 +85,23 @@ class FactExtractorBudgetTest {
             server.shutdown()
         }
     }
+
+
+    @Test fun `malformed array is a failure instead of an empty result`() {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody(envelope("抱歉，这次没看懂，也没有给出数组")))
+        server.enqueue(MockResponse().setBody(envelope("抱歉，这次没看懂，也没有给出数组")))
+        try {
+            // 解析失败曾经被吞成空列表，于是当成「没有新事实」把水位推过去，这批消息再也不会重抽。
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking {
+                    FactExtractor().extract(settings(server),
+                        listOf(ReplyMessage(1, "对方", now, "周六帮我搬个家")), now = now)
+                }
+            }
+            assertEquals(2, server.requestCount)
+        } finally {
+            server.shutdown()
+        }
+    }
 }

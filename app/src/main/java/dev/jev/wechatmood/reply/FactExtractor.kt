@@ -107,7 +107,7 @@ class FactExtractor(private val client: ReplyHttpClient = ReplyHttpClient()) {
                 RelationFact.decode(item)?.copy(replaces = replaces)
             }
             .distinctBy { Triple(it.kind, it.text, it.occurredAt) }
-    }.onFailure { MoodLog.w("FACT_PARSE_FAILED ${it.javaClass.simpleName}") }.getOrDefault(emptyList())
+    }.onFailure { MoodLog.w("FACT_PARSE_FAILED ${it.javaClass.simpleName}") }.getOrNull()
 
     companion object {
         // 100 条会让推理模型把 token 全花在思考上（实测 finish=length 且正文为空），50 条足够覆盖近期对话。
