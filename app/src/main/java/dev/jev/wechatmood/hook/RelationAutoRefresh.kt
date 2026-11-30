@@ -83,8 +83,9 @@ internal object RelationAutoRefresh {
         val meta = withContext(Dispatchers.IO) { runCatching { RelationFactBridge.meta(activity, key) }.getOrNull() } ?: return
         val gap = System.currentTimeMillis() - meta.lastAt
         // 页面往往只有十几条，拿它数增量永远到不了 30 条；按库里的真实新增来算。
+        // 增量按本账号的库来数：切过账号时旧库还开着，不过滤会把别人的消息算成本次的增量。
         val window = withContext(Dispatchers.IO) {
-            runCatching { ReplyDatabaseHistory.load(live, ReplyContext.MAX_MESSAGES) }.getOrNull()?.messages
+            runCatching { ReplyDatabaseHistory.load(live, ReplyContext.MAX_MESSAGES, account) }.getOrNull()?.messages
         }.orEmpty()
         val fresh = window.count { it.id > meta.lastMessageId }
         val due = meta.lastAt <= 0 || gap > STALE_MS || fresh >= FRESH_MESSAGES
