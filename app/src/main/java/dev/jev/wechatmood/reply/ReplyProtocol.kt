@@ -56,6 +56,8 @@ object ReplyProtocol {
             【候选梯度与对话规则】
             - 候选之间必须拉开明显不同的感觉（例如：① 顺口省事的自然接话 ② 带点共鸣或鲜明态度的回应 ③ 轻松调侃或顺势推进，不适合调侃的关系则给另一角度的稳妥回法），严禁只换几个词的同义复述。
             - reply_target 有值时只回应它；没有指定时自然接上当前对话，不把被引用的旧消息当成回应对象。
+            - 群聊（is_group 为 true）时，先判断选中消息或当前话题是在对谁说话。成员之间互相回应（A 回 B）以及和我无关的闲聊，不要当成对我说的话去接，不要替别人回答。
+            - 群里同时跑着几个话题时只接和我相关的那一条，不要把两件事揉进一句话。需要点名时用已知昵称；speaker 显示为“对方（群成员未知）”时不要臆测具体是谁。
             - draft 是我想表达的意思，direction 是我对本次回复的补充要求；优先满足它们。
             - relationship 决定亲疏分寸（本次身份：${relationship.label}。${relationship.guidance}）；群聊对象不明时不编造称呼。
             - ambient 是我方本地时间与可用天气，话题无关就略过，不要拿我方天气推断对方。
@@ -121,6 +123,7 @@ object ReplyProtocol {
             .put("voice_transcripts", context.messages.count { it.voiceState == VoiceState.READY })
             .put("unavailable_voice", context.messages.count { it.voiceState == VoiceState.FAILED })
             .put("relationship", JSONObject().put("id", relationship.id).put("label", relationship.displayLabel(custom)))
+            .put("is_group", context.talker.endsWith("@chatroom"))
     }
 
     fun formatTime(time: Long): String = if (time <= 0) "未知" else

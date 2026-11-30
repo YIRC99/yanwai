@@ -18,12 +18,33 @@ class ReplyProtocolTest {
         val messages = payload.getJSONArray("messages")
         assertEquals("system", messages.getJSONObject(0).getString("role"))
         val input = JSONObject(messages.getJSONObject(1).getString("content"))
+        assertEquals(false, input.opt("is_group"))
         assertEquals("想看电影", input.getString("draft"))
         assertEquals("自然一点", input.getString("direction"))
         assertTrue(input.getJSONObject("ambient").getString("local_time").isNotBlank())
         assertFalse(input.getJSONObject("ambient").has("my_nearby_weather"))
         assertEquals("对方", input.getJSONArray("messages").getJSONObject(0).getString("speaker"))
         assertTrue(input.getJSONArray("messages").getJSONObject(0).getString("time").contains("2023"))
+    }
+
+    @Test fun `group reply request distinguishes a selected message from other members talking to each other`() = runBlocking {
+        val group = ReplyContext("example@chatroom", listOf(
+            ReplyMessage(1, "小林", 1000, "@小陈 明天你带电脑吗？"),
+            ReplyMessage(2, "小陈", 2000, "我带。"),
+        ))
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(envelope("""{"replies":["收到"]}""")))
+            val config = ReplySettings.fromInput(server.url("/v1").toString(), "key", "model")
+            ReplyHttpClient().generate(config, group, "", "", "", focusMessageId = 1)
+            val request = server.takeRequest().body.readUtf8()
+            val messages = JSONObject(request).getJSONArray("messages")
+            val input = JSONObject(messages.getJSONObject(1).getString("content"))
+            assertEquals(true, input.opt("is_group"))
+            assertFalse(request.contains(group.talker))
+            assertEquals("小林", input.getJSONObject("reply_target").getString("speaker"))
+            assertEquals("小陈", input.getJSONArray("messages").getJSONObject(1).getString("speaker"))
+            assertTrue(messages.getJSONObject(0).getString("content").contains("不要替别人回答"))
+        }
     }
 
     @Test fun `valid structured reply parses but incomplete or refusal results fail closed`() {
