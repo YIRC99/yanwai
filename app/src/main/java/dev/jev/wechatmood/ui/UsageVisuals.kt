@@ -10,6 +10,7 @@ import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.Space
 import android.widget.TextView
 import androidx.core.view.isVisible
 import dev.jev.wechatmood.R
@@ -122,18 +123,20 @@ internal class UsageVisuals(
         dialogView.calendarGrid.removeAllViews()
 
         val week = listOf("一", "二", "三", "四", "五", "六", "日")
+        val rowParams = { LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT) }
         val headings = LinearLayout(ctx).apply { setPadding(0, 0, 0, dp(4)) }
         for (d in week) headings.addView(text(d, 12f), weight())
-        dialogView.calendarGrid.addView(headings)
+        dialogView.calendarGrid.addView(headings, rowParams())
 
         val offset = query.month.atDay(1).dayOfWeek.value - 1
         val rows = (offset + days.size + 6) / 7
+        val cellHeight = dp(44)
         for (row in 0 until rows) {
             val line = LinearLayout(ctx)
             for (col in 0..6) {
                 val index = row * 7 + col - offset
                 if (index !in days.indices) {
-                    line.addView(View(ctx), weight())
+                    line.addView(Space(ctx), LinearLayout.LayoutParams(0, cellHeight, 1f))
                     continue
                 }
                 val date = query.month.atDay(index + 1)
@@ -168,9 +171,9 @@ internal class UsageVisuals(
                     isEnabled = !future
                     if (future) alpha = .38f
                 }
-                line.addView(cell, LinearLayout.LayoutParams(0, dp(44), 1f))
+                line.addView(cell, LinearLayout.LayoutParams(0, cellHeight, 1f))
             }
-            dialogView.calendarGrid.addView(line)
+            dialogView.calendarGrid.addView(line, rowParams())
         }
     }
 

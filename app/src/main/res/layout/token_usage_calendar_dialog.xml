@@ -1,57 +1,62 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:paddingHorizontal="14dp"
-    android:paddingTop="8dp"
-    android:paddingBottom="4dp">
+    android:layout_height="wrap_content">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="vertical"
+        android:paddingHorizontal="14dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="4dp">
 
-        <ImageButton
-            android:id="@+id/previousMonth"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="上个月"
-            android:src="@drawable/ic_back" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/previousMonth"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="上个月"
+                android:src="@drawable/ic_back" />
+
+            <TextView
+                android:id="@+id/monthLabel"
+                style="@style/Yanwai.Body"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:textColor="@color/text_primary"
+                android:textSize="16sp" />
+
+            <ImageButton
+                android:id="@+id/nextMonth"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="下个月"
+                android:rotation="180"
+                android:src="@drawable/ic_back" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/calendarGrid"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="vertical" />
 
         <TextView
-            android:id="@+id/monthLabel"
-            style="@style/Yanwai.Body"
-            android:layout_width="0dp"
-            android:layout_weight="1"
-            android:fontFamily="sans-serif-medium"
-            android:gravity="center"
-            android:textColor="@color/text_primary"
-            android:textSize="16sp" />
-
-        <ImageButton
-            android:id="@+id/nextMonth"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="下个月"
-            android:rotation="180"
-            android:src="@drawable/ic_back" />
+            style="@style/Yanwai.Caption"
+            android:layout_marginStart="8dp"
+            android:layout_marginTop="8dp"
+            android:text="● 有调用记录，点选日期查看当天消耗"
+            android:textColor="@color/brand_primary" />
     </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/calendarGrid"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:orientation="vertical" />
-
-    <TextView
-        style="@style/Yanwai.Caption"
-        android:layout_marginStart="8dp"
-        android:layout_marginTop="8dp"
-        android:text="● 有调用记录，点选日期查看当天消耗"
-        android:textColor="@color/brand_primary" />
-</LinearLayout>
+</ScrollView>

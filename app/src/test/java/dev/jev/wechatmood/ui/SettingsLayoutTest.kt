@@ -187,4 +187,17 @@ class SettingsLayoutTest {
             parent = parent.parentNode
         }
     }
+
+    @Test fun usageCalendarDialogIsScrollableAndAvoidsGreedyEmptyViewPlaceholders() {
+        val nodes = elements("token_usage_calendar_dialog")
+        assertEquals("ScrollView", nodes.first().tagName)
+        val grid = nodes.single { it.getAttribute("android:id") == "@+id/calendarGrid" }
+        assertEquals("vertical", grid.getAttribute("android:orientation"))
+        val visuals = File("src/main/java/dev/jev/wechatmood/ui/UsageVisuals.kt").readText()
+        assertFalse(
+            "Bare View(ctx) with wrap_content consumes AT_MOST dialog height and collapses calendar rows",
+            visuals.contains("line.addView(View(ctx), weight())"),
+        )
+        assertTrue(visuals.contains("Space(ctx)"))
+    }
 }
