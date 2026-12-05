@@ -104,6 +104,7 @@ class MainActivity : AppCompatActivity() {
         }
         binding.entryTodo.setOnClickListener { startActivity(Intent(this, dev.jev.wechatmood.ui.TodoActivity::class.java)) }
         dev.jev.wechatmood.todo.TodoNotifier.ensureChannel(this)
+        dev.jev.wechatmood.usage.BudgetNotifier.ensureChannel(this)
         bindDisplaySettings()
         binding.knowledgeSource.setOnClickListener { openHelp(dev.jev.wechatmood.reply.ReplyKnowledge.SOURCE_URL) }
         binding.knowledgeLicense.setOnClickListener {
@@ -290,7 +291,10 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra("show_reply_environment", false)) openPage(R.id.replyPanel)
+        when {
+            intent.getBooleanExtra("show_reply_environment", false) -> openPage(R.id.replyPanel)
+            intent.getBooleanExtra(dev.jev.wechatmood.usage.BudgetNotifier.EXTRA_OPEN_USAGE, false) -> openPage(R.id.usagePanel)
+        }
     }
 
     override fun onResume() {
@@ -565,6 +569,8 @@ class MainActivity : AppCompatActivity() {
             }
         } else if (intent.getBooleanExtra("reply_tab", false) || intent.getBooleanExtra("show_reply_environment", false)) {
             pageStack.add(R.id.replyPanel)
+        } else if (intent.getBooleanExtra(dev.jev.wechatmood.usage.BudgetNotifier.EXTRA_OPEN_USAGE, false)) {
+            pageStack.add(R.id.usagePanel)
         }
         val rootItem = if (pageStack.first() == R.id.aboutPanel) R.id.tabAbout else R.id.tabHome
         binding.navigation.menu.findItem(rootItem).isChecked = true

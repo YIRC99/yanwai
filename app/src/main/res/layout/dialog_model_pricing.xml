@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="4dp">
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/modelNameLayout"
+            style="@style/Yanwai.TextInputLayout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:hint="模型 ID（与调用记录一致）"
+            android:visibility="gone">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/modelName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:importantForAutofill="no"
+                android:inputType="textVisiblePassword"
+                android:maxLength="120"
+                android:minHeight="48dp"
+                android:singleLine="true"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.google.android.material.button.MaterialButtonToggleGroup
+            android:id="@+id/currencyGroup"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:checkedButton="@id/currencyCny"
+            app:selectionRequired="true"
+            app:singleSelection="true">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/currencyCny"
+                style="@style/Yanwai.ModelTab"
+                android:minHeight="40dp"
+                android:text="人民币 (¥)" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/currencyUsd"
+                style="@style/Yanwai.ModelTab"
+                android:minHeight="40dp"
+                android:text="美元 ($)" />
+        </com.google.android.material.button.MaterialButtonToggleGroup>
+
+        <TextView
+            style="@style/Yanwai.Caption"
+            android:layout_marginTop="10dp"
+            android:text="单价单位：每百万 Token（/ 1M tokens）" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/inputPriceLayout"
+            style="@style/Yanwai.TextInputLayout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="输入单价（未命中）">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/inputPrice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:importantForAutofill="no"
+                android:inputType="numberDecimal"
+                android:minHeight="48dp"
+                android:singleLine="true"
+                android:textColor="@color/text_primary"
+                android:textSize="15sp" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/cachedPriceLayout"
+            style="@style/Yanwai.TextInputLayout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:hint="缓存命中单价（选填，留空按输入单价）">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/cachedPrice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:importantForAutofill="no"
+                android:inputType="numberDecimal"
+                android:minHeight="48dp"
+                android:singleLine="true"
+                android:textColor="@color/text_primary"
+                android:textSize="15sp" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/outputPriceLayout"
+            style="@style/Yanwai.TextInputLayout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:hint="输出单价">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/outputPrice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:importantForAutofill="no"
+                android:inputType="numberDecimal"
+                android:minHeight="48dp"
+                android:singleLine="true"
+                android:textColor="@color/text_primary"
+                android:textSize="15sp" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <!-- 可选：分时段优惠（默认收起，不干扰其他模型） -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/surface_tonal"
+            android:orientation="vertical"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="8dp">
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/offPeakSwitch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:minHeight="46dp"
+                android:text="分时段优惠（如闲时折扣）"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:id="@+id/offPeakBody"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingTop="4dp"
+                android:paddingBottom="6dp"
+                android:visibility="gone">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/presetNight"
+                    style="@style/Yanwai.Button.TonalPill"
+                    android:layout_marginBottom="10dp"
+                    android:text="套用 00:30–08:30 · 5 折" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/startTimeButton"
+                        style="@style/Yanwai.Button.FilterPill"
+                        android:text="开始 00:30" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/endTimeButton"
+                        style="@style/Yanwai.Button.FilterPill"
+                        android:layout_marginStart="8dp"
+                        android:text="结束 08:30" />
+                </LinearLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/discountLayout"
+                    style="@style/Yanwai.TextInputLayout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:hint="优惠时段实付比例（1–99%）">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/discountPercent"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:importantForAutofill="no"
+                        android:inputType="number"
+                        android:maxLength="2"
+                        android:minHeight="46dp"
+                        android:singleLine="true"
+                        android:text="50"
+                        android:textColor="@color/text_primary"
+                        android:textSize="15sp" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <TextView
+                    android:id="@+id/discountHint"
+                    style="@style/Yanwai.Caption"
+                    android:layout_marginTop="4dp"
+                    android:text="当前：5 折（优惠时段按原价 50% 计费）" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/beijingTimeSwitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:checked="true"
+                    android:minHeight="44dp"
+                    android:text="按北京时间 (UTC+8) 判断"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

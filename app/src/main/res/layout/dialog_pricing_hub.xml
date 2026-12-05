@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="4dp">
+
+        <TextView
+            style="@style/Yanwai.GroupLabel"
+            android:layout_marginTop="0dp"
+            android:text="预算监控" />
+
+        <LinearLayout
+            android:id="@+id/budgetRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/surface_panel"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="12dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Yanwai.DetailLabel"
+                    android:text="日 / 月费用预算" />
+
+                <TextView
+                    android:id="@+id/budgetSummary"
+                    style="@style/Yanwai.Caption"
+                    android:layout_marginTop="2dp"
+                    android:text="未设置 · 点此配置预算进度与提醒" />
+            </LinearLayout>
+
+            <ImageView style="@style/Yanwai.DetailArrow" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/Yanwai.GroupLabel"
+            android:text="模型单价（每百万 Token）" />
+
+        <LinearLayout
+            android:id="@+id/modelList"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/surface_panel"
+            android:clipToOutline="true"
+            android:orientation="vertical" />
+
+        <TextView
+            android:id="@+id/emptyModels"
+            style="@style/Yanwai.Caption"
+            android:layout_marginTop="8dp"
+            android:paddingHorizontal="4dp"
+            android:text="暂未记录到调用模型，你可以先手动添加常用模型的单价。"
+            android:visibility="gone" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/addModel"
+            style="@style/Yanwai.Button.Outline"
+            android:layout_marginTop="12dp"
+            android:text="手动添加模型单价" />
+    </LinearLayout>
+</ScrollView>

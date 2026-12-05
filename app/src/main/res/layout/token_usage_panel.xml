@@ -19,11 +19,19 @@
             android:text="Token 用量" />
 
         <com.google.android.material.button.MaterialButton
+            android:id="@+id/configurePricing"
+            style="@style/Yanwai.Button.TonalPill"
+            android:layout_marginEnd="6dp"
+            android:paddingHorizontal="12dp"
+            android:text="单价" />
+
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/pickDate"
             style="@style/Yanwai.Button.TonalPill"
+            android:paddingHorizontal="12dp"
             android:text="查某天"
             app:icon="@drawable/ic_calendar"
-            app:iconPadding="6dp"
+            app:iconPadding="5dp"
             app:iconSize="15dp"
             app:iconTint="@color/brand_primary" />
     </LinearLayout>
@@ -156,6 +164,13 @@
                 android:textColor="@color/text_secondary" />
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/heroSub"
+            style="@style/Yanwai.Caption"
+            android:layout_marginTop="2dp"
+            android:fontFeatureSettings="tnum"
+            android:visibility="gone" />
+
         <!-- 缓存省流条（有缓存数据时展示） -->
         <LinearLayout
             android:id="@+id/cacheStrip"
@@ -265,8 +280,26 @@
             android:id="@+id/reportFootnote"
             style="@style/Yanwai.Caption"
             android:layout_marginTop="8dp"
+            android:clickable="true"
+            android:focusable="true"
             android:visibility="gone" />
     </LinearLayout>
+
+    <!-- 预算监控卡片（设置日/月预算后显示） -->
+    <LinearLayout
+        android:id="@+id/budgetCard"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/surface_panel"
+        android:clickable="true"
+        android:clipToOutline="true"
+        android:focusable="true"
+        android:foreground="?attr/selectableItemBackground"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp"
+        android:visibility="gone" />
 
     <!-- 空态卡片 -->
     <LinearLayout
@@ -474,9 +507,26 @@
         android:orientation="vertical"
         android:visibility="gone">
 
-        <TextView
-            style="@style/Yanwai.Section"
-            android:text="使用的模型" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:layout_marginBottom="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                style="@style/Yanwai.Section"
+                android:layout_width="0dp"
+                android:layout_marginVertical="0dp"
+                android:layout_weight="1"
+                android:text="使用的模型" />
+
+            <TextView
+                style="@style/Yanwai.Caption"
+                android:layout_width="wrap_content"
+                android:text="点模型设单价" />
+        </LinearLayout>
 
         <LinearLayout
             android:id="@+id/modelRows"

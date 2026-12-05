@@ -8,6 +8,9 @@ import dev.jev.wechatmood.core.SettingsTransport
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -34,14 +37,34 @@ internal object TokenUsageMonitor {
         val app = context ?: return
         try {
             database.insert(UsageEvent(UUID.randomUUID().toString(), System.currentTimeMillis(), model.take(256), usage, scope))
-            if (app.packageName == BuildConfig.APPLICATION_ID) revision.update { it + 1 }
-            else scheduleDelivery(app)
+            if (app.packageName == BuildConfig.APPLICATION_ID) {
+                revision.update { it + 1 }
+                BudgetNotifier.checkAsync(app)
+            } else {
+                scheduleDelivery(app)
+            }
         } catch (e: Exception) {
             MoodLog.w("TOKEN_USAGE_WRITE_FAILED ${e.javaClass.simpleName}")
         }
     }
 
-    fun snapshot(query: UsageQuery) = database.snapshot(query)
+    fun snapshot(
+        query: UsageQuery,
+        prices: Map<String, ModelPrice> = emptyMap(),
+        budget: BudgetConfig = BudgetConfig(),
+    ) = database.snapshot(query, prices, budget)
+
+    fun budgetMeters(
+        ctx: Context,
+        prices: Map<String, ModelPrice>,
+        budget: BudgetConfig,
+        today: LocalDate,
+        month: YearMonth,
+        zone: ZoneId,
+    ): List<BudgetMeter> {
+        init(ctx)
+        return database.budgetMeters(prices, budget, today, month, zone)
+    }
 
     @Synchronized private fun scheduleDelivery(app: Context, delaySeconds: Long = 0L) {
         if (scheduled) return
@@ -88,6 +111,7 @@ internal object TokenUsageMonitor {
         database.insert(UsageEvent(eventId, at, model, TokenUsage(count("input"), count("output"),
             count("cached"), count("total")), scope))
         revision.update { it + 1 }
+        context?.let(BudgetNotifier::checkAsync)
         return Bundle().apply { putBoolean("saved", true) }
     }
 }

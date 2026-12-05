@@ -2,19 +2,28 @@ package dev.jev.wechatmood.ui
 
 import android.content.res.ColorStateList
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isVisible
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import dev.jev.wechatmood.R
 import dev.jev.wechatmood.core.MoodLog
 import dev.jev.wechatmood.databinding.TokenUsageBarRowBinding
 import dev.jev.wechatmood.databinding.TokenUsageCalendarDialogBinding
 import dev.jev.wechatmood.databinding.TokenUsageCallBinding
 import dev.jev.wechatmood.databinding.TokenUsagePanelBinding
+import dev.jev.wechatmood.usage.BudgetLevel
+import dev.jev.wechatmood.usage.BudgetMeter
 import dev.jev.wechatmood.usage.ChatKind
+import dev.jev.wechatmood.usage.CostTotals
+import dev.jev.wechatmood.usage.ModelPrice
+import dev.jev.wechatmood.usage.PriceFormatter
+import dev.jev.wechatmood.usage.PricingStorage
 import dev.jev.wechatmood.usage.TokenUsageMonitor
 import dev.jev.wechatmood.usage.UsageAction
 import dev.jev.wechatmood.usage.UsageChat
@@ -95,6 +104,12 @@ internal class TokenUsageUi(
                 selected.value = selected.value.copy(period = period, day = null, month = null)
             }
         }
+        view.configurePricing.setOnClickListener {
+            ModelPricingUi.openHub(view.root.context, lastSnapshot?.knownModels.orEmpty())
+        }
+        view.budgetCard.setOnClickListener {
+            ModelPricingUi.openBudgetEditor(view.root.context)
+        }
         view.pickDate.setOnClickListener { openCalendarPicker() }
         view.clearFilter.setOnClickListener {
             recentExpanded = false
@@ -174,8 +189,12 @@ internal class TokenUsageUi(
 
     private fun chooseChat() {
         val options = chats
+        val chatCosts = lastSnapshot?.chatCosts.orEmpty()
         val rows = listOf("全部聊天") + options.map {
-            "${it.label} · ${it.kind.title}\n${it.calls} 次 · " + (it.total?.let { n -> "${numbers.format(n)} Token" } ?: "用量未上报")
+            val costStr = chatCosts[it.kind to it.key]?.takeIf { c -> c.hasPriced }
+                ?.let { c -> " · 约 ${PriceFormatter.formatMap(c.byCurrency)}" } ?: ""
+            "${it.label} · ${it.kind.title}\n${it.calls} 次 · " +
+                (it.total?.let { n -> "${numbers.format(n)} Token" } ?: "用量未上报") + costStr
         }
         val filter = selected.value.filter
         val checked = if (filter.chat == null) 0 else options.indexOfFirst { it.kind == filter.kind && it.key == filter.chat }
@@ -213,53 +232,59 @@ internal class TokenUsageUi(
         }
         if (watch != null) return
         watch = scope.launch {
-            combine(selected, TokenUsageMonitor.changes) { selection, _ -> selection }.collectLatest { selection ->
-                while (isActive) {
-                    val zone = ZoneId.systemDefault()
-                    val day = LocalDate.now(zone)
-                    val query = UsageQuery(
-                        selection.period,
-                        selection.day ?: day,
-                        selection.month ?: YearMonth.from(day),
-                        day,
-                        zone,
-                        selection.filter,
-                    )
-                    when (selection.period) {
-                        UsagePeriod.TODAY -> view.ranges.check(R.id.today)
-                        UsagePeriod.WEEK -> view.ranges.check(R.id.week)
-                        UsagePeriod.ALL -> view.ranges.check(R.id.all)
-                        UsagePeriod.DATE -> view.ranges.clearChecked()
+            combine(selected, TokenUsageMonitor.changes, PricingStorage.changes) { selection, _, _ -> selection }
+                .collectLatest { selection ->
+                    while (isActive) {
+                        val zone = ZoneId.systemDefault()
+                        val day = LocalDate.now(zone)
+                        val query = UsageQuery(
+                            selection.period,
+                            selection.day ?: day,
+                            selection.month ?: YearMonth.from(day),
+                            day,
+                            zone,
+                            selection.filter,
+                        )
+                        when (selection.period) {
+                            UsagePeriod.TODAY -> view.ranges.check(R.id.today)
+                            UsagePeriod.WEEK -> view.ranges.check(R.id.week)
+                            UsagePeriod.ALL -> view.ranges.check(R.id.all)
+                            UsagePeriod.DATE -> view.ranges.clearChecked()
+                        }
+                        view.pickDate.text = if (selection.period == UsagePeriod.DATE) dateShort.format(query.day) else "查某天"
+                        view.kindFilter.text = "${selection.filter.kind?.title ?: "全部类型"} ▾"
+                        renderFilterBar(selection, query)
+                        try {
+                            val ctx = view.root.context
+                            val prices = withContext(Dispatchers.IO) { PricingStorage.prices(ctx) }
+                            val budget = withContext(Dispatchers.IO) { PricingStorage.budget(ctx) }
+                            val snap = withContext(Dispatchers.IO) { TokenUsageMonitor.snapshot(query, prices, budget) }
+                            lastSnapshot = snap
+                            lastQuery = query
+                            render(snap, query, prices)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            MoodLog.w("TOKEN_USAGE_READ_FAILED ${e.javaClass.simpleName}")
+                            showErrorState()
+                        }
+                        val midnight = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                        delay((midnight - System.currentTimeMillis()).coerceAtLeast(1))
                     }
-                    view.pickDate.text = if (selection.period == UsagePeriod.DATE) dateShort.format(query.day) else "查某天"
-                    view.kindFilter.text = "${selection.filter.kind?.title ?: "全部类型"} ▾"
-                    renderFilterBar(selection, query)
-                    try {
-                        val snap = withContext(Dispatchers.IO) { TokenUsageMonitor.snapshot(query) }
-                        lastSnapshot = snap
-                        lastQuery = query
-                        render(snap, query)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        MoodLog.w("TOKEN_USAGE_READ_FAILED ${e.javaClass.simpleName}")
-                        showErrorState()
-                    }
-                    val midnight = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-                    delay((midnight - System.currentTimeMillis()).coerceAtLeast(1))
                 }
-            }
         }
     }
 
     private fun showErrorState() {
         view.total.text = "—"
+        view.heroSub.isVisible = false
         view.callCountBadge.text = "读取失败"
         view.cacheStrip.isVisible = false
         view.inputVal.text = "—"
         view.outputVal.text = "—"
         view.cachedVal.text = "—"
         view.reportFootnote.isVisible = false
+        view.budgetCard.isVisible = false
         view.actionSection.isVisible = false
         view.chatSection.isVisible = false
         view.trendSection.isVisible = false
@@ -284,37 +309,91 @@ internal class TokenUsageUi(
         }
     }
 
-    private fun render(snapshot: UsageSnapshot, query: UsageQuery) {
+    private fun render(snapshot: UsageSnapshot, query: UsageQuery, prices: Map<String, ModelPrice>) {
+        val ctx = view.root.context
         chats = snapshot.chats
         val data = snapshot.summary
+        val cost = snapshot.cost
         val empty = data.responses == 0L
         fun quantity(value: Long?) = value?.let(numbers::format) ?: if (empty) "0" else "—"
 
-        view.periodTitle.text = when (query.period) {
-            UsagePeriod.TODAY -> "今日消耗"
-            UsagePeriod.WEEK -> "近 7 天消耗"
-            UsagePeriod.ALL -> "累计消耗"
-            UsagePeriod.DATE -> "${dateShort.format(query.day)} 消耗"
+        val periodPrefix = when (query.period) {
+            UsagePeriod.TODAY -> "今日"
+            UsagePeriod.WEEK -> "近 7 天"
+            UsagePeriod.ALL -> "累计"
+            UsagePeriod.DATE -> "${dateShort.format(query.day)} "
         }
+        view.configurePricing.text = if (prices.isEmpty()) "设单价" else "单价"
         view.callCountBadge.text = "${numbers.format(data.responses)} 次调用"
-        view.total.text = quantity(data.total)
-        view.totalUnit.isVisible = data.total != null || empty
+
+        if (cost.hasPriced) {
+            view.periodTitle.text = "${periodPrefix}估算费用"
+            view.total.text = PriceFormatter.formatMap(cost.byCurrency)
+            view.totalUnit.isVisible = false
+            view.heroSub.isVisible = true
+            view.heroSub.text = "共 ${quantity(data.total)} Token"
+        } else {
+            view.periodTitle.text = "${periodPrefix}消耗"
+            view.total.text = quantity(data.total)
+            view.totalUnit.isVisible = data.total != null || empty
+            view.heroSub.isVisible = false
+        }
+
         view.inputVal.text = quantity(data.input)
         view.outputVal.text = quantity(data.output)
         view.cachedVal.text = quantity(data.cached)
 
         val rate = data.pairedInput?.takeIf { it > 0 }?.let { (data.pairedHits ?: 0).toDouble() / it }
-        view.cacheStrip.isVisible = rate != null && (data.pairedHits ?: 0L) > 0L
-        if (rate != null) {
-            view.cacheSummary.text = "缓存命中 ${percent.format(rate)} · 省下 ${numbers.format(data.pairedHits ?: 0L)} 输入 Token"
-            view.rateBar.progress = (rate * 1000).roundToInt().coerceIn(0, 1000)
+        val showCache = (rate != null && (data.pairedHits ?: 0L) > 0L) || cost.hasOffPeakSavings
+        view.cacheStrip.isVisible = showCache
+        if (showCache) {
+            val summaryParts = buildList {
+                if (cost.hasCacheSavings && rate != null) {
+                    add("缓存省下 ${PriceFormatter.formatMap(cost.cacheSavedByCurrency)}（命中 ${percent.format(rate)}）")
+                } else if (rate != null && (data.pairedHits ?: 0L) > 0L) {
+                    add("缓存命中 ${percent.format(rate)} · 省下 ${numbers.format(data.pairedHits ?: 0L)} 输入 Token")
+                }
+                if (cost.hasOffPeakSavings) {
+                    add("优惠时段省下 ${PriceFormatter.formatMap(cost.offPeakSavedByCurrency)}")
+                }
+            }
+            view.cacheSummary.text = summaryParts.joinToString(" · ")
+            view.rateBar.isVisible = rate != null && (data.pairedHits ?: 0L) > 0L
+            if (rate != null) view.rateBar.progress = (rate * 1000).roundToInt().coerceIn(0, 1000)
         }
 
         val unreported = data.responses - data.totalReports
-        view.reportFootnote.isVisible = !empty && unreported > 0
-        if (unreported > 0) {
-            view.reportFootnote.text = "其中 ${numbers.format(unreported)} 次服务商未返回用量"
+        when {
+            !empty && prices.isEmpty() -> {
+                view.reportFootnote.isVisible = true
+                view.reportFootnote.text = "设置模型单价后，可查看估算费用与预算监控 →"
+                view.reportFootnote.setTextColor(ctx.getColor(R.color.brand_primary))
+                view.reportFootnote.setOnClickListener {
+                    ModelPricingUi.openHub(ctx, snapshot.knownModels)
+                }
+            }
+            !empty && cost.unpricedModelCalls > 0 -> {
+                view.reportFootnote.isVisible = true
+                view.reportFootnote.text = "另有 ${numbers.format(cost.unpricedModelCalls)} 次调用未设单价 · 点此补全"
+                view.reportFootnote.setTextColor(ctx.getColor(R.color.brand_primary))
+                view.reportFootnote.setOnClickListener {
+                    ModelPricingUi.openHub(ctx, snapshot.knownModels)
+                }
+            }
+            !empty && (unreported > 0 || cost.missingSplitCalls > 0) -> {
+                view.reportFootnote.isVisible = true
+                val missing = maxOf(unreported, cost.missingSplitCalls)
+                view.reportFootnote.text = "其中 ${numbers.format(missing)} 次服务商未返回完整明细"
+                view.reportFootnote.setTextColor(ctx.getColor(R.color.text_secondary))
+                view.reportFootnote.setOnClickListener(null)
+            }
+            else -> {
+                view.reportFootnote.isVisible = false
+                view.reportFootnote.setOnClickListener(null)
+            }
         }
+
+        renderBudgets(snapshot.budgetMeters)
 
         // Update live calendar dialog if currently open
         calendarDialogBinding?.let { dialogUi ->
@@ -325,7 +404,6 @@ internal class TokenUsageUi(
             }
         }
 
-        // Empty state handling
         view.emptyCard.isVisible = empty
         if (empty) {
             val cur = selected.value
@@ -339,8 +417,8 @@ internal class TokenUsageUi(
             view.emptyAction.text = if (filtered) "清除筛选" else "看看近 7 天"
         }
 
-        renderActions(snapshot.actions, query.filter.action)
-        renderChats(snapshot.chats, query.filter.chat)
+        renderActions(snapshot.actions, snapshot.actionCosts, query.filter.action)
+        renderChats(snapshot.chats, snapshot.chatCosts, query.filter.chat)
 
         val showTrend = !empty
         view.trendSection.isVisible = showTrend
@@ -350,11 +428,79 @@ internal class TokenUsageUi(
             visuals.clear()
         }
 
-        renderModels(snapshot.models)
+        renderModels(snapshot.models, snapshot.modelCosts, prices)
         renderRecent(snapshot, query)
     }
 
-    private fun renderActions(actions: List<UsageAction>, selectedAction: String?) {
+    private fun renderBudgets(meters: List<BudgetMeter>) {
+        view.budgetCard.isVisible = meters.isNotEmpty()
+        view.budgetCard.removeAllViews()
+        if (meters.isEmpty()) return
+
+        val ctx = view.root.context
+        val dp = ctx.resources.displayMetrics.density
+        fun px(v: Int) = (v * dp).roundToInt()
+
+        meters.forEachIndexed { idx, meter ->
+            if (idx > 0) {
+                view.budgetCard.addView(View(ctx).apply {
+                    setBackgroundColor(ctx.getColor(R.color.outline_soft))
+                }, LinearLayout.LayoutParams(-1, px(1).coerceAtLeast(1)).apply {
+                    topMargin = px(10)
+                    bottomMargin = px(10)
+                })
+            }
+            val (accentColor, badgeBg, badgeText) = when (meter.level) {
+                BudgetLevel.EXCEEDED -> Triple(R.color.status_error, R.color.status_error_bg, "已超预算")
+                BudgetLevel.WARNING -> Triple(R.color.status_warning, R.color.status_warning_bg, "接近上限")
+                BudgetLevel.OK -> Triple(R.color.brand_primary, R.color.intent_surface, "")
+            }
+
+            val top = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            top.addView(TextView(ctx).apply {
+                text = meter.label
+                textSize = 13f
+                setTextColor(ctx.getColor(R.color.text_primary))
+            })
+            if (badgeText.isNotEmpty()) {
+                top.addView(TextView(ctx).apply {
+                    text = badgeText
+                    textSize = 11f
+                    setTextColor(ctx.getColor(accentColor))
+                    setBackgroundResource(R.drawable.badge_pill)
+                    backgroundTintList = ColorStateList.valueOf(ctx.getColor(badgeBg))
+                    setPadding(px(7), px(2), px(7), px(2))
+                }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) })
+            }
+            top.addView(View(ctx), LinearLayout.LayoutParams(0, 0, 1f))
+            top.addView(TextView(ctx).apply {
+                text = "${PriceFormatter.format(meter.currency, meter.spent)} / ${PriceFormatter.format(meter.currency, meter.limit)}"
+                textSize = 13f
+                fontFeatureSettings = "tnum"
+                setTextColor(ctx.getColor(if (meter.level == BudgetLevel.OK) R.color.text_primary else accentColor))
+            })
+            view.budgetCard.addView(top)
+
+            val bar = LinearProgressIndicator(ctx).apply {
+                max = 1000
+                progress = (meter.ratio * 1000).roundToInt().coerceIn(0, 1000)
+                trackCornerRadius = px(4)
+                trackThickness = px(6)
+                trackColor = ctx.getColor(R.color.surface_container_low)
+                setIndicatorColor(ctx.getColor(accentColor))
+            }
+            view.budgetCard.addView(bar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(7) })
+        }
+    }
+
+    private fun renderActions(
+        actions: List<UsageAction>,
+        actionCosts: Map<String, CostTotals>,
+        selectedAction: String?,
+    ) {
         val visible = actions.filter { it.calls > 0 }
         view.actionSection.isVisible = visible.isNotEmpty()
         view.actionRows.removeAllViews()
@@ -371,21 +517,29 @@ internal class TokenUsageUi(
             val name = item.action.ifBlank { "其他调用" }
             val (accentColor, _) = featureColors(name)
             val isSelected = selectedAction != null && selectedAction == item.action
+            val itemCost = actionCosts[item.action]?.takeIf { it.hasPriced }
 
             row.dot.isVisible = true
             row.dot.backgroundTintList = ColorStateList.valueOf(ctx.getColor(accentColor))
             row.title.text = if (isSelected) "$name · 已筛选" else name
-            if (isSelected) {
-                row.title.setTextColor(ctx.getColor(R.color.brand_primary))
-            }
-            row.value.text = item.total?.let(numbers::format) ?: "未上报"
-            val ratio = if (item.total != null && sumTotal > 0) {
-                val pct = (item.total * 100.0 / sumTotal).roundToInt()
-                "${numbers.format(item.calls)} 次 · $pct%"
+            if (isSelected) row.title.setTextColor(ctx.getColor(R.color.brand_primary))
+
+            if (itemCost != null) {
+                row.value.text = PriceFormatter.formatMap(itemCost.byCurrency)
+                val tokenPart = item.total?.let { "${numbers.format(it)} Token" } ?: ""
+                row.meta.text = listOf("${numbers.format(item.calls)} 次", tokenPart)
+                    .filter { it.isNotEmpty() }.joinToString(" · ")
             } else {
-                "${numbers.format(item.calls)} 次"
+                row.value.text = item.total?.let(numbers::format) ?: "未上报"
+                val ratio = if (item.total != null && sumTotal > 0) {
+                    val pct = (item.total * 100.0 / sumTotal).roundToInt()
+                    "${numbers.format(item.calls)} 次 · $pct%"
+                } else {
+                    "${numbers.format(item.calls)} 次"
+                }
+                row.meta.text = ratio
             }
-            row.meta.text = ratio
+
             val barValue = item.total ?: item.calls
             row.bar.setIndicatorColor(ctx.getColor(accentColor))
             row.bar.progress = ((barValue.toDouble() / maxVal) * 1000).roundToInt().coerceIn(30, 1000)
@@ -399,7 +553,11 @@ internal class TokenUsageUi(
         }
     }
 
-    private fun renderChats(allChats: List<UsageChat>, selectedKey: String?) {
+    private fun renderChats(
+        allChats: List<UsageChat>,
+        chatCosts: Map<Pair<ChatKind, String>, CostTotals>,
+        selectedKey: String?,
+    ) {
         val visible = allChats.filter { selectedKey == null || it.key == selectedKey }
         view.chatSection.isVisible = visible.isNotEmpty()
         view.moreChats.isVisible = selectedKey == null && visible.size > 5
@@ -422,8 +580,17 @@ internal class TokenUsageUi(
             row.avatar.setTextColor(ctx.getColor(if (warm) R.color.reply_ink else R.color.brand_primary))
 
             row.title.text = chat.label
-            row.value.text = chat.total?.let(numbers::format) ?: "未上报"
-            row.meta.text = "${chat.kind.title} · ${numbers.format(chat.calls)} 次"
+            val chatCost = chatCosts[chat.kind to chat.key]?.takeIf { it.hasPriced }
+            if (chatCost != null) {
+                row.value.text = PriceFormatter.formatMap(chatCost.byCurrency)
+                val tokenPart = chat.total?.let { "${numbers.format(it)} Token" } ?: ""
+                row.meta.text = listOf(chat.kind.title, "${numbers.format(chat.calls)} 次", tokenPart)
+                    .filter { it.isNotEmpty() }.joinToString(" · ")
+            } else {
+                row.value.text = chat.total?.let(numbers::format) ?: "未上报"
+                row.meta.text = "${chat.kind.title} · ${numbers.format(chat.calls)} 次"
+            }
+
             val barValue = chat.total ?: chat.calls
             row.bar.setIndicatorColor(ctx.getColor(if (warm) R.color.usage_output else R.color.brand_primary))
             row.bar.progress = ((barValue.toDouble() / maxVal) * 1000).roundToInt().coerceIn(30, 1000)
@@ -441,7 +608,11 @@ internal class TokenUsageUi(
         }
     }
 
-    private fun renderModels(models: List<UsageModel>) {
+    private fun renderModels(
+        models: List<UsageModel>,
+        modelCosts: Map<String, CostTotals>,
+        prices: Map<String, ModelPrice>,
+    ) {
         val visible = models.filter { it.model.isNotBlank() && it.calls > 0 }
         view.modelSection.isVisible = visible.isNotEmpty()
         view.modelRows.removeAllViews()
@@ -454,14 +625,27 @@ internal class TokenUsageUi(
         visible.forEachIndexed { idx, item ->
             if (idx > 0) addDivider(view.modelRows)
             val row = TokenUsageBarRowBinding.inflate(inflater, view.modelRows, false)
-            row.root.isClickable = false
-            row.root.isFocusable = false
+            val price = prices[ModelPrice.normalizeKey(item.model)]
+            val cost = modelCosts[item.model]?.takeIf { it.hasPriced }
             row.title.text = item.model
-            row.value.text = item.total?.let(numbers::format) ?: "未上报"
-            row.meta.text = "${numbers.format(item.calls)} 次"
+            if (cost != null) {
+                row.value.text = PriceFormatter.formatMap(cost.byCurrency)
+                val tokenPart = item.total?.let { "${numbers.format(it)} Token" } ?: ""
+                row.meta.text = listOf("${numbers.format(item.calls)} 次", tokenPart)
+                    .filter { it.isNotEmpty() }.joinToString(" · ")
+            } else {
+                row.value.text = if (price == null) "未设单价" else (item.total?.let(numbers::format) ?: "未上报")
+                if (price == null) row.value.setTextColor(ctx.getColor(R.color.text_secondary))
+                val tokenPart = item.total?.let { "${numbers.format(it)} Token" } ?: ""
+                row.meta.text = listOf("${numbers.format(item.calls)} 次", tokenPart)
+                    .filter { it.isNotEmpty() }.joinToString(" · ")
+            }
             val barValue = item.total ?: item.calls
             row.bar.setIndicatorColor(ctx.getColor(R.color.usage_cache))
             row.bar.progress = ((barValue.toDouble() / maxVal) * 1000).roundToInt().coerceIn(30, 1000)
+            row.root.setOnClickListener {
+                ModelPricingUi.openModelEditor(ctx, item.model)
+            }
             view.modelRows.addView(row.root)
         }
     }
@@ -496,17 +680,26 @@ internal class TokenUsageUi(
             row.actionBadge.backgroundTintList = ColorStateList.valueOf(ctx.getColor(bgColor))
 
             row.target.text = event.scope.label.ifBlank { event.scope.kind.title }
-            row.total.text = event.usage.total?.let(numbers::format) ?: "未上报"
+
+            val callCost = snapshot.recentCosts[event.id]
+            row.total.text = if (callCost != null) {
+                PriceFormatter.format(callCost.currency, callCost.cost)
+            } else {
+                event.usage.total?.let(numbers::format) ?: "未上报"
+            }
 
             val whenText = Instant.ofEpochMilli(event.at).atZone(query.zone)
                 .format(if (sameDay) timeShort else dateTimeShort)
+            val tokenPart = if (callCost != null) event.usage.total?.let { "${numbers.format(it)} Token" } else null
             val hitText = if (event.usage.cached != null && event.usage.cached > 0 &&
                 event.usage.input != null && event.usage.input > 0
             ) {
                 val pct = (event.usage.cached * 100.0 / event.usage.input).roundToInt().coerceIn(0, 100)
                 "命中 $pct%"
             } else null
-            row.sub.text = listOfNotNull(whenText, event.model.ifBlank { null }, hitText).joinToString(" · ")
+            val offPeakTag = if (callCost?.offPeakApplied == true) "优惠时段" else null
+            row.sub.text = listOfNotNull(whenText, event.model.ifBlank { null }, tokenPart, hitText, offPeakTag)
+                .joinToString(" · ")
             view.recent.addView(row.root)
         }
 
