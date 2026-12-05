@@ -10,8 +10,15 @@ internal data class UsageSummary(
     val totalReports: Long, val inputReports: Long, val outputReports: Long, val cacheReports: Long,
     val pairedHits: Long?, val pairedInput: Long?,
 )
-internal data class UsageSnapshot(val summary: UsageSummary, val recent: List<UsageEvent>,
-    val trend: List<UsagePoint>, val calendar: List<UsagePoint>, val chats: List<UsageChat>)
+internal data class UsageSnapshot(
+    val summary: UsageSummary,
+    val recent: List<UsageEvent>,
+    val trend: List<UsagePoint>,
+    val calendar: List<UsagePoint>,
+    val chats: List<UsageChat>,
+    val actions: List<UsageAction> = emptyList(),
+    val models: List<UsageModel> = emptyList(),
+)
 
 internal object UsageSql {
     const val CREATE = """CREATE TABLE usage_event (
@@ -32,14 +39,19 @@ internal object UsageSql {
     const val RECENT_ORDER = " ORDER BY at_ms DESC, rowid DESC LIMIT 20"
     const val CHATS = "SELECT kind, chat_key, label, COUNT(*), SUM(total), MAX(at_ms) FROM usage_event"
     const val CHAT_ORDER = " GROUP BY kind, chat_key ORDER BY SUM(total) DESC, COUNT(*) DESC, label, chat_key"
+    const val ACTIONS = "SELECT action, COUNT(*), SUM(total), SUM(cached) FROM usage_event"
+    const val ACTION_ORDER = " GROUP BY action ORDER BY SUM(total) DESC, COUNT(*) DESC, action"
+    const val MODELS = "SELECT model, COUNT(*), SUM(total) FROM usage_event"
+    const val MODEL_ORDER = " GROUP BY model ORDER BY SUM(total) DESC, COUNT(*) DESC, model"
 
     fun where(filter: UsageFilter) = buildString {
         append(" WHERE at_ms >= ? AND at_ms < ?")
         if (filter.kind != null) append(" AND kind = ?")
         if (filter.chat != null) append(" AND chat_key = ?")
+        if (filter.action != null) append(" AND action = ?")
     }
     fun args(start: Long, end: Long, filter: UsageFilter) =
-        listOfNotNull(start.toString(), end.toString(), filter.kind?.name, filter.chat).toTypedArray()
+        listOfNotNull(start.toString(), end.toString(), filter.kind?.name, filter.chat, filter.action).toTypedArray()
 
     fun buckets(bins: List<UsageBin>, filter: UsageFilter): String {
         require(bins.isNotEmpty())
@@ -101,8 +113,17 @@ internal class UsageDatabase(context: Context) : SQLiteOpenHelper(context, "yanw
                 while (c.moveToNext()) add(UsageChat(ChatKind.read(c.getString(0)), c.getString(1), c.getString(2),
                     c.getLong(3), c.number(4)))
             } }
+            // Keep sibling features visible so tapping another feature switches cleanly.
+            val actionScope = filter.copy(action = null)
+            val actions = db.rawQuery(UsageSql.ACTIONS + UsageSql.where(actionScope) + UsageSql.ACTION_ORDER,
+                UsageSql.args(query.start, query.end, actionScope)).use { c -> buildList {
+                while (c.moveToNext()) add(UsageAction(c.getString(0), c.getLong(1), c.number(2), c.number(3)))
+            } }
+            val models = db.rawQuery(UsageSql.MODELS + where + UsageSql.MODEL_ORDER, args).use { c -> buildList {
+                while (c.moveToNext()) add(UsageModel(c.getString(0), c.getLong(1), c.number(2)))
+            } }
             db.setTransactionSuccessful()
-            return UsageSnapshot(summary, rows, trend, calendar, chats)
+            return UsageSnapshot(summary, rows, trend, calendar, chats, actions, models)
         } finally {
             db.endTransaction()
         }

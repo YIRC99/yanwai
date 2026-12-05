@@ -69,6 +69,26 @@ class UsageDashboardTest {
                     assertFalse(result.next())
                 }
             }
+            val allToday = UsageFilter()
+            db.prepareStatement(UsageSql.ACTIONS + UsageSql.where(allToday) + UsageSql.ACTION_ORDER).use { stmt ->
+                UsageSql.args(query.start, query.end, allToday).forEachIndexed { i, s -> stmt.setString(i + 1, s) }
+                stmt.executeQuery().use { result ->
+                    val actions = buildList { while (result.next()) add(result.getString(1) to result.getInt(3)) }
+                    assertEquals("意图分析", actions.first().first)
+                    assertEquals(210, actions.first().second)
+                    assertTrue(actions.any { it.first == "帮忙回复" && it.second == 137 })
+                }
+            }
+            val replyOnly = UsageFilter(action = "帮忙回复")
+            db.prepareStatement(UsageSql.MODELS + UsageSql.where(replyOnly) + UsageSql.MODEL_ORDER).use { stmt ->
+                UsageSql.args(query.start, query.end, replyOnly).forEachIndexed { i, s -> stmt.setString(i + 1, s) }
+                stmt.executeQuery().use { result ->
+                    assertTrue(result.next())
+                    assertEquals("model", result.getString(1))
+                    assertEquals(3, result.getInt(2))
+                    assertEquals(137, result.getInt(3))
+                }
+            }
         }
     }
 

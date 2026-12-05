@@ -8,7 +8,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
 internal enum class UsagePeriod { TODAY, WEEK, ALL, DATE }
-internal data class UsageFilter(val kind: ChatKind? = null, val chat: String? = null)
+internal data class UsageFilter(val kind: ChatKind? = null, val chat: String? = null, val action: String? = null)
 internal data class UsageQuery(val period: UsagePeriod, val day: LocalDate, val month: YearMonth,
     val today: LocalDate, val zone: ZoneId, val filter: UsageFilter) {
     val start: Long get() = when (period) {
@@ -57,3 +57,5 @@ internal data class UsageBin(val start: Long, val end: Long, val label: String, 
 internal data class UsagePoint(val bin: UsageBin, val calls: Long = 0, val total: Long? = null,
     val input: Long? = null, val output: Long? = null, val cached: Long? = null)
 internal data class UsageChat(val kind: ChatKind, val key: String, val label: String, val calls: Long, val total: Long?)
+internal data class UsageAction(val action: String, val calls: Long, val total: Long?, val cached: Long?)
+internal data class UsageModel(val model: String, val calls: Long, val total: Long?)
