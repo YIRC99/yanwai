@@ -13,7 +13,10 @@ import java.util.UUID
 
 /** Settings bridge restricted to this app and WeChat, where the model requests run. */
 class SettingsProvider : ContentProvider() {
-    override fun onCreate(): Boolean { context?.let(MoodLog::init); return true }
+    override fun onCreate(): Boolean {
+        context?.let { MoodLog.init(it); dev.jev.wechatmood.usage.TokenUsageMonitor.init(it) }
+        return true
+    }
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle =
         dispatch(requireNotNull(context), Binder.getCallingUid(), method, arg, extras)
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? = null
@@ -33,6 +36,8 @@ class SettingsProvider : ContentProvider() {
                 MyVoiceTasks.register(ctx, dev.jev.wechatmood.reply.MyVoice.accountKey(caller, arg))
             }
             return when (method) {
+                dev.jev.wechatmood.usage.TokenUsageMonitor.RECORD ->
+                    dev.jev.wechatmood.usage.TokenUsageMonitor.receive(arg, requireNotNull(extras))
                 "reply_writing_context" -> ReplyEnvironment.bundle(ctx).apply {
                     if (arg != null) putString("style", MyVoiceTasks.read(ctx,
                         dev.jev.wechatmood.reply.MyVoice.accountKey(caller, arg)).writingStyle())

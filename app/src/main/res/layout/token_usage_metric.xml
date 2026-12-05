@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent"
+    android:layout_height="wrap_content" android:orientation="vertical" android:paddingVertical="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+        <TextView android:id="@+id/label" style="@style/Yanwai.Body" android:layout_width="0dp"
+            android:layout_weight="1" android:textSize="15sp" android:textColor="@color/text_primary" />
+        <TextView android:id="@+id/value" style="@style/Yanwai.Body" android:layout_width="wrap_content"
+            android:fontFamily="sans-serif-medium" android:textSize="18sp" android:textColor="@color/text_primary"
+            android:fontFeatureSettings="tnum" />
+    </LinearLayout>
+    <TextView android:id="@+id/detail" style="@style/Yanwai.Caption" android:visibility="gone" />
+</LinearLayout>

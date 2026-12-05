@@ -136,6 +136,8 @@
                     <TextView android:id="@+id/openReplyModelShortcut" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_settings" android:text="回复模型" />
                 </LinearLayout>
 
+                <include android:id="@+id/usagePanel" layout="@layout/token_usage_panel" />
+
                 <LinearLayout android:id="@+id/aboutPanel" style="@style/Yanwai.Page">
                     <TextView style="@style/Yanwai.PageTitle" android:text="更多" />
                     <TextView android:id="@+id/entryDisplay" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_card" android:text="卡片显示" />
@@ -143,6 +145,8 @@
                     <TextView android:id="@+id/entryGuide" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_guide" android:text="使用指南" />
                     <View style="@style/Yanwai.Hairline" />
                     <TextView android:id="@+id/openModels" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_settings" android:text="模型配置" />
+                    <View style="@style/Yanwai.Hairline" />
+                    <TextView android:id="@+id/entryUsage" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_usage" android:text="Token 用量" />
                     <View style="@style/Yanwai.Hairline" />
                     <TextView android:id="@+id/entryLogs" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_log" android:text="运行日志" />
                     <View style="@style/Yanwai.Hairline" />

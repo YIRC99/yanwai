@@ -20,7 +20,8 @@ internal enum class ReplyFailureKind(val guidance: String) {
 }
 
 /** Only these local messages and numeric status codes may reach the UI or diagnostic journal. */
-internal class ReplyRequestFailure(val kind: ReplyFailureKind, val httpStatus: Int? = null) :
+internal class ReplyRequestFailure(val kind: ReplyFailureKind, val httpStatus: Int? = null,
+    val rejectsStreamOptions: Boolean = false) :
     IllegalStateException(kind.guidance + (httpStatus?.let { "（HTTP $it）" } ?: "")) {
     val diagnostic get() = "reason=${kind.name}" + (httpStatus?.let { " http=$it" } ?: "")
 
@@ -48,7 +49,10 @@ internal class ReplyRequestFailure(val kind: ReplyFailureKind, val httpStatus: I
                 status in invalidRequestStatuses -> ReplyFailureKind.BAD_REQUEST
                 else -> ReplyFailureKind.SERVICE
             }
-            return ReplyRequestFailure(kind, status)
+            val rejectsOptions = status in setOf(400, 422) && listOf("stream_options", "include_usage").any {
+                message.contains(it) || error?.optString("param").orEmpty().contains(it)
+            }
+            return ReplyRequestFailure(kind, status, rejectsOptions)
         }
 
         private val imageCapability = Regex(

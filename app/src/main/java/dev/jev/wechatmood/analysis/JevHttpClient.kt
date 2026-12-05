@@ -2,6 +2,8 @@ package dev.jev.wechatmood.analysis
 
 import dev.jev.wechatmood.core.ApiSettings
 import dev.jev.wechatmood.core.HttpClients
+import dev.jev.wechatmood.usage.TokenUsage
+import dev.jev.wechatmood.usage.TokenUsageMonitor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -18,7 +20,8 @@ import kotlin.coroutines.resumeWithException
 /** Shared by the Android app and opt-in live verification. Never reports raw service bodies. */
 class JevHttpClient(private val client: Call.Factory = HttpClients.shared.newBuilder()
     .connectTimeout(10, TimeUnit.SECONDS).writeTimeout(20, TimeUnit.SECONDS)
-    .readTimeout(25, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build()) {
+    .readTimeout(25, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build(),
+    private val recordUsage: (String, TokenUsage) -> Unit = TokenUsageMonitor::record) {
 
     suspend fun exchangeSuspending(payload: JSONObject, settings: ApiSettings): String = suspendCancellableCoroutine { continuation ->
         val call = client.newCall(request(payload, settings))
@@ -30,7 +33,7 @@ class JevHttpClient(private val client: Call.Factory = HttpClients.shared.newBui
             override fun onResponse(call: Call, response: Response) {
                 if (!continuation.isActive) { response.close(); return }
                 continuation.resumeWith(runCatching {
-                    try { response.use(::readResponse) } catch (_: IOException) { throw networkFailure() }
+                    try { response.use { readResponse(it, settings.model) } } catch (_: IOException) { throw networkFailure() }
                 })
             }
         })
@@ -38,7 +41,7 @@ class JevHttpClient(private val client: Call.Factory = HttpClients.shared.newBui
 
     fun exchange(payload: JSONObject, settings: ApiSettings): String {
         try {
-            return client.newCall(request(payload, settings)).execute().use(::readResponse)
+            return client.newCall(request(payload, settings)).execute().use { readResponse(it, settings.model) }
         } catch (_: IOException) {
             throw networkFailure()
         }
@@ -51,9 +54,11 @@ class JevHttpClient(private val client: Call.Factory = HttpClients.shared.newBui
             .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
     }
 
-    private fun readResponse(response: Response): String {
+    private fun readResponse(response: Response, model: String): String {
         val body = response.body?.string().orEmpty()
         val json = runCatching { JSONObject(body) }.getOrNull()
+        val usage = json?.optJSONObject("usage")
+        if (response.isSuccessful || usage != null) recordUsage(model, TokenUsage().update(usage))
         if (!response.isSuccessful || json?.has("error") == true) {
             val error = json?.optJSONObject("error")
             val code = if (response.isSuccessful) error?.optInt("code", response.code) ?: response.code else response.code

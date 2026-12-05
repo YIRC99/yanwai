@@ -41,6 +41,7 @@ import androidx.core.widget.doAfterTextChanged
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var environmentUi: dev.jev.wechatmood.ui.ReplyEnvironmentUi
+    private lateinit var usageUi: dev.jev.wechatmood.ui.TokenUsageUi
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val recentLogs by lazy { dev.jev.wechatmood.ui.RecentLogsUi(binding.logEntries) }
     private lateinit var updateNotice: UpdateNotice
@@ -83,6 +84,7 @@ class MainActivity : AppCompatActivity() {
         listOf(binding.entryAnalysis, binding.entryReply, binding.entryMyVoice, binding.entryMemory, binding.entryTodo)
             .forEach { it.clipToOutline = true }
         environmentUi = dev.jev.wechatmood.ui.ReplyEnvironmentUi(this, binding, uiScope)
+        usageUi = dev.jev.wechatmood.ui.TokenUsageUi(binding.usagePanel, uiScope)
         binding.toolbar.title = getString(R.string.app_title_version, BuildConfig.VERSION_NAME)
         onBackPressedDispatcher.addCallback(this, backToHome)
         dev.jev.wechatmood.ui.ReplySettingsUi(this, binding.replySettings, modelDrafts.reply, uiScope, ::openHelp)
@@ -298,6 +300,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         environmentUi.onStart()
+        usageUi.show(currentPage == R.id.usagePanel)
         getSharedPreferences(SettingsProvider.RUNTIME_FILE, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(stateListener)
         getSharedPreferences(ModulePrefs.FILE_NAME, MODE_PRIVATE).registerOnSharedPreferenceChangeListener(stateListener)
         dev.jev.wechatmood.todo.TodoStorage.prefs(this).registerOnSharedPreferenceChangeListener(stateListener)
@@ -305,6 +308,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         environmentUi.onStop()
+        usageUi.show(false)
         binding.root.removeCallbacks(refreshAfterSettings)
         getSharedPreferences(SettingsProvider.RUNTIME_FILE, MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(stateListener)
         getSharedPreferences(ModulePrefs.FILE_NAME, MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(stateListener)
@@ -505,6 +509,7 @@ class MainActivity : AppCompatActivity() {
             binding.buttonSetupGuide to R.id.setupGuidePanel,
             binding.replyHelp to R.id.setupGuidePanel,
             binding.entryLogs to R.id.logsPanel,
+            binding.entryUsage to R.id.usagePanel,
             binding.entryUpdates to R.id.updatesPanel,
             binding.entryContact to R.id.contactPanel,
             binding.entrySource to R.id.sourcePanel,
@@ -561,6 +566,7 @@ class MainActivity : AppCompatActivity() {
     private fun renderPage(forward: Boolean? = null) {
         val id = currentPage
         environmentUi.onPage(id == R.id.replyPanel)
+        usageUi.show(id == R.id.usagePanel && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
         currentFocus?.clearFocus()
         (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
             .hideSoftInputFromWindow(binding.root.windowToken, 0)

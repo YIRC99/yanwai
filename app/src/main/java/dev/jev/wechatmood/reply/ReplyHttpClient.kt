@@ -2,6 +2,8 @@ package dev.jev.wechatmood.reply
 
 import dev.jev.wechatmood.core.HttpClients
 import dev.jev.wechatmood.core.MoodLog
+import dev.jev.wechatmood.usage.TokenUsage
+import dev.jev.wechatmood.usage.TokenUsageMonitor
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
@@ -15,7 +17,8 @@ import kotlin.coroutines.resumeWithException
 class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newBuilder()
     .connectTimeout(15, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS)
     .readTimeout(90, TimeUnit.SECONDS).callTimeout(120, TimeUnit.SECONDS).build(),
-    private val memory: dev.jev.wechatmood.memory.MemoryTurn? = null) {
+    private val memory: dev.jev.wechatmood.memory.MemoryTurn? = null,
+    private val recordUsage: (String, TokenUsage) -> Unit = TokenUsageMonitor::record) {
     suspend fun generate(settings: ReplySettings, context: ReplyContext, draft: String, direction: String,
         knowledge: String, previous: String = "", focusMessageId: Long? = null,
         relationship: ReplyRelationship = ReplyRelationship.UNSPECIFIED, customRelationship: String = "",
@@ -36,13 +39,17 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
     internal suspend fun <T> request(settings: ReplySettings, payload: JSONObject, parse: (String) -> T,
         onPartial: ((String) -> Unit)? = null, onImagesSkipped: (() -> Unit)? = null): T {
         memory?.decorate(payload)
-        var current = payload
+        var current = if (payload.optBoolean("stream")) JSONObject(payload.toString())
+            .put("stream_options", JSONObject().put("include_usage", true)) else payload
         var raisedOutputLimit = false
         while (true) {
             try {
                 return once(settings, current, parse, onPartial)
             } catch (failure: ReplyRequestFailure) {
                 when {
+                    failure.rejectsStreamOptions && current.has("stream_options") -> {
+                        current = JSONObject(current.toString()).apply { remove("stream_options") }
+                    }
                     failure.kind == ReplyFailureKind.TRUNCATED && !raisedOutputLimit -> {
                         raisedOutputLimit = true
                         current = JSONObject(current.toString()).put("max_tokens", maxOf(2400, current.optInt("max_tokens") * 2))
@@ -105,16 +112,22 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
                     val result = runCatching {
                         response.use { reply ->
                             if (!reply.isSuccessful) {
-                                val detail = if (reply.code in setOf(400, 415, 422, 429)) runCatching {
-                                    JSONObject(reply.peekBody(8192).string()).optJSONObject("error")
-                                }.getOrNull() else null
-                                throw ReplyRequestFailure.service(reply.code, detail)
+                                val envelope = runCatching { JSONObject(reply.peekBody(8192).string()) }.getOrNull()
+                                envelope?.optJSONObject("usage")?.let { recordUsage(settings.model, TokenUsage().update(it)) }
+                                throw ReplyRequestFailure.service(reply.code, envelope?.optJSONObject("error"))
                             }
-                            val body = reply.body ?: throw ReplyRequestFailure(ReplyFailureKind.MODEL_OUTPUT)
-                            val streaming = payload.optBoolean("stream") && body.contentType()?.toString()?.contains("event-stream") == true
-                            if (streaming) streamBody(body, onPartial) else {
-                                MoodLog.i("REPLY_STREAM off")
-                                readWhole(body)
+                            var usage = TokenUsage()
+                            try {
+                                val body = reply.body ?: throw ReplyRequestFailure(ReplyFailureKind.MODEL_OUTPUT)
+                                val streaming = payload.optBoolean("stream") && body.contentType()?.toString()?.contains("event-stream") == true
+                                if (streaming) streamBody(body, onPartial) { usage = usage.update(it) } else {
+                                    MoodLog.i("REPLY_STREAM off")
+                                    readWhole(body).also { raw ->
+                                        usage = usage.update(runCatching { JSONObject(raw).optJSONObject("usage") }.getOrNull())
+                                    }
+                                }
+                            } finally {
+                                recordUsage(settings.model, usage)
                             }
                         }.let(parse)
                     }.recoverCatching { error ->
@@ -140,7 +153,7 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
      * SSE 逐段读取。第一组的第一个气泡一旦完整就先回调给界面，不必等整组 3–5 条都生成完。
      * 返回体拼成普通 Chat Completions 响应，复用 [ReplyProtocol.parse] 与截断判断。
      */
-    private fun streamBody(body: ResponseBody, onPartial: ((String) -> Unit)?): String {
+    private fun streamBody(body: ResponseBody, onPartial: ((String) -> Unit)?, onUsage: (JSONObject) -> Unit): String {
         val source = body.source()
         val content = StringBuilder()
         var finishReason: String? = null
@@ -158,6 +171,7 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
             if (data == "[DONE]") { done = true; break }
             if (data.isEmpty()) continue
             val json = runCatching { JSONObject(data) }.getOrNull() ?: continue
+            json.optJSONObject("usage")?.let(onUsage)
             if (!json.isNull("error")) throw ReplyRequestFailure.service(null, json.optJSONObject("error"))
             val choices = json.optJSONArray("choices") ?: continue
             if (choices.length() == 0) continue

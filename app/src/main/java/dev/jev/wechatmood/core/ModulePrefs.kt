@@ -84,6 +84,7 @@ object ModulePrefs {
     fun init(context: Context) {
         val app = context.applicationContext ?: context
         this.context = app
+        dev.jev.wechatmood.usage.TokenUsageMonitor.init(app)
         AnalysisResultCache.init(app)
         dev.jev.wechatmood.memory.HostMemory.init(app)
         dev.jev.wechatmood.todo.HostTodos.init(app)
