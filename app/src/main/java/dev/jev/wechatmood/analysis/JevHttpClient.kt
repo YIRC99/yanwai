@@ -3,7 +3,7 @@ package dev.jev.wechatmood.analysis
 import dev.jev.wechatmood.core.ApiSettings
 import dev.jev.wechatmood.core.HttpClients
 import dev.jev.wechatmood.usage.TokenUsage
-import dev.jev.wechatmood.usage.TokenUsageMonitor
+import dev.jev.wechatmood.usage.UsageScope
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -21,7 +21,7 @@ import kotlin.coroutines.resumeWithException
 class JevHttpClient(private val client: Call.Factory = HttpClients.shared.newBuilder()
     .connectTimeout(10, TimeUnit.SECONDS).writeTimeout(20, TimeUnit.SECONDS)
     .readTimeout(25, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build(),
-    private val recordUsage: (String, TokenUsage) -> Unit = TokenUsageMonitor::record) {
+    private val recordUsage: (String, TokenUsage) -> Unit = UsageScope.app("模型检测").recorder()) {
 
     suspend fun exchangeSuspending(payload: JSONObject, settings: ApiSettings): String = suspendCancellableCoroutine { continuation ->
         val call = client.newCall(request(payload, settings))

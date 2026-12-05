@@ -250,7 +250,9 @@ object ContactLearning {
                         includeImages = !skipImages, track = track) { token -> MemoryImages.dataUri(ctx, key, token) }
                     skippedImages = track == LearningTrack.PROFILE && skipImages && request.batch.messages().any { it.image != null }
                     val insights = if (request.messages.isEmpty()) BatchInsights(emptyList(), "") else {
-                        ReplyHttpClient().request(config, request.payload, { body ->
+                        val usage = dev.jev.wechatmood.usage.UsageScope.chat(key, task.talker, task.contactName,
+                            if (track == LearningTrack.PROFILE) "档案整理" else "口吻学习")
+                        ReplyHttpClient(recordUsage = usage.recorder()).request(config, request.payload, { body ->
                             ConversationBatchProtocol.parse(body, request.messages, request.batch.authoredOwn, task.known, track = track)
                         }, onImagesSkipped = {
                             if (track == LearningTrack.PROFILE) {

@@ -84,7 +84,7 @@ class MainActivity : AppCompatActivity() {
         listOf(binding.entryAnalysis, binding.entryReply, binding.entryMyVoice, binding.entryMemory, binding.entryTodo)
             .forEach { it.clipToOutline = true }
         environmentUi = dev.jev.wechatmood.ui.ReplyEnvironmentUi(this, binding, uiScope)
-        usageUi = dev.jev.wechatmood.ui.TokenUsageUi(binding.usagePanel, uiScope)
+        usageUi = dev.jev.wechatmood.ui.TokenUsageUi(binding.usagePanel, uiScope, savedInstanceState)
         binding.toolbar.title = getString(R.string.app_title_version, BuildConfig.VERSION_NAME)
         onBackPressedDispatcher.addCallback(this, backToHome)
         dev.jev.wechatmood.ui.ReplySettingsUi(this, binding.replySettings, modelDrafts.reply, uiScope, ::openHelp)
@@ -640,6 +640,7 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         rememberPosition()
         outState.putIntArray("page_stack", pageStack.toIntArray())
+        usageUi.save(outState)
         outState.putIntArray("page_offsets", pageStack.map { pagePositions[it] ?: 0 }.toIntArray())
         super.onSaveInstanceState(outState)
     }

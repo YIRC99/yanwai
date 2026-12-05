@@ -304,7 +304,8 @@ class MyVoiceActivity : AppCompatActivity() {
             try {
                 val page = ReplyContext("preview", listOf(ReplyMessage(1, "对方", 0, message)), personalStyle = prompt,
                     ambient = ReplyEnvironment.snapshot(this@MyVoiceActivity))
-                val reply = ReplyHttpClient().generate(config, page, "", "", "")
+                val usage = dev.jev.wechatmood.usage.UsageScope.app("口吻试回")
+                val reply = ReplyHttpClient(recordUsage = usage.recorder()).generate(config, page, "", "", "")
                 if (key == account && shown.writingStyle(currentText().trim()) == prompt) showPreview(reply)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { if (key == account) ui.example.text = e.message ?: "试回失败" }

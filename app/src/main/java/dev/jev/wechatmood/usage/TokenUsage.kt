@@ -30,4 +30,5 @@ private fun JSONObject?.count(key: String): Long? =
 private fun sumKnown(a: Long?, b: Long?): Long? =
     if (a != null && b != null && a <= Long.MAX_VALUE - b) a + b else null
 
-internal data class UsageEvent(val id: String, val at: Long, val model: String, val usage: TokenUsage)
+internal data class UsageEvent(val id: String, val at: Long, val model: String, val usage: TokenUsage,
+    val scope: UsageScope = UsageScope.unknown)

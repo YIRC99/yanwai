@@ -80,11 +80,14 @@ object SignalAnalyzer {
             stage.text = "正在分析…"
             val memory = if (verifiedAccount) dev.jev.wechatmood.memory.HostMemory.analysis(prepared) else null
             val turn = memory?.turn
-            val interpreter = if (turn == null) llmClient else dev.jev.wechatmood.reply.ReplyHttpClient(memory = turn)
+            val usage = dev.jev.wechatmood.usage.UsageScope.host(input.accountScope.takeIf { verifiedAccount },
+                prepared.talker, "意图分析").recorder()
+            val jev = JevHttpClient(recordUsage = usage)
+            val interpreter = dev.jev.wechatmood.reply.ReplyHttpClient(memory = turn, recordUsage = usage)
             val mood = AnalysisRouter.analyze(prepared, snapshot,
                 { payload ->
                     payload.optJSONObject("state")?.let { turn?.addContext(it) }
-                    client.exchangeSuspending(payload, settings)
+                    jev.exchangeSuspending(payload, settings)
                 },
                 { config, payload -> interpreter.request(config, payload, parse = { it }) }, ::active,
                 { emotion ->

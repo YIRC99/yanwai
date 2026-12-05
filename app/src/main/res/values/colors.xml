@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="brand_primary">#235A49</color>
+    <color name="usage_output">#94612C</color>
+    <color name="usage_cache">#496E9B</color>
     <color name="brand_on_primary">#FFFFFC</color>
     <color name="page_background">#FAFAF6</color>
     <color name="panel_surface">#FFFFFC</color>

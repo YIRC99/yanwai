@@ -5,12 +5,20 @@
 
     <com.google.android.material.button.MaterialButtonToggleGroup
         android:id="@+id/ranges" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginBottom="16dp" app:singleSelection="true" app:selectionRequired="true"
+        android:layout_marginBottom="4dp" app:singleSelection="true" app:selectionRequired="false"
         app:checkedButton="@id/today">
         <com.google.android.material.button.MaterialButton android:id="@+id/today" style="@style/Yanwai.ModelTab" android:text="今天" />
         <com.google.android.material.button.MaterialButton android:id="@+id/week" style="@style/Yanwai.ModelTab" android:text="近 7 天" />
         <com.google.android.material.button.MaterialButton android:id="@+id/all" style="@style/Yanwai.ModelTab" android:text="全部" />
     </com.google.android.material.button.MaterialButtonToggleGroup>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp" android:orientation="horizontal">
+        <com.google.android.material.button.MaterialButton android:id="@+id/kindFilter" style="@style/Yanwai.Button.Text"
+            android:layout_width="0dp" android:layout_weight="1" android:text="对话分类 ▾" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/chatFilter" style="@style/Yanwai.Button.Text"
+            android:layout_width="0dp" android:layout_weight="1" android:text="全部对话 ▾" />
+    </LinearLayout>
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:background="@drawable/surface_intent" android:padding="20dp">
@@ -20,6 +28,49 @@
         <TextView android:id="@+id/coverage" style="@style/Yanwai.Caption" android:layout_marginTop="4dp" />
     </LinearLayout>
 
+    <TextView style="@style/Yanwai.Section" android:text="用量趋势" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:background="@drawable/surface_panel" android:padding="14dp" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+            <TextView style="@style/Yanwai.Caption" android:layout_width="wrap_content" android:text="● 输入"
+                android:textColor="@color/brand_primary" />
+            <TextView style="@style/Yanwai.Caption" android:layout_width="wrap_content" android:layout_marginStart="12dp"
+                android:text="● 输出" android:textColor="@color/usage_output" />
+            <TextView style="@style/Yanwai.Caption" android:layout_width="wrap_content" android:layout_marginStart="12dp"
+                android:text="● 缓存命中" android:textColor="@color/usage_cache" />
+        </LinearLayout>
+        <TextView android:id="@+id/scale" style="@style/Yanwai.Caption" android:layout_marginTop="8dp" />
+        <LinearLayout android:id="@+id/bars" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+        <TextView android:id="@+id/pointDetail" style="@style/Yanwai.Body" android:layout_marginTop="8dp"
+            android:accessibilityLiveRegion="polite" />
+    </LinearLayout>
+
+    <TextView style="@style/Yanwai.Section" android:text="用量日历" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+        android:background="@drawable/surface_panel" android:paddingHorizontal="8dp" android:paddingBottom="8dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+            <ImageButton android:id="@+id/previousMonth" android:layout_width="48dp" android:layout_height="48dp"
+                android:contentDescription="上个月" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_back" />
+            <TextView android:id="@+id/monthLabel" style="@style/Yanwai.Body" android:layout_width="0dp"
+                android:layout_weight="1" android:gravity="center" android:textSize="17sp" android:textColor="@color/text_primary" />
+            <ImageButton android:id="@+id/nextMonth" android:layout_width="48dp" android:layout_height="48dp"
+                android:contentDescription="下个月" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_back"
+                android:rotation="180" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/calendarGrid" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+        <TextView style="@style/Yanwai.Caption" android:layout_marginStart="8dp" android:layout_marginTop="4dp" android:text="● 有调用记录" android:textColor="@color/brand_primary" />
+        <TextView android:id="@+id/daySummary" style="@style/Yanwai.Body" android:layout_marginHorizontal="8dp"
+            android:layout_marginTop="6dp" android:accessibilityLiveRegion="polite" android:visibility="gone" />
+    </LinearLayout>
+
+    <TextView android:id="@+id/chatHeading" style="@style/Yanwai.Section" android:text="对话用量" />
+    <LinearLayout android:id="@+id/chatRows" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:background="@drawable/surface_panel" android:paddingHorizontal="14dp" />
+    <com.google.android.material.button.MaterialButton android:id="@+id/moreChats" style="@style/Yanwai.Button.Text"
+        android:text="查看全部对话" android:visibility="gone" />
+
+    <TextView style="@style/Yanwai.Section" android:text="用量明细" />
     <LinearLayout android:id="@+id/breakdown" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="12dp" android:paddingHorizontal="16dp" android:paddingVertical="4dp"
         android:background="@drawable/surface_panel" android:orientation="vertical">

@@ -79,7 +79,8 @@ class UsageAccountingTest {
             db.createStatement().use { it.execute(UsageSql.CREATE) }
             fun record(id: String, at: Long, input: Long?, output: Long?, cached: Long?, total: Long?) {
                 db.prepareStatement(UsageSql.INSERT).use { stmt ->
-                    listOf(id, at, "model", input, output, cached, total).forEachIndexed { i, v -> stmt.setObject(i + 1, v) }
+                    listOf(id, at, "model", input, output, cached, total, "UNKNOWN", "", "未分类", "")
+                        .forEachIndexed { i, v -> stmt.setObject(i + 1, v) }
                     stmt.executeUpdate()
                 }
             }
@@ -90,8 +91,10 @@ class UsageAccountingTest {
             record("missing-cache", 4, 100, 25, null, 125)
             record("total-only", 5, null, null, null, 10)
             record("unknown", 6, null, null, null, null)
-            db.prepareStatement(UsageSql.SUMMARY).use { stmt ->
+            val where = UsageSql.where(UsageFilter())
+            db.prepareStatement(UsageSql.SUMMARY + where).use { stmt ->
                 stmt.setLong(1, 2)
+                stmt.setLong(2, 7)
                 stmt.executeQuery().use { result ->
                     assertTrue(result.next())
                     assertEquals(listOf(5L, 635L, 500L, 125L, 80L, 4L, 3L, 3L, 2L, 80L, 400L),
@@ -105,8 +108,9 @@ class UsageAccountingTest {
                     assertNull(result.getObject(5))
                 }
             }
-            db.prepareStatement(UsageSql.RECENT).use { stmt ->
+            db.prepareStatement(UsageSql.FIELDS + where + UsageSql.RECENT_ORDER).use { stmt ->
                 stmt.setLong(1, 2)
+                stmt.setLong(2, 7)
                 stmt.executeQuery().use { result ->
                     assertEquals(listOf("unknown", "total-only", "missing-cache", "b", "a"),
                         buildList { while (result.next()) add(result.getString("id")) })

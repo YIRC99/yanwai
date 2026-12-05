@@ -30,10 +30,10 @@ internal object TokenUsageMonitor {
     }
 
     /** Called on the HTTP worker, once per response, before application-level parsing/retries. */
-    fun record(model: String, usage: TokenUsage) {
+    fun record(model: String, usage: TokenUsage, scope: UsageScope) {
         val app = context ?: return
         try {
-            database.insert(UsageEvent(UUID.randomUUID().toString(), System.currentTimeMillis(), model.take(256), usage))
+            database.insert(UsageEvent(UUID.randomUUID().toString(), System.currentTimeMillis(), model.take(256), usage, scope))
             if (app.packageName == BuildConfig.APPLICATION_ID) revision.update { it + 1 }
             else scheduleDelivery(app)
         } catch (e: Exception) {
@@ -41,7 +41,7 @@ internal object TokenUsageMonitor {
         }
     }
 
-    fun snapshot(from: Long) = database.snapshot(from)
+    fun snapshot(query: UsageQuery) = database.snapshot(query)
 
     @Synchronized private fun scheduleDelivery(app: Context, delaySeconds: Long = 0L) {
         if (scheduled) return
@@ -54,6 +54,10 @@ internal object TokenUsageMonitor {
                     val data = Bundle().apply {
                         putLong("at", event.at)
                         putString("model", event.model)
+                        putString("kind", event.scope.kind.name)
+                        putString("chat", event.scope.key)
+                        putString("label", event.scope.label)
+                        putString("action", event.scope.action)
                         event.usage.input?.let { putLong("input", it) }
                         event.usage.output?.let { putLong("output", it) }
                         event.usage.cached?.let { putLong("cached", it) }
@@ -78,8 +82,11 @@ internal object TokenUsageMonitor {
         fun count(key: String) = data.getLong(key, -1L).takeIf { it >= 0L }
         val at = data.getLong("at")
         require(at > 0L)
+        val kind = ChatKind.read(data.getString("kind"))
+        val scope = UsageScope(kind, data.getString("chat").orEmpty().take(100),
+            data.getString("label").orEmpty().take(80).ifBlank { kind.title }, data.getString("action").orEmpty().take(40))
         database.insert(UsageEvent(eventId, at, model, TokenUsage(count("input"), count("output"),
-            count("cached"), count("total"))))
+            count("cached"), count("total")), scope))
         revision.update { it + 1 }
         return Bundle().apply { putBoolean("saved", true) }
     }

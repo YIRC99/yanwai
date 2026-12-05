@@ -10,34 +10,64 @@ internal data class UsageSummary(
     val totalReports: Long, val inputReports: Long, val outputReports: Long, val cacheReports: Long,
     val pairedHits: Long?, val pairedInput: Long?,
 )
-internal data class UsageSnapshot(val summary: UsageSummary, val recent: List<UsageEvent>)
+internal data class UsageSnapshot(val summary: UsageSummary, val recent: List<UsageEvent>,
+    val trend: List<UsagePoint>, val calendar: List<UsagePoint>, val chats: List<UsageChat>)
 
 internal object UsageSql {
     const val CREATE = """CREATE TABLE usage_event (
         id TEXT NOT NULL PRIMARY KEY, at_ms INTEGER NOT NULL, model TEXT NOT NULL,
-        input INTEGER, output INTEGER, cached INTEGER, total INTEGER)"""
-    const val INSERT = "INSERT OR IGNORE INTO usage_event(id, at_ms, model, input, output, cached, total) VALUES (?, ?, ?, ?, ?, ?, ?)"
+        input INTEGER, output INTEGER, cached INTEGER, total INTEGER,
+        kind TEXT NOT NULL DEFAULT 'UNKNOWN', chat_key TEXT NOT NULL DEFAULT '',
+        label TEXT NOT NULL DEFAULT '未分类', action TEXT NOT NULL DEFAULT '')"""
+    val migrateV1 = listOf("kind TEXT NOT NULL DEFAULT 'UNKNOWN'", "chat_key TEXT NOT NULL DEFAULT ''",
+        "label TEXT NOT NULL DEFAULT '未分类'", "action TEXT NOT NULL DEFAULT ''").map { "ALTER TABLE usage_event ADD COLUMN $it" }
+    const val INSERT = """INSERT OR IGNORE INTO usage_event(id, at_ms, model, input, output, cached, total,
+        kind, chat_key, label, action) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"""
     const val SUMMARY = """SELECT COUNT(*), SUM(total), SUM(input), SUM(output), SUM(cached),
         COUNT(total), COUNT(input), COUNT(output), COUNT(cached),
         SUM(CASE WHEN cached BETWEEN 0 AND input THEN cached END),
         SUM(CASE WHEN cached BETWEEN 0 AND input THEN input END)
-        FROM usage_event WHERE at_ms >= ?"""
-    const val FIELDS = "SELECT id, at_ms, model, input, output, cached, total FROM usage_event"
-    const val RECENT = "$FIELDS WHERE at_ms >= ? ORDER BY at_ms DESC, rowid DESC LIMIT 20"
+        FROM usage_event"""
+    const val FIELDS = "SELECT id, at_ms, model, input, output, cached, total, kind, chat_key, label, action FROM usage_event"
+    const val RECENT_ORDER = " ORDER BY at_ms DESC, rowid DESC LIMIT 20"
+    const val CHATS = "SELECT kind, chat_key, label, COUNT(*), SUM(total), MAX(at_ms) FROM usage_event"
+    const val CHAT_ORDER = " GROUP BY kind, chat_key ORDER BY SUM(total) DESC, COUNT(*) DESC, label, chat_key"
+
+    fun where(filter: UsageFilter) = buildString {
+        append(" WHERE at_ms >= ? AND at_ms < ?")
+        if (filter.kind != null) append(" AND kind = ?")
+        if (filter.chat != null) append(" AND chat_key = ?")
+    }
+    fun args(start: Long, end: Long, filter: UsageFilter) =
+        listOfNotNull(start.toString(), end.toString(), filter.kind?.name, filter.chat).toTypedArray()
+
+    fun buckets(bins: List<UsageBin>, filter: UsageFilter): String {
+        require(bins.isNotEmpty())
+        val bucket = if (bins.size == 1) "0" else buildString {
+            append("CASE")
+            bins.dropLast(1).forEachIndexed { index, bin -> append(" WHEN at_ms < ${bin.end} THEN $index") }
+            append(" ELSE ${bins.lastIndex} END")
+        }
+        return "SELECT $bucket AS bucket, COUNT(*), SUM(total), SUM(input), SUM(output), SUM(cached) FROM usage_event" +
+            where(filter) + " GROUP BY bucket"
+    }
 }
 
 /** In the module this is the ledger. In WeChat it holds only rows awaiting delivery. */
-internal class UsageDatabase(context: Context) : SQLiteOpenHelper(context, "yanwai_token_usage.db", null, 1) {
+internal class UsageDatabase(context: Context) : SQLiteOpenHelper(context, "yanwai_token_usage.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(UsageSql.CREATE)
         db.execSQL("CREATE INDEX usage_time ON usage_event(at_ms)")
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) UsageSql.migrateV1.forEach { db.execSQL(it) }
+    }
 
     fun insert(event: UsageEvent) {
         val usage = event.usage
         writableDatabase.execSQL(UsageSql.INSERT, arrayOf<Any?>(event.id, event.at, event.model,
-            usage.input, usage.output, usage.cached, usage.total))
+            usage.input, usage.output, usage.cached, usage.total, event.scope.kind.name, event.scope.key,
+            event.scope.label, event.scope.action))
     }
 
     fun pending(): List<UsageEvent> = readableDatabase.rawQuery(
@@ -47,27 +77,52 @@ internal class UsageDatabase(context: Context) : SQLiteOpenHelper(context, "yanw
         writableDatabase.delete("usage_event", "id = ?", arrayOf(id))
     }
 
-    fun snapshot(from: Long): UsageSnapshot {
-        val args = arrayOf(from.toString())
+    fun snapshot(query: UsageQuery): UsageSnapshot {
+        val filter = query.filter
+        val where = UsageSql.where(filter)
+        val args = UsageSql.args(query.start, query.end, filter)
         val db = readableDatabase
         db.beginTransactionNonExclusive()
         try {
-            val summary = db.rawQuery(UsageSql.SUMMARY, args).use { c ->
+            val summary = db.rawQuery(UsageSql.SUMMARY + where, args).use { c ->
                 check(c.moveToFirst())
                 UsageSummary(c.getLong(0), c.number(1), c.number(2), c.number(3), c.number(4),
                     c.getLong(5), c.getLong(6), c.getLong(7), c.getLong(8), c.number(9), c.number(10))
             }
-            val rows = db.rawQuery(UsageSql.RECENT, args).use { it.events() }
+            val rows = db.rawQuery(UsageSql.FIELDS + where + UsageSql.RECENT_ORDER, args).use { it.events() }
+            val first = if (query.period == UsagePeriod.ALL) db.rawQuery("SELECT MIN(at_ms) FROM usage_event" + where, args)
+                .use { it.moveToFirst(); it.number(0) } else null
+            val trend = points(db, query.trendBins(first), filter)
+            val calendar = points(db, query.monthBins(), filter)
+            // Keep sibling conversations available in the picker after a conversation is selected.
+            val siblings = filter.copy(chat = null)
+            val chats = db.rawQuery(UsageSql.CHATS + UsageSql.where(siblings) + UsageSql.CHAT_ORDER,
+                UsageSql.args(query.start, query.end, siblings)).use { c -> buildList {
+                while (c.moveToNext()) add(UsageChat(ChatKind.read(c.getString(0)), c.getString(1), c.getString(2),
+                    c.getLong(3), c.number(4)))
+            } }
             db.setTransactionSuccessful()
-            return UsageSnapshot(summary, rows)
+            return UsageSnapshot(summary, rows, trend, calendar, chats)
         } finally {
             db.endTransaction()
         }
     }
 
+    private fun points(db: SQLiteDatabase, bins: List<UsageBin>, filter: UsageFilter): List<UsagePoint> {
+        val points = bins.map { UsagePoint(it) }.toMutableList()
+        db.rawQuery(UsageSql.buckets(bins, filter), UsageSql.args(bins.first().start, bins.last().end, filter)).use { c ->
+            while (c.moveToNext()) {
+                val i = c.getInt(0)
+                points[i] = UsagePoint(bins[i], c.getLong(1), c.number(2), c.number(3), c.number(4), c.number(5))
+            }
+        }
+        return points
+    }
+
     private fun Cursor.events(): List<UsageEvent> = buildList {
         while (moveToNext()) add(UsageEvent(getString(0), getLong(1), getString(2),
-            TokenUsage(number(3), number(4), number(5), number(6))))
+            TokenUsage(number(3), number(4), number(5), number(6)),
+            UsageScope(ChatKind.read(getString(7)), getString(8), getString(9), getString(10))))
     }
     private fun Cursor.number(index: Int): Long? = if (isNull(index)) null else getLong(index)
 }

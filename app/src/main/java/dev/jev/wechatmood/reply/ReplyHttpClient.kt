@@ -3,7 +3,7 @@ package dev.jev.wechatmood.reply
 import dev.jev.wechatmood.core.HttpClients
 import dev.jev.wechatmood.core.MoodLog
 import dev.jev.wechatmood.usage.TokenUsage
-import dev.jev.wechatmood.usage.TokenUsageMonitor
+import dev.jev.wechatmood.usage.UsageScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
@@ -18,7 +18,7 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
     .connectTimeout(15, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS)
     .readTimeout(90, TimeUnit.SECONDS).callTimeout(120, TimeUnit.SECONDS).build(),
     private val memory: dev.jev.wechatmood.memory.MemoryTurn? = null,
-    private val recordUsage: (String, TokenUsage) -> Unit = TokenUsageMonitor::record) {
+    private val recordUsage: (String, TokenUsage) -> Unit = UsageScope.app("模型检测").recorder()) {
     suspend fun generate(settings: ReplySettings, context: ReplyContext, draft: String, direction: String,
         knowledge: String, previous: String = "", focusMessageId: Long? = null,
         relationship: ReplyRelationship = ReplyRelationship.UNSPECIFIED, customRelationship: String = "",
