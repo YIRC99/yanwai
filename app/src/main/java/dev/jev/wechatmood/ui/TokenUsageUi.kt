@@ -344,7 +344,7 @@ internal class TokenUsageUi(
         view.cachedVal.text = quantity(data.cached)
 
         val rate = data.pairedInput?.takeIf { it > 0 }?.let { (data.pairedHits ?: 0).toDouble() / it }
-        val showCache = (rate != null && (data.pairedHits ?: 0L) > 0L) || cost.hasOffPeakSavings
+        val showCache = (rate != null && (data.pairedHits ?: 0L) > 0L) || cost.hasTimeAdjustment
         view.cacheStrip.isVisible = showCache
         if (showCache) {
             val summaryParts = buildList {
@@ -353,8 +353,11 @@ internal class TokenUsageUi(
                 } else if (rate != null && (data.pairedHits ?: 0L) > 0L) {
                     add("缓存命中 ${percent.format(rate)} · 省下 ${numbers.format(data.pairedHits ?: 0L)} 输入 Token")
                 }
-                if (cost.hasOffPeakSavings) {
-                    add("优惠时段省下 ${PriceFormatter.formatMap(cost.offPeakSavedByCurrency)}")
+                if (cost.hasTimeAdjustment) {
+                    val savedMap = cost.timeDeltaByCurrency.filterValues { it > 1e-9 }
+                    val extraMap = cost.timeDeltaByCurrency.filterValues { it < -1e-9 }.mapValues { -it.value }
+                    if (savedMap.isNotEmpty()) add("分时段省下 ${PriceFormatter.formatMap(savedMap)}")
+                    if (extraMap.isNotEmpty()) add("分时段上浮 ${PriceFormatter.formatMap(extraMap)}")
                 }
             }
             view.cacheSummary.text = summaryParts.joinToString(" · ")
@@ -697,8 +700,8 @@ internal class TokenUsageUi(
                 val pct = (event.usage.cached * 100.0 / event.usage.input).roundToInt().coerceIn(0, 100)
                 "命中 $pct%"
             } else null
-            val offPeakTag = if (callCost?.offPeakApplied == true) "优惠时段" else null
-            row.sub.text = listOfNotNull(whenText, event.model.ifBlank { null }, tokenPart, hitText, offPeakTag)
+            val timeRuleTag = callCost?.appliedTimePercent?.let { "${it}%计费" }
+            row.sub.text = listOfNotNull(whenText, event.model.ifBlank { null }, tokenPart, hitText, timeRuleTag)
                 .joinToString(" · ")
             view.recent.addView(row.root)
         }

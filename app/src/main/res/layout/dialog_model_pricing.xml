@@ -120,7 +120,7 @@
                 android:textSize="15sp" />
         </com.google.android.material.textfield.TextInputLayout>
 
-        <!-- 可选：分时段优惠（默认收起，不干扰其他模型） -->
+        <!-- 可选：多段分时段计费（可配低价折扣或高峰加价） -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -128,89 +128,43 @@
             android:background="@drawable/surface_tonal"
             android:orientation="vertical"
             android:paddingHorizontal="14dp"
-            android:paddingVertical="8dp">
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/offPeakSwitch"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:minHeight="46dp"
-                android:text="分时段优惠（如闲时折扣）"
-                android:textColor="@color/text_primary"
-                android:textSize="14sp" />
+            android:paddingVertical="12dp">
 
             <LinearLayout
-                android:id="@+id/offPeakBody"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingTop="4dp"
-                android:paddingBottom="6dp"
-                android:visibility="gone">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/presetNight"
-                    style="@style/Yanwai.Button.TonalPill"
-                    android:layout_marginBottom="10dp"
-                    android:text="套用 00:30–08:30 · 5 折" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/startTimeButton"
-                        style="@style/Yanwai.Button.FilterPill"
-                        android:text="开始 00:30" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/endTimeButton"
-                        style="@style/Yanwai.Button.FilterPill"
-                        android:layout_marginStart="8dp"
-                        android:text="结束 08:30" />
-                </LinearLayout>
-
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/discountLayout"
-                    style="@style/Yanwai.TextInputLayout"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:hint="优惠时段实付比例（1–99%）">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/discountPercent"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:importantForAutofill="no"
-                        android:inputType="number"
-                        android:maxLength="2"
-                        android:minHeight="46dp"
-                        android:singleLine="true"
-                        android:text="50"
-                        android:textColor="@color/text_primary"
-                        android:textSize="15sp" />
-                </com.google.android.material.textfield.TextInputLayout>
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
                 <TextView
-                    android:id="@+id/discountHint"
-                    style="@style/Yanwai.Caption"
-                    android:layout_marginTop="4dp"
-                    android:text="当前：5 折（优惠时段按原价 50% 计费）" />
+                    style="@style/Yanwai.DetailLabel"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:text="分时段计费"
+                    android:textSize="14sp" />
 
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/beijingTimeSwitch"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:checked="true"
-                    android:minHeight="44dp"
-                    android:text="按北京时间 (UTC+8) 判断"
-                    android:textColor="@color/text_primary"
-                    android:textSize="13sp" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/addTimeRule"
+                    style="@style/Yanwai.Button.TonalPill"
+                    android:minHeight="34dp"
+                    android:paddingHorizontal="12dp"
+                    android:text="+ 添加时段"
+                    android:textSize="12sp" />
             </LinearLayout>
+
+            <TextView
+                android:id="@+id/timeRulesHint"
+                style="@style/Yanwai.Caption"
+                android:layout_marginTop="6dp"
+                android:text="未添加时全天按 100% 计费；支持添加多个时段（低价折扣或高峰上浮）。" />
+
+            <LinearLayout
+                android:id="@+id/timeRulesList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical"
+                android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

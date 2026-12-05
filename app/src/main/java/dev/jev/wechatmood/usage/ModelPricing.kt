@@ -1,5 +1,6 @@
 package dev.jev.wechatmood.usage
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
@@ -14,19 +15,20 @@ internal enum class PriceCurrency(val code: String, val symbol: String, val labe
     }
 }
 
-/** Optional off-peak discount window, e.g. 00:30–08:30 Beijing time at 50% (5 折). */
-internal data class OffPeakDiscount(
-    val enabled: Boolean = false,
+/**
+ * Optional time-of-day billing multiplier rule (e.g. 00:30–08:30 at 50%, or 09:00–12:00 at 150%).
+ * Multiple rules can be configured per model; the first matching rule applies, otherwise 100%.
+ */
+internal data class TimePriceRule(
     val startMinute: Int = 30,
     val endMinute: Int = 510,
     val percent: Int = 50,
     val useBeijingTime: Boolean = true,
 ) {
     fun matches(atMs: Long, deviceZone: ZoneId): Boolean {
-        if (!enabled) return false
         val start = startMinute.coerceIn(0, 1439)
         val end = endMinute.coerceIn(0, 1439)
-        if (start == end || percent !in 1..99) return false
+        if (start == end || percent !in MIN_PERCENT..MAX_PERCENT) return false
         val zone = if (useBeijingTime) BEIJING_ZONE else deviceZone
         val time = Instant.ofEpochMilli(atMs).atZone(zone).toLocalTime()
         val minute = time.hour * 60 + time.minute
@@ -39,19 +41,19 @@ internal data class OffPeakDiscount(
 
     fun windowLabel(): String = "${formatMinute(startMinute)}–${formatMinute(endMinute)}"
 
-    fun discountLabel(): String {
-        val zhe = percent / 10.0
-        return if (percent % 10 == 0) "${percent / 10} 折" else String.format(Locale.CHINA, "%.1f 折", zhe)
-    }
+    fun percentLabel(): String = "$percent%"
+
+    fun summaryLabel(): String = "${windowLabel()} · ${percent}%计费"
 
     fun toJson(): JSONObject = JSONObject()
-        .put("enabled", enabled)
         .put("startMinute", startMinute)
         .put("endMinute", endMinute)
         .put("percent", percent)
         .put("useBeijingTime", useBeijingTime)
 
     companion object {
+        const val MIN_PERCENT = 1
+        const val MAX_PERCENT = 500
         val BEIJING_ZONE: ZoneId = ZoneId.of("Asia/Shanghai")
 
         fun formatMinute(minute: Int): String {
@@ -59,13 +61,16 @@ internal data class OffPeakDiscount(
             return String.format(Locale.US, "%02d:%02d", clamped / 60, clamped % 60)
         }
 
-        fun fromJson(obj: JSONObject?): OffPeakDiscount {
-            if (obj == null) return OffPeakDiscount()
-            return OffPeakDiscount(
-                enabled = obj.optBoolean("enabled", false),
-                startMinute = obj.optInt("startMinute", 30).coerceIn(0, 1439),
-                endMinute = obj.optInt("endMinute", 510).coerceIn(0, 1439),
-                percent = obj.optInt("percent", 50).coerceIn(1, 99),
+        fun fromJson(obj: JSONObject?): TimePriceRule? {
+            if (obj == null) return null
+            val start = obj.optInt("startMinute", 30).coerceIn(0, 1439)
+            val end = obj.optInt("endMinute", 510).coerceIn(0, 1439)
+            val pct = obj.optInt("percent", 100)
+            if (start == end || pct !in MIN_PERCENT..MAX_PERCENT) return null
+            return TimePriceRule(
+                startMinute = start,
+                endMinute = end,
+                percent = pct,
                 useBeijingTime = obj.optBoolean("useBeijingTime", true),
             )
         }
@@ -79,7 +84,7 @@ internal data class ModelPrice(
     val inputPerMillion: Double,
     val cachedPerMillion: Double? = null,
     val outputPerMillion: Double,
-    val offPeak: OffPeakDiscount = OffPeakDiscount(),
+    val timeRules: List<TimePriceRule> = emptyList(),
 ) {
     val effectiveCachedPerMillion: Double get() = cachedPerMillion ?: inputPerMillion
 
@@ -89,8 +94,9 @@ internal data class ModelPrice(
         val output = (usage.output ?: 0L).coerceAtLeast(0L)
         val cached = usage.cached?.takeIf { it in 0L..input } ?: 0L
         val uncached = (input - cached).coerceAtLeast(0L)
-        val offPeakActive = offPeak.matches(atMs, deviceZone)
-        val multiplier = if (offPeakActive) offPeak.percent / 100.0 else 1.0
+
+        val matched = timeRules.firstOrNull { it.matches(atMs, deviceZone) }
+        val multiplier = matched?.let { it.percent / 100.0 } ?: 1.0
 
         val baseInput = (uncached * inputPerMillion + cached * effectiveCachedPerMillion) / 1_000_000.0
         val baseOutput = (output * outputPerMillion) / 1_000_000.0
@@ -99,8 +105,10 @@ internal data class ModelPrice(
         val cacheSaved = if (cached > 0L && effectiveCachedPerMillion < inputPerMillion) {
             (cached * (inputPerMillion - effectiveCachedPerMillion) / 1_000_000.0) * multiplier
         } else 0.0
-        val offPeakSaved = if (offPeakActive) baseTotal * (1.0 - multiplier) else 0.0
-        return CallCost(currency, cost, cacheSaved, offPeakSaved, offPeakActive)
+        // Positive = saved by discount; negative = extra cost from surge pricing.
+        val timeDelta = baseTotal - cost
+        val appliedPercent = matched?.percent?.takeIf { it != 100 }
+        return CallCost(currency, cost, cacheSaved, timeDelta, appliedPercent)
     }
 
     fun summaryText(): String = buildString {
@@ -114,8 +122,10 @@ internal data class ModelPrice(
         }
         append(" / ")
         append(currency.symbol).append(formatUnit(outputPerMillion))
-        if (offPeak.enabled) {
-            append(" · ").append(offPeak.windowLabel()).append(' ').append(offPeak.discountLabel())
+        when (timeRules.size) {
+            0 -> Unit
+            1 -> append(" · ").append(timeRules.first().summaryLabel())
+            else -> append(" · ").append(timeRules.size).append(" 个计费时段")
         }
     }
 
@@ -125,7 +135,7 @@ internal data class ModelPrice(
         .put("input", inputPerMillion)
         .apply { if (cachedPerMillion != null) put("cached", cachedPerMillion) }
         .put("output", outputPerMillion)
-        .put("offPeak", offPeak.toJson())
+        .put("timeRules", JSONArray().apply { timeRules.forEach { put(it.toJson()) } })
 
     companion object {
         fun normalizeKey(model: String): String = model.trim().lowercase(Locale.ROOT)
@@ -144,13 +154,28 @@ internal data class ModelPrice(
             val cached = if (obj.has("cached") && !obj.isNull("cached")) {
                 obj.optDouble("cached", Double.NaN).takeIf { !it.isNaN() && it >= 0.0 }
             } else null
+
+            val rules = buildList {
+                val arr = obj.optJSONArray("timeRules")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        TimePriceRule.fromJson(arr.optJSONObject(i))?.let(::add)
+                    }
+                } else {
+                    // Migrate legacy single offPeak object seamlessly.
+                    val legacy = obj.optJSONObject("offPeak")
+                    if (legacy != null && legacy.optBoolean("enabled", false)) {
+                        TimePriceRule.fromJson(legacy)?.let(::add)
+                    }
+                }
+            }
             return ModelPrice(
                 model = model,
                 currency = PriceCurrency.read(obj.optString("currency", PriceCurrency.CNY.code)),
                 inputPerMillion = input,
                 cachedPerMillion = cached,
                 outputPerMillion = output,
-                offPeak = OffPeakDiscount.fromJson(obj.optJSONObject("offPeak")),
+                timeRules = rules,
             )
         }
     }
@@ -160,21 +185,23 @@ internal data class CallCost(
     val currency: PriceCurrency,
     val cost: Double,
     val cacheSaved: Double,
-    val offPeakSaved: Double,
-    val offPeakApplied: Boolean,
+    /** Positive = saved (discount < 100%), negative = extra cost (surge > 100%). */
+    val timeSavedDelta: Double,
+    val appliedTimePercent: Int?,
 )
 
 internal data class CostTotals(
     val byCurrency: Map<PriceCurrency, Double> = emptyMap(),
     val cacheSavedByCurrency: Map<PriceCurrency, Double> = emptyMap(),
-    val offPeakSavedByCurrency: Map<PriceCurrency, Double> = emptyMap(),
+    /** Net time-rule delta per currency: > 0 means net saved, < 0 means net extra cost. */
+    val timeDeltaByCurrency: Map<PriceCurrency, Double> = emptyMap(),
     val pricedCalls: Long = 0L,
     val unpricedModelCalls: Long = 0L,
     val missingSplitCalls: Long = 0L,
 ) {
     val hasPriced: Boolean get() = pricedCalls > 0L && byCurrency.isNotEmpty()
     val hasCacheSavings: Boolean get() = cacheSavedByCurrency.values.any { it > 0.0 }
-    val hasOffPeakSavings: Boolean get() = offPeakSavedByCurrency.values.any { it > 0.0 }
+    val hasTimeAdjustment: Boolean get() = timeDeltaByCurrency.values.any { kotlin.math.abs(it) > 1e-9 }
     val unpricedCalls: Long get() = unpricedModelCalls + missingSplitCalls
 
     fun amountIn(currency: PriceCurrency): Double = byCurrency[currency] ?: 0.0
@@ -183,7 +210,7 @@ internal data class CostTotals(
 internal class CostAccumulator {
     private val costs = mutableMapOf<PriceCurrency, Double>()
     private val cacheSaved = mutableMapOf<PriceCurrency, Double>()
-    private val offPeakSaved = mutableMapOf<PriceCurrency, Double>()
+    private val timeDelta = mutableMapOf<PriceCurrency, Double>()
     private var priced = 0L
     private var unpricedModel = 0L
     private var missingSplit = 0L
@@ -203,8 +230,8 @@ internal class CostAccumulator {
         if (calculated.cacheSaved > 0.0) {
             cacheSaved[calculated.currency] = (cacheSaved[calculated.currency] ?: 0.0) + calculated.cacheSaved
         }
-        if (calculated.offPeakSaved > 0.0) {
-            offPeakSaved[calculated.currency] = (offPeakSaved[calculated.currency] ?: 0.0) + calculated.offPeakSaved
+        if (kotlin.math.abs(calculated.timeSavedDelta) > 1e-12) {
+            timeDelta[calculated.currency] = (timeDelta[calculated.currency] ?: 0.0) + calculated.timeSavedDelta
         }
         return calculated
     }
@@ -212,7 +239,7 @@ internal class CostAccumulator {
     fun build(): CostTotals = CostTotals(
         byCurrency = costs.toMap(),
         cacheSavedByCurrency = cacheSaved.toMap(),
-        offPeakSavedByCurrency = offPeakSaved.toMap(),
+        timeDeltaByCurrency = timeDelta.filterValues { kotlin.math.abs(it) > 1e-9 },
         pricedCalls = priced,
         unpricedModelCalls = unpricedModel,
         missingSplitCalls = missingSplit,

@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="20dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="4dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/startTimeButton"
+            style="@style/Yanwai.Button.FilterPill"
+            android:text="开始 00:30" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/endTimeButton"
+            style="@style/Yanwai.Button.FilterPill"
+            android:layout_marginStart="8dp"
+            android:text="结束 08:30" />
+    </LinearLayout>
+
+    <TextView
+        style="@style/Yanwai.Caption"
+        android:layout_marginTop="6dp"
+        android:text="支持跨午夜，例如 23:00 – 07:00。" />
+
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/percentLayout"
+        style="@style/Yanwai.TextInputLayout"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:hint="该时段计费百分比（1–500%）">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/percentInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:importantForAutofill="no"
+            android:inputType="number"
+            android:maxLength="3"
+            android:minHeight="48dp"
+            android:singleLine="true"
+            android:text="50"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/quick50"
+            style="@style/Yanwai.Button.FilterPill"
+            android:minHeight="36dp"
+            android:paddingHorizontal="4dp"
+            android:text="50%"
+            android:textSize="12sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/quick75"
+            style="@style/Yanwai.Button.FilterPill"
+            android:layout_marginStart="6dp"
+            android:minHeight="36dp"
+            android:paddingHorizontal="4dp"
+            android:text="75%"
+            android:textSize="12sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/quick120"
+            style="@style/Yanwai.Button.FilterPill"
+            android:layout_marginStart="6dp"
+            android:minHeight="36dp"
+            android:paddingHorizontal="4dp"
+            android:text="120%"
+            android:textSize="12sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/quick150"
+            style="@style/Yanwai.Button.FilterPill"
+            android:layout_marginStart="6dp"
+            android:minHeight="36dp"
+            android:paddingHorizontal="4dp"
+            android:text="150%"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/percentHint"
+        style="@style/Yanwai.Caption"
+        android:layout_marginTop="6dp"
+        android:text="按原价 50% 计费（优惠 50%）" />
+
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/beijingTimeSwitch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:checked="true"
+        android:minHeight="46dp"
+        android:text="按北京时间 (UTC+8) 判断"
+        android:textColor="@color/text_primary"
+        android:textSize="14sp" />
+</LinearLayout>

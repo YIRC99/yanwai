@@ -2,6 +2,7 @@ package dev.jev.wechatmood.ui
 
 import android.app.TimePickerDialog
 import android.content.Context
+import android.content.res.ColorStateList
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -18,12 +19,13 @@ import dev.jev.wechatmood.core.ModulePrefs
 import dev.jev.wechatmood.databinding.DialogBudgetEditorBinding
 import dev.jev.wechatmood.databinding.DialogModelPricingBinding
 import dev.jev.wechatmood.databinding.DialogPricingHubBinding
+import dev.jev.wechatmood.databinding.DialogTimeRuleBinding
 import dev.jev.wechatmood.usage.BudgetConfig
 import dev.jev.wechatmood.usage.ModelPrice
-import dev.jev.wechatmood.usage.OffPeakDiscount
 import dev.jev.wechatmood.usage.PriceCurrency
 import dev.jev.wechatmood.usage.PriceFormatter
 import dev.jev.wechatmood.usage.PricingStorage
+import dev.jev.wechatmood.usage.TimePriceRule
 import kotlin.math.roundToInt
 
 internal object ModelPricingUi {
@@ -131,59 +133,96 @@ internal object ModelPricingUi {
             ui.outputPrice.setText(ModelPrice.formatUnit(existing.outputPerMillion))
         }
 
-        var startMinute = existing?.offPeak?.startMinute ?: 30
-        var endMinute = existing?.offPeak?.endMinute ?: 510
+        val rules = existing?.timeRules.orEmpty().toMutableList()
+        val dp = context.resources.displayMetrics.density
+        fun px(v: Int) = (v * dp).roundToInt()
 
-        fun refreshTimeButtons() {
-            ui.startTimeButton.text = "开始 ${OffPeakDiscount.formatMinute(startMinute)}"
-            ui.endTimeButton.text = "结束 ${OffPeakDiscount.formatMinute(endMinute)}"
-        }
-
-        fun refreshDiscountHint() {
-            val pct = ui.discountPercent.text?.toString()?.trim()?.toIntOrNull()
-            ui.discountHint.text = if (pct != null && pct in 1..99) {
-                val label = OffPeakDiscount(enabled = true, percent = pct).discountLabel()
-                "当前：$label（优惠时段按原价 $pct% 计费）"
+        fun renderRules() {
+            ui.timeRulesList.removeAllViews()
+            ui.timeRulesList.isVisible = rules.isNotEmpty()
+            ui.timeRulesHint.text = if (rules.isEmpty()) {
+                "未添加时全天按 100% 计费；支持添加多个时段（低价折扣或高峰上浮）。"
             } else {
-                "请填写 1–99 之间的整数（如 50 表示 5 折）"
+                "命中多个时段时按顺序取第一条；其余时间按 100% 计费。点时段可修改。"
+            }
+            rules.forEachIndexed { idx, rule ->
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setBackgroundResource(R.drawable.surface_panel)
+                    setPadding(px(12), px(8), px(6), px(8))
+                    isClickable = true
+                    isFocusable = true
+                }
+                val (fgColor, bgColor) = when {
+                    rule.percent < 100 -> R.color.status_success to R.color.status_success_bg
+                    rule.percent > 100 -> R.color.status_warning to R.color.status_warning_bg
+                    else -> R.color.status_neutral to R.color.status_neutral_bg
+                }
+                val info = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+                val line1 = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                line1.addView(TextView(context).apply {
+                    text = rule.windowLabel()
+                    textSize = 14f
+                    fontFeatureSettings = "tnum"
+                    setTextColor(context.getColor(R.color.text_primary))
+                })
+                line1.addView(TextView(context).apply {
+                    text = "${rule.percent}% 计费"
+                    textSize = 11f
+                    setTextColor(context.getColor(fgColor))
+                    setBackgroundResource(R.drawable.badge_pill)
+                    backgroundTintList = ColorStateList.valueOf(context.getColor(bgColor))
+                    setPadding(px(8), px(2), px(8), px(2))
+                }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8) })
+                info.addView(line1)
+                info.addView(TextView(context).apply {
+                    text = if (rule.useBeijingTime) "北京时间 (UTC+8)" else "手机本地时区"
+                    textSize = 11f
+                    setTextColor(context.getColor(R.color.text_secondary))
+                    setPadding(0, px(2), 0, 0)
+                })
+                row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+
+                val removeBtn = TextView(context).apply {
+                    text = "删除"
+                    textSize = 12f
+                    gravity = Gravity.CENTER
+                    minHeight = px(36)
+                    setPadding(px(10), 0, px(10), 0)
+                    setTextColor(context.getColor(R.color.status_error))
+                    val out = android.util.TypedValue()
+                    context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, out, true)
+                    setBackgroundResource(out.resourceId)
+                    setOnClickListener {
+                        rules.removeAt(idx)
+                        renderRules()
+                    }
+                }
+                row.addView(removeBtn)
+                row.setOnClickListener {
+                    openTimeRuleEditor(context, rule) { updated ->
+                        rules[idx] = updated
+                        renderRules()
+                    }
+                }
+                ui.timeRulesList.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
+                    if (idx > 0) topMargin = px(8)
+                })
             }
         }
 
-        val offPeakEnabled = existing?.offPeak?.enabled == true
-        ui.offPeakSwitch.isChecked = offPeakEnabled
-        ui.offPeakBody.isVisible = offPeakEnabled
-        ui.discountPercent.setText((existing?.offPeak?.percent ?: 50).toString())
-        ui.beijingTimeSwitch.isChecked = existing?.offPeak?.useBeijingTime ?: true
-        refreshTimeButtons()
-        refreshDiscountHint()
+        ui.addTimeRule.setOnClickListener {
+            openTimeRuleEditor(context, null) { added ->
+                rules.add(added)
+                renderRules()
+            }
+        }
+        renderRules()
 
-        ui.offPeakSwitch.setOnCheckedChangeListener { _, checked ->
-            ui.offPeakBody.isVisible = checked
-        }
-        ui.presetNight.setOnClickListener {
-            startMinute = 30
-            endMinute = 510
-            ui.discountPercent.setText("50")
-            ui.beijingTimeSwitch.isChecked = true
-            refreshTimeButtons()
-            refreshDiscountHint()
-        }
-        ui.startTimeButton.setOnClickListener {
-            TimePickerDialog(context, { _, h, m ->
-                startMinute = h * 60 + m
-                refreshTimeButtons()
-            }, startMinute / 60, startMinute % 60, true).show()
-        }
-        ui.endTimeButton.setOnClickListener {
-            TimePickerDialog(context, { _, h, m ->
-                endMinute = h * 60 + m
-                refreshTimeButtons()
-            }, endMinute / 60, endMinute % 60, true).show()
-        }
-        ui.discountPercent.doAfterTextChanged {
-            ui.discountLayout.error = null
-            refreshDiscountHint()
-        }
         ui.inputPrice.doAfterTextChanged { ui.inputPriceLayout.error = null }
         ui.cachedPrice.doAfterTextChanged { ui.cachedPriceLayout.error = null }
         ui.outputPrice.doAfterTextChanged { ui.outputPriceLayout.error = null }
@@ -225,26 +264,6 @@ internal object ModelPricingUi {
                     ui.outputPriceLayout.error = "请填写有效的输出单价"
                     return@setOnClickListener
                 }
-                val offPeak = if (ui.offPeakSwitch.isChecked) {
-                    if (startMinute == endMinute) {
-                        Toast.makeText(context, "优惠时段的开始与结束时间不能相同", Toast.LENGTH_SHORT).show()
-                        return@setOnClickListener
-                    }
-                    val pct = ui.discountPercent.text?.toString()?.trim()?.toIntOrNull()
-                    if (pct == null || pct !in 1..99) {
-                        ui.discountLayout.error = "请填写 1–99 的折扣比例"
-                        return@setOnClickListener
-                    }
-                    OffPeakDiscount(
-                        enabled = true,
-                        startMinute = startMinute,
-                        endMinute = endMinute,
-                        percent = pct,
-                        useBeijingTime = ui.beijingTimeSwitch.isChecked,
-                    )
-                } else {
-                    OffPeakDiscount(enabled = false)
-                }
 
                 PricingStorage.savePrice(
                     context,
@@ -254,12 +273,85 @@ internal object ModelPricingUi {
                         inputPerMillion = inputVal,
                         cachedPerMillion = cachedVal,
                         outputPerMillion = outputVal,
-                        offPeak = offPeak,
+                        timeRules = rules.toList(),
                     ),
                 )
                 Toast.makeText(context, "已保存单价", Toast.LENGTH_SHORT).show()
                 dialog.dismiss()
                 onChanged()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun openTimeRuleEditor(context: Context, existing: TimePriceRule?, onSave: (TimePriceRule) -> Unit) {
+        val ui = DialogTimeRuleBinding.inflate(LayoutInflater.from(context))
+        var startMinute = existing?.startMinute ?: 30
+        var endMinute = existing?.endMinute ?: 510
+
+        fun refreshTimeButtons() {
+            ui.startTimeButton.text = "开始 ${TimePriceRule.formatMinute(startMinute)}"
+            ui.endTimeButton.text = "结束 ${TimePriceRule.formatMinute(endMinute)}"
+        }
+
+        fun refreshPercentHint() {
+            val pct = ui.percentInput.text?.toString()?.trim()?.toIntOrNull()
+            ui.percentHint.text = when {
+                pct == null || pct !in TimePriceRule.MIN_PERCENT..TimePriceRule.MAX_PERCENT ->
+                    "请填写 ${TimePriceRule.MIN_PERCENT}–${TimePriceRule.MAX_PERCENT} 之间的整数"
+                pct < 100 -> "按原价 $pct% 计费（优惠 ${100 - pct}%）"
+                pct > 100 -> "按原价 $pct% 计费（上浮 ${pct - 100}%）"
+                else -> "按原价 100% 计费"
+            }
+        }
+
+        ui.percentInput.setText((existing?.percent ?: 50).toString())
+        ui.beijingTimeSwitch.isChecked = existing?.useBeijingTime ?: true
+        refreshTimeButtons()
+        refreshPercentHint()
+
+        ui.startTimeButton.setOnClickListener {
+            TimePickerDialog(context, { _, h, m ->
+                startMinute = h * 60 + m
+                refreshTimeButtons()
+            }, startMinute / 60, startMinute % 60, true).show()
+        }
+        ui.endTimeButton.setOnClickListener {
+            TimePickerDialog(context, { _, h, m ->
+                endMinute = h * 60 + m
+                refreshTimeButtons()
+            }, endMinute / 60, endMinute % 60, true).show()
+        }
+        listOf(ui.quick50 to 50, ui.quick75 to 75, ui.quick120 to 120, ui.quick150 to 150).forEach { (btn, pct) ->
+            btn.setOnClickListener {
+                ui.percentInput.setText(pct.toString())
+                ui.percentInput.setSelection(ui.percentInput.length())
+            }
+        }
+        ui.percentInput.doAfterTextChanged {
+            ui.percentLayout.error = null
+            refreshPercentHint()
+        }
+
+        val dialog = MaterialAlertDialogBuilder(context)
+            .setTitle(if (existing == null) "添加计费时段" else "编辑计费时段")
+            .setView(ui.root)
+            .setPositiveButton("确定", null)
+            .setNegativeButton("取消", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (startMinute == endMinute) {
+                    Toast.makeText(context, "开始时间与结束时间不能相同", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val pct = ui.percentInput.text?.toString()?.trim()?.toIntOrNull()
+                if (pct == null || pct !in TimePriceRule.MIN_PERCENT..TimePriceRule.MAX_PERCENT) {
+                    ui.percentLayout.error = "请填写 ${TimePriceRule.MIN_PERCENT}–${TimePriceRule.MAX_PERCENT} 的百分比"
+                    return@setOnClickListener
+                }
+                onSave(TimePriceRule(startMinute, endMinute, pct, ui.beijingTimeSwitch.isChecked))
+                dialog.dismiss()
             }
         }
         dialog.show()
