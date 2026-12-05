@@ -1,23 +1,132 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:orientation="vertical" android:paddingTop="12dp">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:background="@drawable/surface_panel" android:paddingHorizontal="16dp" android:paddingBottom="16dp"
-        android:orientation="vertical">
-        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/enabledSwitch"
-            android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
-            android:textColor="@color/text_primary" android:textSize="17sp" android:saveEnabled="false"
-            android:fontFamily="sans-serif-medium" android:text="自动识别聊天待办" />
-        <LinearLayout android:id="@+id/permissionBanner" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="12dp" android:padding="12dp" android:background="@drawable/status_pill"
-            android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone">
-            <TextView style="@style/Yanwai.Caption" android:layout_width="0dp" android:layout_weight="1"
-                android:text="未开启弹窗通知权限，新待办将仅静默保存在此列表。" />
-            <com.google.android.material.button.MaterialButton android:id="@+id/grantNotification" style="@style/Yanwai.Button.Text"
-                android:layout_width="wrap_content" android:text="去开启" />
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="8dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/surface_panel"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="10dp">
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/enabledSwitch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:minHeight="48dp"
+            android:saveEnabled="false"
+            android:text="自动识别聊天待办"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp" />
+
+        <LinearLayout
+            android:id="@+id/permissionBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="4dp"
+            android:background="@drawable/status_pill"
+            android:backgroundTint="@color/status_warning_bg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="8dp"
+            android:visibility="gone">
+
+            <TextView
+                style="@style/Yanwai.Caption"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:text="未开启弹窗通知权限，新待办将仅静默保存在此列表。"
+                android:textColor="@color/status_warning" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/grantNotification"
+                style="@style/Yanwai.Button.TonalPill"
+                android:layout_marginStart="8dp"
+                android:text="去开启" />
         </LinearLayout>
     </LinearLayout>
-    <TextView android:id="@+id/listTitle" style="@style/Yanwai.Section" android:layout_marginTop="24dp" android:text="待办列表" />
-    <TextView android:id="@+id/empty" style="@style/Yanwai.Body" android:paddingBottom="16dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:layout_marginBottom="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/listTitle"
+            style="@style/Yanwai.Section"
+            android:layout_marginVertical="0dp"
+            android:text="待办列表" />
+    </LinearLayout>
+
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/filterGroup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
+        android:saveEnabled="false"
+        app:checkedButton="@id/filterAll"
+        app:selectionRequired="true"
+        app:singleSelection="true">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/filterAll"
+            style="@style/Yanwai.ModelTab"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:minHeight="40dp"
+            android:paddingHorizontal="4dp"
+            android:saveEnabled="false"
+            android:text="全部"
+            android:textSize="12sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/filterPending"
+            style="@style/Yanwai.ModelTab"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:minHeight="40dp"
+            android:paddingHorizontal="4dp"
+            android:saveEnabled="false"
+            android:text="待确认"
+            android:textSize="12sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/filterScheduled"
+            style="@style/Yanwai.ModelTab"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:minHeight="40dp"
+            android:paddingHorizontal="4dp"
+            android:saveEnabled="false"
+            android:text="已安排"
+            android:textSize="12sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/filterDismissed"
+            style="@style/Yanwai.ModelTab"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:minHeight="40dp"
+            android:paddingHorizontal="4dp"
+            android:saveEnabled="false"
+            android:text="已忽略"
+            android:textSize="12sp" />
+    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+    <TextView
+        android:id="@+id/empty"
+        style="@style/Yanwai.Body"
+        android:paddingHorizontal="4dp"
+        android:paddingBottom="16dp" />
 </LinearLayout>

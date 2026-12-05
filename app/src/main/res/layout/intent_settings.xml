@@ -4,57 +4,91 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
-    <TextView style="@style/Yanwai.Body" android:text="长按微信消息，选择「翻译意图」。" />
-    <ImageView
-        android:layout_width="180dp"
-        android:layout_height="140dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginTop="16dp"
-        android:layout_marginBottom="16dp"
-        android:importantForAccessibility="no"
-        android:scaleType="fitCenter"
-        android:src="@drawable/feature_intent" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/surface_intent"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="12dp">
+
+        <ImageView
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            android:src="@drawable/feature_intent" />
+
+        <TextView
+            style="@style/Yanwai.Body"
+            android:layout_width="0dp"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:text="长按微信消息，选择「翻译意图」；或在「＋」横条开启连续分析。"
+            android:textColor="@color/text_primary" />
+    </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
         android:background="@drawable/surface_panel"
         android:clipToOutline="true"
         android:orientation="vertical">
-        <LinearLayout android:id="@+id/openModelSettings" style="@style/Yanwai.DetailRow">
+
+        <LinearLayout
+            android:id="@+id/openModelSettings"
+            style="@style/Yanwai.DetailRow"
+            android:background="?attr/selectableItemBackground">
+
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:orientation="vertical">
+
                 <TextView style="@style/Yanwai.DetailLabel" android:text="分析模型" />
-                <TextView android:id="@+id/connectionSummary" style="@style/Yanwai.Caption" />
+
+                <TextView
+                    android:id="@+id/connectionSummary"
+                    style="@style/Yanwai.Caption"
+                    android:layout_marginTop="2dp" />
             </LinearLayout>
+
+            <ImageView style="@style/Yanwai.DetailArrow" android:contentDescription="@null" />
+        </LinearLayout>
+
+        <View
+            style="@style/Yanwai.Hairline"
+            android:layout_marginHorizontal="16dp" />
+
+        <LinearLayout
+            android:id="@+id/openDisplay"
+            style="@style/Yanwai.DetailRow"
+            android:background="?attr/selectableItemBackground">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView style="@style/Yanwai.DetailLabel" android:text="卡片显示" />
+
+                <TextView
+                    style="@style/Yanwai.Caption"
+                    android:layout_marginTop="2dp"
+                    android:text="选择卡片中显示的解读内容和展示位置" />
+            </LinearLayout>
+
             <ImageView style="@style/Yanwai.DetailArrow" android:contentDescription="@null" />
         </LinearLayout>
     </LinearLayout>
 
-    <LinearLayout
-        android:id="@+id/openDisplay"
-        style="@style/Yanwai.DetailRow"
-        android:layout_marginTop="24dp"
-        android:background="@drawable/status_pill"
-        android:backgroundTint="@color/intent_surface"
-        android:clipToOutline="true"
-        android:foreground="?attr/selectableItemBackground"
-        android:paddingVertical="16dp">
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
-            <TextView style="@style/Yanwai.DetailHeading" android:text="卡片显示" />
-            <TextView style="@style/Yanwai.Body" android:text="选择卡片中显示的解读内容和展示位置。" />
-        </LinearLayout>
-        <ImageView style="@style/Yanwai.DetailArrow" android:contentDescription="@null" />
-    </LinearLayout>
     <TextView
         style="@style/Yanwai.Caption"
-        android:layout_marginTop="14dp"
+        android:layout_marginTop="12dp"
+        android:paddingHorizontal="4dp"
         android:text="分析时会将消息和相关前文发送给所选服务。" />
 </LinearLayout>

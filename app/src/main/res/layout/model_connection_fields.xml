@@ -5,67 +5,80 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
-    <TextView android:id="@+id/providerLabel" style="@style/Yanwai.ConnectionLabel" android:labelFor="@id/provider" android:text="服务提供商" />
+    <TextView
+        android:id="@+id/providerLabel"
+        style="@style/Yanwai.ConnectionLabel"
+        android:labelFor="@id/provider"
+        android:text="服务提供商" />
+
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/providerLayout"
-        style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+        style="@style/Yanwai.TextInputLayout.Dropdown"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         app:hintEnabled="false">
+
         <com.google.android.material.textfield.MaterialAutoCompleteTextView
             android:id="@+id/provider"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="52dp"
-            android:textColor="@color/text_primary"
-            android:textSize="15sp"
-            android:inputType="none"
             android:importantForAutofill="no"
-            android:saveEnabled="false" />
+            android:inputType="none"
+            android:minHeight="50dp"
+            android:saveEnabled="false"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp" />
     </com.google.android.material.textfield.TextInputLayout>
 
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/endpointLayout"
-        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+        style="@style/Yanwai.TextInputLayout"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
         android:hint="API 地址"
         app:placeholderText="https://example.com/v1">
+
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/endpoint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="52dp"
-            android:textColor="@color/text_primary"
-            android:textSize="15sp"
+            android:importantForAutofill="no"
             android:inputType="textUri"
             android:maxLines="3"
-            android:importantForAutofill="no"
-            android:saveEnabled="false" />
+            android:minHeight="50dp"
+            android:saveEnabled="false"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp" />
     </com.google.android.material.textfield.TextInputLayout>
 
-    <TextView style="@style/Yanwai.ConnectionLabel" android:labelFor="@id/apiKey" android:text="API Key" />
+    <TextView
+        style="@style/Yanwai.ConnectionLabel"
+        android:labelFor="@id/apiKey"
+        android:text="API Key" />
+
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/keyLayout"
-        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+        style="@style/Yanwai.TextInputLayout"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        app:hintEnabled="false"
-        app:endIconMode="password_toggle">
+        app:endIconMode="password_toggle"
+        app:hintEnabled="false">
+
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/apiKey"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="52dp"
-            android:textColor="@color/text_primary"
-            android:textSize="15sp"
             android:hint="请输入你的 API Key"
-            android:inputType="textPassword"
-            android:singleLine="true"
             android:importantForAutofill="no"
-            android:saveEnabled="false" />
+            android:inputType="textPassword"
+            android:minHeight="50dp"
+            android:saveEnabled="false"
+            android:singleLine="true"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp" />
     </com.google.android.material.textfield.TextInputLayout>
+
     <com.google.android.material.button.MaterialButton
         android:id="@+id/providerConsole"
         style="@style/Yanwai.Button.Text"
@@ -73,37 +86,47 @@
         android:layout_gravity="end"
         android:text="获取 API Key ↗" />
 
-    <TextView style="@style/Yanwai.ConnectionLabel" android:labelFor="@id/model" android:text="模型名称" />
+    <TextView
+        style="@style/Yanwai.ConnectionLabel"
+        android:layout_marginTop="8dp"
+        android:labelFor="@id/model"
+        android:text="模型名称" />
+
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/modelLayout"
-        style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+        style="@style/Yanwai.TextInputLayout.Dropdown"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         app:hintEnabled="false">
+
         <com.google.android.material.textfield.MaterialAutoCompleteTextView
             android:id="@+id/model"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="52dp"
-            android:textColor="@color/text_primary"
-            android:textSize="15sp"
-            android:hint="输入或选择模型 ID"
-            android:inputType="textVisiblePassword"
             android:completionThreshold="0"
-            android:singleLine="true"
+            android:hint="输入或选择模型 ID"
             android:importantForAutofill="no"
-            android:saveEnabled="false" />
+            android:inputType="textVisiblePassword"
+            android:minHeight="50dp"
+            android:saveEnabled="false"
+            android:singleLine="true"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp" />
     </com.google.android.material.textfield.TextInputLayout>
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
         android:orientation="horizontal">
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/fetchModels"
             style="@style/Yanwai.Button.Text"
             android:layout_width="0dp"
             android:layout_weight="1"
             android:text="获取模型列表" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/referenceModels"
             style="@style/Yanwai.Button.Text"
@@ -112,9 +135,14 @@
             android:text="文档参考模型"
             android:visibility="gone" />
     </LinearLayout>
+
     <TextView
         android:id="@+id/modelsStatus"
         style="@style/Yanwai.Caption"
+        android:layout_marginTop="4dp"
         android:accessibilityLiveRegion="polite"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="6dp"
+        android:background="@drawable/status_pill"
         android:visibility="gone" />
 </LinearLayout>

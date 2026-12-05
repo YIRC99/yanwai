@@ -1,25 +1,68 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:background="@color/page_background">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:paddingHorizontal="8dp" android:gravity="center_vertical">
-        <ImageButton android:id="@+id/back" android:layout_width="48dp" android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_back" android:contentDescription="返回" />
-        <TextView android:id="@+id/title" style="@style/Yanwai.Section" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_marginVertical="0dp" android:maxLines="1" android:ellipsize="end"
-            android:text="待办提醒" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/page_background"
+    android:orientation="vertical">
+
+    <LinearLayout style="@style/Yanwai.TopBar">
+        <ImageButton
+            android:id="@+id/back"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="返回"
+            android:src="@drawable/ic_back" />
+
+        <TextView
+            android:id="@+id/title"
+            style="@style/Yanwai.Section"
+            android:layout_width="0dp"
+            android:layout_marginVertical="0dp"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="serif"
+            android:maxLines="1"
+            android:text="待办提醒"
+            android:textSize="20sp"
+            android:textStyle="bold" />
     </LinearLayout>
-    <com.google.android.material.textfield.TextInputLayout android:id="@+id/searchLayout" style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-        android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginHorizontal="20dp" android:layout_marginTop="4dp" android:layout_marginBottom="4dp"
-        app:boxCornerRadiusTopStart="8dp" app:boxCornerRadiusTopEnd="8dp" app:boxCornerRadiusBottomStart="8dp" app:boxCornerRadiusBottomEnd="8dp"
-        app:endIconMode="clear_text" app:hintEnabled="false" app:startIconDrawable="@drawable/ic_role_search">
-        <com.google.android.material.textfield.TextInputEditText android:id="@+id/searchInput" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="48dp" android:paddingVertical="8dp" android:hint="搜索待办、联系人或原话" android:imeOptions="actionSearch"
-            android:importantForAutofill="no" android:inputType="text" android:singleLine="true" android:textSize="15sp" />
+
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/searchLayout"
+        style="@style/Yanwai.SearchInputLayout"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="20dp"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="6dp">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/searchInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="搜索待办、联系人或原话"
+            android:imeOptions="actionSearch"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:minHeight="46dp"
+            android:paddingVertical="8dp"
+            android:singleLine="true"
+            android:textColor="@color/text_primary"
+            android:textSize="14sp" />
     </com.google.android.material.textfield.TextInputLayout>
-    <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="0dp"
-        android:layout_weight="1" android:paddingHorizontal="20dp" android:paddingBottom="24dp"
-        android:divider="@null" android:clipToPadding="false" />
+
+    <ListView
+        android:id="@+id/list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:divider="@android:color/transparent"
+        android:dividerHeight="0dp"
+        android:listSelector="@android:color/transparent"
+        android:paddingHorizontal="20dp"
+        android:paddingBottom="24dp" />
 </LinearLayout>

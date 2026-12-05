@@ -1,41 +1,159 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/editorScroll" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@color/page_background" android:fillViewport="true">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
-        android:paddingHorizontal="20dp" android:paddingTop="8dp" android:paddingBottom="28dp" android:focusableInTouchMode="true">
-        <ImageButton android:id="@+id/back" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="-10dp"
-            android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_back" android:contentDescription="返回" />
-        <TextView android:id="@+id/editorTitle" style="@style/Yanwai.PageTitle" android:text="编辑角色" />
-        <TextView style="@style/Yanwai.ModelHeading" android:layout_width="match_parent" android:layout_weight="0" android:layout_marginTop="24dp"
-            android:layout_marginBottom="6dp" android:labelFor="@id/roleName" android:text="角色名称" />
-        <com.google.android.material.textfield.TextInputLayout android:id="@+id/nameLayout" style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-            android:layout_width="match_parent" android:layout_height="wrap_content" app:hintEnabled="false" app:boxBackgroundColor="@color/panel_surface"
-            app:boxCornerRadiusTopStart="8dp" app:boxCornerRadiusTopEnd="8dp" app:boxCornerRadiusBottomStart="8dp" app:boxCornerRadiusBottomEnd="8dp">
-            <com.google.android.material.textfield.TextInputEditText android:id="@+id/roleName" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:minHeight="48dp" android:paddingVertical="10dp" android:inputType="text" android:maxLength="40" android:singleLine="true"
-                android:importantForAutofill="no" android:imeOptions="actionNext" android:saveEnabled="false" android:nextFocusForward="@id/roleBackground"
-                android:hint="如：前同事" android:textColor="@color/text_primary" />
-        </com.google.android.material.textfield.TextInputLayout>
-        <TextView style="@style/Yanwai.ModelHeading" android:layout_width="match_parent" android:layout_weight="0" android:layout_marginTop="24dp"
-            android:layout_marginBottom="6dp" android:labelFor="@id/roleBackground" android:text="角色背景" />
-        <com.google.android.material.textfield.TextInputLayout style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-            android:layout_width="match_parent" android:layout_height="wrap_content" app:hintEnabled="false" app:boxBackgroundColor="@color/panel_surface"
-            app:boxCornerRadiusTopStart="8dp" app:boxCornerRadiusTopEnd="8dp" app:boxCornerRadiusBottomStart="8dp" app:boxCornerRadiusBottomEnd="8dp">
-            <com.google.android.material.textfield.TextInputEditText android:id="@+id/roleBackground" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:minHeight="184dp" android:maxLength="2000" android:inputType="textMultiLine|textCapSentences" android:gravity="top|start"
-                android:importantForAutofill="no" android:saveEnabled="false" android:paddingVertical="12dp" android:textSize="16sp"
-                android:hint="选填，可写下相处经历、沟通习惯或偏好" android:textColor="@color/text_primary" />
-        </com.google.android.material.textfield.TextInputLayout>
-        <TextView android:id="@+id/contactHint" style="@style/Yanwai.Caption" android:layout_marginTop="8dp" android:visibility="gone"
-            android:text="此角色保存在聊天中，修改会更新该联系人的身份与背景。" />
-        <Space android:layout_width="match_parent" android:layout_height="16dp" android:layout_weight="1" />
-        <com.google.android.material.progressindicator.LinearProgressIndicator android:id="@+id/progress" android:layout_width="match_parent"
-            android:layout_height="4dp" android:indeterminate="true" android:visibility="gone" />
-        <TextView android:id="@+id/error" style="@style/Yanwai.Body" android:accessibilityLiveRegion="polite" android:textColor="@color/status_error"
-            android:layout_marginBottom="8dp" android:visibility="gone" />
-        <com.google.android.material.button.MaterialButton android:id="@+id/saveRole" style="@style/Yanwai.Button" android:text="保存" />
-        <com.google.android.material.button.MaterialButton android:id="@+id/deleteRole" style="@style/Yanwai.Button.Outline"
-            android:layout_marginTop="6dp" app:strokeColor="@color/brand_primary" android:text="删除角色" android:visibility="gone" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/page_background"
+    android:focusableInTouchMode="true"
+    android:orientation="vertical">
+
+    <LinearLayout style="@style/Yanwai.TopBar">
+        <ImageButton
+            android:id="@+id/back"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="返回"
+            android:src="@drawable/ic_back" />
+
+        <TextView
+            android:id="@+id/editorTitle"
+            style="@style/Yanwai.Section"
+            android:layout_width="0dp"
+            android:layout_marginVertical="0dp"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:fontFamily="serif"
+            android:text="编辑角色"
+            android:textSize="20sp"
+            android:textStyle="bold" />
     </LinearLayout>
-</ScrollView>
+
+    <ScrollView
+        android:id="@+id/editorScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="24dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/surface_panel"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    style="@style/Yanwai.ConnectionLabel"
+                    android:layout_marginTop="0dp"
+                    android:labelFor="@id/roleName"
+                    android:text="角色名称" />
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/nameLayout"
+                    style="@style/Yanwai.TextInputLayout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:hintEnabled="false">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/roleName"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="如：前同事"
+                        android:imeOptions="actionNext"
+                        android:importantForAutofill="no"
+                        android:inputType="text"
+                        android:maxLength="40"
+                        android:minHeight="48dp"
+                        android:nextFocusForward="@id/roleBackground"
+                        android:paddingVertical="10dp"
+                        android:saveEnabled="false"
+                        android:singleLine="true"
+                        android:textColor="@color/text_primary"
+                        android:textSize="15sp" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <TextView
+                    style="@style/Yanwai.ConnectionLabel"
+                    android:labelFor="@id/roleBackground"
+                    android:text="角色背景" />
+
+                <com.google.android.material.textfield.TextInputLayout
+                    style="@style/Yanwai.TextInputLayout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:hintEnabled="false">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/roleBackground"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="top|start"
+                        android:hint="选填，可写下相处经历、沟通习惯或偏好"
+                        android:importantForAutofill="no"
+                        android:inputType="textMultiLine|textCapSentences"
+                        android:lineSpacingExtra="3dp"
+                        android:maxLength="2000"
+                        android:minHeight="176dp"
+                        android:paddingVertical="12dp"
+                        android:saveEnabled="false"
+                        android:textColor="@color/text_primary"
+                        android:textSize="15sp" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <TextView
+                    android:id="@+id/contactHint"
+                    style="@style/Yanwai.Caption"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/surface_tonal"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="8dp"
+                    android:text="此角色保存在聊天中，修改会更新该联系人的身份与背景。"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <Space
+                android:layout_width="match_parent"
+                android:layout_height="16dp"
+                android:layout_weight="1" />
+
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/progress"
+                android:layout_width="match_parent"
+                android:layout_height="4dp"
+                android:layout_marginBottom="8dp"
+                android:indeterminate="true"
+                android:visibility="gone"
+                app:trackCornerRadius="2dp" />
+
+            <TextView
+                android:id="@+id/error"
+                style="@style/Yanwai.Body"
+                android:layout_marginBottom="8dp"
+                android:accessibilityLiveRegion="polite"
+                android:textColor="@color/status_error"
+                android:visibility="gone" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/saveRole"
+                style="@style/Yanwai.Button"
+                android:text="保存" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/deleteRole"
+                style="@style/Yanwai.Button.DangerOutline"
+                android:layout_marginTop="10dp"
+                android:text="删除角色"
+                android:visibility="gone" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

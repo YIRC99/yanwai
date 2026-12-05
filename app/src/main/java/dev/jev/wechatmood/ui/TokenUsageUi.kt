@@ -144,6 +144,7 @@ internal class TokenUsageUi(private val view: TokenUsagePanelBinding, private va
                         renderChats(null)
                         visuals.clear()
                         view.recent.removeAllViews()
+                        view.recent.isVisible = false
                         view.notice.isVisible = true
                         view.notice.text = "请重新打开面板或切换时间范围重试。"
                     }
@@ -187,14 +188,20 @@ internal class TokenUsageUi(private val view: TokenUsagePanelBinding, private va
         view.notice.text = if (empty) "所选日期和对话没有调用记录。" else "显示最近 ${snapshot.recent.size} 次"
         val inflater = LayoutInflater.from(view.root.context)
         view.recent.removeAllViews()
-        for (event in snapshot.recent) {
+        view.recent.isVisible = snapshot.recent.isNotEmpty()
+        snapshot.recent.forEachIndexed { idx, event ->
+            if (idx > 0) {
+                view.recent.addView(android.view.View(view.root.context).apply {
+                    setBackgroundColor(context.getColor(R.color.outline_soft))
+                }, android.widget.LinearLayout.LayoutParams(-1, (view.root.resources.displayMetrics.density).toInt().coerceAtLeast(1)))
+            }
             val row = TokenUsageCallBinding.inflate(inflater, view.recent, false)
             val usage = event.usage
             row.time.text = time.format(Instant.ofEpochMilli(event.at).atZone(query.zone)) + " · " + event.scope.kind.title
             row.model.text = listOf(event.scope.label, event.scope.action, event.model)
                 .filter { it.isNotBlank() }.distinct().joinToString(" · ")
-            row.counts.text = "输入 ${quantity(usage.input)}   ·   输出 ${quantity(usage.output)}\n" +
-                "缓存命中 ${quantity(usage.cached)}   ·   总量 ${quantity(usage.total)}"
+            row.counts.text = "输入 ${quantity(usage.input)}  ·  输出 ${quantity(usage.output)}\n" +
+                "缓存命中 ${quantity(usage.cached)}  ·  总量 ${quantity(usage.total)}"
             view.recent.addView(row.root)
         }
     }
@@ -213,7 +220,13 @@ internal class TokenUsageUi(private val view: TokenUsagePanelBinding, private va
         view.moreChats.isVisible = visible.size > 5
         view.chatRows.removeAllViews()
         val inflater = LayoutInflater.from(view.root.context)
-        for (chat in visible.take(5)) {
+        val topChats = visible.take(5)
+        topChats.forEachIndexed { idx, chat ->
+            if (idx > 0) {
+                view.chatRows.addView(android.view.View(view.root.context).apply {
+                    setBackgroundColor(context.getColor(R.color.outline_soft))
+                }, android.widget.LinearLayout.LayoutParams(-1, (view.root.resources.displayMetrics.density).toInt().coerceAtLeast(1)))
+            }
             val row = TokenUsageMetricBinding.inflate(inflater, view.chatRows, false)
             metric(row, chat.label, chat.total?.let(numbers::format) ?: "未上报",
                 "${chat.kind.title} · ${numbers.format(chat.calls)} 次调用")

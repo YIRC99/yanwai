@@ -106,24 +106,44 @@ class ReplyRoleManagerUi(
         }
         binding.roleStatus.setTextColor(activity.getColor(if (readFailed) R.color.status_error else R.color.text_secondary))
         val hasContactRecords = matches.any { it.value.fromContact }
-        matches.groupBy { it.value.fromContact }.forEach { (fromContact, group) ->
-            if (hasContactRecords) addHeading(if (fromContact) "聊天中保存" else "我的角色")
-            group.forEach { (index, role) -> addRow(role, index) }
+        val groups = matches.groupBy { it.value.fromContact }.entries.toList()
+        groups.forEachIndexed { groupIdx, (fromContact, group) ->
+            if (hasContactRecords) addHeading(if (fromContact) "聊天中保存" else "我的角色", first = groupIdx == 0)
+            val card = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundResource(R.drawable.surface_panel)
+                clipToOutline = true
+            }
+            group.forEachIndexed { pos, (index, role) ->
+                if (pos > 0) {
+                    card.addView(View(activity).apply {
+                        setBackgroundColor(activity.getColor(R.color.outline_soft))
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }, LinearLayout.LayoutParams(-1, dp(1)).apply {
+                        marginStart = dp(16)
+                        marginEnd = dp(16)
+                    })
+                }
+                addRow(card, role, index)
+            }
+            binding.roleList.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                if (!hasContactRecords && groupIdx > 0) topMargin = dp(12)
+            })
         }
     }
 
-    private fun addHeading(title: String) {
+    private fun addHeading(title: String, first: Boolean) {
         binding.roleList.addView(TextView(activity).apply {
             text = title
-            textSize = 15f
+            textSize = 12f
             setTextColor(activity.getColor(R.color.text_secondary))
-            setPadding(0, dp(16), 0, 0)
+            setPadding(dp(4), dp(if (first) 4 else 16), 0, dp(6))
             ViewCompat.setAccessibilityHeading(this, true)
         })
     }
 
-    private fun addRow(role: ReplyRole, index: Int) {
-        val row = ReplyRoleRowBinding.inflate(activity.layoutInflater, binding.roleList, false)
+    private fun addRow(container: LinearLayout, role: ReplyRole, index: Int) {
+        val row = ReplyRoleRowBinding.inflate(activity.layoutInflater, container, false)
         characters.setText(role.name)
         row.monogram.text = role.name.substring(0, characters.next())
         val warm = index % 2 == 1
@@ -133,11 +153,7 @@ class ReplyRoleManagerUi(
         row.preview.text = role.background.ifBlank { "暂无背景" }
         row.root.contentDescription = "编辑${role.name}，${row.preview.text}"
         row.root.setOnClickListener { edit(role) }
-        binding.roleList.addView(row.root)
-        binding.roleList.addView(View(activity).apply {
-            setBackgroundColor(activity.getColor(R.color.outline_subtle))
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(-1, dp(1)))
+        container.addView(row.root)
     }
 
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density + 0.5f).toInt()

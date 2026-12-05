@@ -1,60 +1,296 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:background="@color/page_background" android:focusableInTouchMode="true">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:paddingHorizontal="8dp" android:gravity="center_vertical">
-        <ImageButton android:id="@+id/back" android:layout_width="48dp" android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_back" android:contentDescription="返回" />
-        <TextView android:id="@+id/title" style="@style/Yanwai.Section" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_marginTop="0dp" android:layout_marginBottom="0dp" android:text="通用口吻" />
-        <Spinner android:id="@+id/accounts" android:layout_width="wrap_content" android:layout_height="48dp"
-            android:saveEnabled="false" android:contentDescription="选择微信账号" />
-        <ImageButton android:id="@+id/more" android:layout_width="48dp" android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_more" android:contentDescription="更多操作" />
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/page_background"
+    android:focusableInTouchMode="true"
+    android:orientation="vertical">
+
+    <LinearLayout style="@style/Yanwai.TopBar">
+        <ImageButton
+            android:id="@+id/back"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="返回"
+            android:src="@drawable/ic_back" />
+
+        <TextView
+            android:id="@+id/title"
+            style="@style/Yanwai.Section"
+            android:layout_width="0dp"
+            android:layout_marginVertical="0dp"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:fontFamily="serif"
+            android:text="通用口吻"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <Spinner
+            android:id="@+id/accounts"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:contentDescription="选择微信账号"
+            android:saveEnabled="false" />
+
+        <ImageButton
+            android:id="@+id/more"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="更多操作"
+            android:src="@drawable/ic_more" />
     </LinearLayout>
-    <com.google.android.material.tabs.TabLayout android:id="@+id/tabs" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:background="@color/page_background" />
-    <LinearLayout android:id="@+id/overview" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingVertical="12dp">
-        <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-                <TextView android:id="@+id/status" style="@style/Yanwai.Caption" android:accessibilityLiveRegion="polite" />
-                <TextView android:id="@+id/styleTitle" style="@style/Yanwai.Section" android:layout_marginTop="16dp" />
-                <TextView android:id="@+id/currentStyle" style="@style/Yanwai.Body" android:textSize="17sp" android:textIsSelectable="true" />
-                <TextView android:id="@+id/fixedStyle" style="@style/Yanwai.Body" android:layout_marginTop="12dp" android:visibility="gone" />
-                <TextView android:id="@+id/wordsTitle" style="@style/Yanwai.Section" android:text="惯用说法" android:visibility="gone" />
-                <TextView android:id="@+id/words" style="@style/Yanwai.Body" android:textIsSelectable="true" android:visibility="gone" />
+
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/tabs"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/page_background"
+        app:tabIndicatorColor="@color/brand_primary"
+        app:tabIndicatorFullWidth="false"
+        app:tabSelectedTextColor="@color/brand_primary"
+        app:tabTextColor="@color/text_secondary" />
+
+    <View
+        android:id="@+id/tabsDivider"
+        style="@style/Yanwai.Hairline"
+        android:background="@color/outline_subtle" />
+
+    <!-- 概览 -->
+    <LinearLayout
+        android:id="@+id/overview"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="16dp">
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/status"
+                    style="@style/Yanwai.Body"
+                    android:accessibilityLiveRegion="polite"
+                    android:background="@drawable/surface_panel"
+                    android:padding="16dp" />
+
+                <LinearLayout
+                    android:id="@+id/styleCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/surface_panel"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:id="@+id/styleTitle"
+                        style="@style/Yanwai.SpeakerLabel"
+                        android:layout_marginTop="0dp" />
+
+                    <TextView
+                        android:id="@+id/currentStyle"
+                        style="@style/Yanwai.VoiceExcerpt"
+                        android:layout_marginTop="10dp" />
+
+                    <TextView
+                        android:id="@+id/fixedStyle"
+                        style="@style/Yanwai.Caption"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/surface_tonal"
+                        android:padding="12dp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/wordsCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/surface_panel"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/wordsTitle"
+                        style="@style/Yanwai.DetailLabel"
+                        android:text="惯用说法" />
+
+                    <TextView
+                        android:id="@+id/words"
+                        style="@style/Yanwai.Body"
+                        android:layout_marginTop="8dp"
+                        android:textColor="@color/text_primary"
+                        android:textIsSelectable="true" />
+                </LinearLayout>
             </LinearLayout>
         </ScrollView>
-        <com.google.android.material.button.MaterialButton android:id="@+id/edit" style="@style/Yanwai.Button" android:text="编辑口吻" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/edit"
+            style="@style/Yanwai.Button"
+            android:layout_marginTop="12dp"
+            android:text="编辑口吻" />
     </LinearLayout>
-    <ListView android:id="@+id/history" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:paddingHorizontal="12dp" android:visibility="gone" />
-    <TextView android:id="@+id/noHistory" style="@style/Yanwai.Body" android:padding="20dp" android:visibility="gone" android:text="还没有学习记录" />
-    <LinearLayout android:id="@+id/trial" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:orientation="vertical" android:padding="16dp" android:visibility="gone">
-        <TextView android:id="@+id/trialLabel" style="@style/Yanwai.Caption" android:labelFor="@id/incoming" />
-        <EditText android:id="@+id/incoming" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="48dp" android:maxLines="2" android:maxLength="500" android:inputType="textMultiLine"
-            android:importantForAutofill="no" android:saveEnabled="false" android:hint="输入一句想试回的来信" />
-        <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-                <TextView android:id="@+id/example" style="@style/Yanwai.Body" android:visibility="gone"
-                    android:paddingVertical="12dp" android:accessibilityLiveRegion="polite" />
-                <LinearLayout android:id="@+id/previewChoices" android:layout_width="match_parent"
-                    android:layout_height="wrap_content" android:orientation="vertical" />
+
+    <!-- 学习记录 -->
+    <ListView
+        android:id="@+id/history"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:divider="@android:color/transparent"
+        android:dividerHeight="0dp"
+        android:listSelector="@android:color/transparent"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="20dp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/noHistory"
+        style="@style/Yanwai.Body"
+        android:padding="24dp"
+        android:text="还没有学习记录"
+        android:visibility="gone" />
+
+    <!-- 试回 -->
+    <LinearLayout
+        android:id="@+id/trial"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="16dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/trialLabel"
+            style="@style/Yanwai.Caption"
+            android:layout_marginBottom="8dp"
+            android:labelFor="@id/incoming"
+            android:paddingHorizontal="4dp" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/Yanwai.TextInputLayout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:hintEnabled="false">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/incoming"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="输入一句想试回的来信"
+                android:importantForAutofill="no"
+                android:inputType="textMultiLine"
+                android:maxLength="500"
+                android:maxLines="3"
+                android:minHeight="50dp"
+                android:saveEnabled="false"
+                android:textColor="@color/text_primary"
+                android:textSize="15sp" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="10dp"
+            android:layout_weight="1">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/example"
+                    style="@style/Yanwai.Body"
+                    android:accessibilityLiveRegion="polite"
+                    android:paddingVertical="12dp"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/previewChoices"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
             </LinearLayout>
         </ScrollView>
-        <com.google.android.material.button.MaterialButton android:id="@+id/preview" style="@style/Yanwai.Button" android:text="生成试回" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/preview"
+            style="@style/Yanwai.Button"
+            android:layout_marginTop="12dp"
+            android:text="生成试回" />
     </LinearLayout>
-    <LinearLayout android:id="@+id/editor" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingBottom="8dp" android:visibility="gone">
-        <EditText android:id="@+id/styleEditor" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-            android:gravity="top|start" android:padding="12dp" android:textSize="17sp" android:textColor="@color/text_primary"
-            android:background="@drawable/surface_panel" android:scrollbars="vertical" android:inputType="textMultiLine|textCapSentences"
-            android:importantForAutofill="no" android:saveEnabled="false" android:maxLength="1200" android:hint="写下希望帮忙回复沿用的表达习惯" />
-        <com.google.android.material.button.MaterialButton android:id="@+id/save" style="@style/Yanwai.Button"
-            android:layout_marginTop="8dp" android:text="保存并用于回复" />
+
+    <!-- 编辑模式 -->
+    <LinearLayout
+        android:id="@+id/editor"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="16dp"
+        android:visibility="gone">
+
+        <EditText
+            android:id="@+id/styleEditor"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="@drawable/surface_panel"
+            android:gravity="top|start"
+            android:hint="写下希望帮忙回复沿用的表达习惯"
+            android:importantForAutofill="no"
+            android:inputType="textMultiLine|textCapSentences"
+            android:lineSpacingExtra="4dp"
+            android:maxLength="1200"
+            android:padding="16dp"
+            android:saveEnabled="false"
+            android:scrollbars="vertical"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/cancelEdit"
+                style="@style/Yanwai.Button.Outline"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:text="放弃修改" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/save"
+                style="@style/Yanwai.Button"
+                android:layout_width="0dp"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1.6"
+                android:text="保存并用于回复" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

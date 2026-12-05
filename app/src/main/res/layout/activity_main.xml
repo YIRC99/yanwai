@@ -1,243 +1,881 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/page_background" android:orientation="vertical">
-    <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="?attr/actionBarSize" app:titleTextAppearance="@style/TextAppearance.Material3.TitleMedium" app:titleTextColor="@color/text_primary" android:background="@color/page_background">
-        <ImageView android:id="@+id/toolbarMark" android:layout_width="54dp" android:layout_height="34dp" android:layout_gravity="end|center_vertical" android:layout_marginEnd="20dp" android:src="@drawable/art_intent" android:importantForAccessibility="no" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/page_background"
+    android:orientation="vertical">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="52dp"
+        android:background="@color/page_background"
+        app:titleTextAppearance="@style/TextAppearance.Material3.TitleMedium"
+        app:titleTextColor="@color/text_primary">
+
+        <ImageView
+            android:id="@+id/toolbarMark"
+            android:layout_width="44dp"
+            android:layout_height="28dp"
+            android:layout_gravity="end|center_vertical"
+            android:layout_marginEnd="20dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/art_intent" />
     </com.google.android.material.appbar.MaterialToolbar>
-    <androidx.core.widget.NestedScrollView android:id="@+id/pageScroll" android:saveEnabled="false" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fillViewport="true" android:clipToPadding="false">
-        <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
-            <LinearLayout android:id="@+id/pageColumn" android:layout_gravity="top|center_horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingTop="12dp" android:paddingBottom="32dp">
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/pageScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:fillViewport="true"
+        android:saveEnabled="false">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <LinearLayout
+                android:id="@+id/pageColumn"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|center_horizontal"
+                android:orientation="vertical"
+                android:paddingHorizontal="20dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="28dp">
+
+                <!-- 首页：功能 -->
                 <LinearLayout android:id="@+id/homePanel" style="@style/Yanwai.Page">
-                    <TextView style="@style/Yanwai.PageTitle" android:text="功能" />
-                    <LinearLayout android:id="@+id/entryAnalysis" style="@style/Yanwai.FeatureCard"
-                        android:background="@drawable/surface_intent" android:contentDescription="意图分析">
+                    <TextView
+                        style="@style/Yanwai.PageTitle"
+                        android:layout_marginBottom="4dp"
+                        android:text="功能" />
+
+                    <LinearLayout
+                        android:id="@+id/entryAnalysis"
+                        style="@style/Yanwai.FeatureCard"
+                        android:background="@drawable/surface_intent"
+                        android:contentDescription="意图分析">
                         <ImageView style="@style/Yanwai.FeatureIcon" android:src="@drawable/feature_intent" />
                         <TextView style="@style/Yanwai.FeatureName" android:text="意图分析" />
                         <ImageView style="@style/Yanwai.FeatureArrow" />
                     </LinearLayout>
-                    <LinearLayout android:id="@+id/entryReply" style="@style/Yanwai.FeatureCard"
-                        android:background="@drawable/surface_reply" android:contentDescription="帮忙回复">
+
+                    <LinearLayout
+                        android:id="@+id/entryReply"
+                        style="@style/Yanwai.FeatureCard"
+                        android:background="@drawable/surface_reply"
+                        android:contentDescription="帮忙回复">
                         <ImageView style="@style/Yanwai.FeatureIcon" android:src="@drawable/feature_reply" />
                         <TextView style="@style/Yanwai.FeatureName" android:text="帮忙回复" />
                         <ImageView style="@style/Yanwai.FeatureArrow" />
                     </LinearLayout>
-                    <LinearLayout android:id="@+id/entryMyVoice" style="@style/Yanwai.FeatureCard"
-                        android:background="@drawable/surface_voice" android:contentDescription="口吻">
+
+                    <LinearLayout
+                        android:id="@+id/entryMyVoice"
+                        style="@style/Yanwai.FeatureCard"
+                        android:background="@drawable/surface_voice"
+                        android:contentDescription="口吻">
                         <ImageView style="@style/Yanwai.FeatureIcon" android:src="@drawable/feature_voice" />
                         <TextView style="@style/Yanwai.FeatureName" android:text="口吻" />
                         <ImageView style="@style/Yanwai.FeatureArrow" />
                     </LinearLayout>
-                    <LinearLayout android:id="@+id/entryMemory" style="@style/Yanwai.FeatureCard"
-                        android:background="@drawable/surface_memory" android:contentDescription="用户档案">
+
+                    <LinearLayout
+                        android:id="@+id/entryMemory"
+                        style="@style/Yanwai.FeatureCard"
+                        android:background="@drawable/surface_memory"
+                        android:contentDescription="用户档案">
                         <ImageView style="@style/Yanwai.FeatureIcon" android:src="@drawable/feature_memory" />
                         <TextView style="@style/Yanwai.FeatureName" android:text="用户档案" />
                         <ImageView style="@style/Yanwai.FeatureArrow" />
                     </LinearLayout>
-                    <LinearLayout android:id="@+id/entryTodo" style="@style/Yanwai.FeatureCard"
-                        android:background="@drawable/surface_todo" android:contentDescription="待办提醒">
+
+                    <LinearLayout
+                        android:id="@+id/entryTodo"
+                        style="@style/Yanwai.FeatureCard"
+                        android:background="@drawable/surface_todo"
+                        android:contentDescription="待办提醒">
                         <ImageView style="@style/Yanwai.FeatureIcon" android:src="@drawable/feature_todo" />
                         <TextView style="@style/Yanwai.FeatureName" android:text="待办提醒" />
-                        <TextView android:id="@+id/todoBadge" style="@style/Yanwai.SpeakerLabel"
-                            android:layout_marginTop="0dp" android:layout_marginEnd="8dp" android:visibility="gone" />
+                        <TextView
+                            android:id="@+id/todoBadge"
+                            style="@style/Yanwai.SpeakerLabel"
+                            android:layout_marginTop="0dp"
+                            android:layout_marginEnd="8dp"
+                            android:visibility="gone" />
                         <ImageView style="@style/Yanwai.FeatureArrow" />
                     </LinearLayout>
-                    <View style="@style/Yanwai.Hairline" android:layout_marginTop="24dp" />
-                    <TextView style="@style/Yanwai.Section" android:layout_marginTop="16dp" android:textSize="18sp" android:text="微信模块" />
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-                        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
-                            <TextView android:id="@+id/textHostBadge" style="@style/Yanwai.Badge" />
-                            <TextView android:id="@+id/textFrameworkStatus" style="@style/Yanwai.Caption" android:layout_marginTop="4dp" />
+
+                    <!-- 微信模块状态卡片 -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:background="@drawable/surface_panel"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="14dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                style="@style/Yanwai.Body"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="微信模块"
+                                android:textColor="@color/text_primary"
+                                android:textSize="15sp" />
+
+                            <TextView
+                                android:id="@+id/textHostBadge"
+                                style="@style/Yanwai.Badge" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/textFrameworkStatus"
+                                style="@style/Yanwai.Caption"
+                                android:layout_width="0dp"
+                                android:layout_weight="1" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/buttonSetupGuide"
+                                style="@style/Yanwai.Button.TonalPill"
+                                android:layout_marginStart="10dp"
+                                android:text="使用指南" />
                         </LinearLayout>
                     </LinearLayout>
-                    <com.google.android.material.button.MaterialButton android:id="@+id/buttonSetupGuide" style="@style/Yanwai.Button.Text" android:layout_width="wrap_content" android:text="使用指南" />
                 </LinearLayout>
 
+                <!-- 意图分析 -->
                 <LinearLayout android:id="@+id/emotionPanel" style="@style/Yanwai.Page">
                     <TextView style="@style/Yanwai.PageTitle" android:text="意图分析" />
                     <include android:id="@+id/intentSettings" layout="@layout/intent_settings" />
                 </LinearLayout>
 
+                <!-- 帮忙回复 -->
                 <LinearLayout android:id="@+id/replyPanel" style="@style/Yanwai.Page">
                     <TextView style="@style/Yanwai.PageTitle" android:text="帮忙回复" />
-                    <TextView style="@style/Yanwai.Body" android:text="在微信聊天中展开「＋」，点「帮忙回复」。" />
-                    <ImageView android:layout_width="144dp" android:layout_height="96dp" android:layout_gravity="center_horizontal" android:src="@drawable/feature_reply" android:importantForAccessibility="no" />
-                    <LinearLayout android:id="@+id/openReplyModel" style="@style/Yanwai.Entry" android:minHeight="64dp" android:background="@drawable/surface_panel" android:foreground="?attr/selectableItemBackground" android:paddingHorizontal="16dp" android:gravity="center_vertical" android:orientation="horizontal">
-                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                            <TextView style="@style/Yanwai.Body" android:textSize="16sp" android:textColor="@color/text_primary" android:fontFamily="sans-serif-medium" android:text="回复模型" />
-                            <TextView android:id="@+id/replySummary" style="@style/Yanwai.Body" android:layout_marginTop="2dp" />
-                        </LinearLayout>
-                        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_chevron" android:importantForAccessibility="no" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/surface_reply"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="12dp">
+
+                        <ImageView
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
+                            android:importantForAccessibility="no"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/feature_reply" />
+
+                        <TextView
+                            style="@style/Yanwai.Body"
+                            android:layout_width="0dp"
+                            android:layout_marginStart="12dp"
+                            android:layout_weight="1"
+                            android:text="在微信聊天中展开「＋」，点「帮忙回复」。"
+                            android:textColor="@color/text_primary" />
                     </LinearLayout>
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp" android:padding="14dp" android:orientation="vertical" android:background="@drawable/surface_panel">
-                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-                            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
-                                <TextView style="@style/Yanwai.Body" android:textSize="16sp" android:fontFamily="sans-serif-medium" android:text="当地天气" />
-                                <TextView android:id="@+id/environmentStatus" style="@style/Yanwai.Caption" android:accessibilityLiveRegion="polite" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/surface_panel"
+                        android:clipToOutline="true"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:id="@+id/openReplyModel"
+                            style="@style/Yanwai.DetailRow"
+                            android:background="?attr/selectableItemBackground">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    style="@style/Yanwai.DetailLabel"
+                                    android:text="回复模型" />
+
+                                <TextView
+                                    android:id="@+id/replySummary"
+                                    style="@style/Yanwai.Caption"
+                                    android:layout_marginTop="2dp" />
                             </LinearLayout>
-                            <com.google.android.material.button.MaterialButton android:id="@+id/environmentAction" style="@style/Yanwai.Button.Text"
-                                android:layout_width="wrap_content" android:text="启用" />
+
+                            <ImageView style="@style/Yanwai.DetailArrow" android:contentDescription="@null" />
                         </LinearLayout>
-                        <TextView style="@style/Yanwai.Caption" android:text="言外在前台用大致位置查询附近天气。城市和天气会随回复请求提供给模型；未授权时只附上手机时间。" />
-                        <TextView android:id="@+id/weatherCredit" style="@style/Yanwai.Caption" android:minHeight="40dp" android:gravity="center_vertical"
-                            android:clickable="true" android:focusable="true" android:textColor="@color/text_primary" android:text="天气数据 · Open-Meteo ↗" />
+
+                        <View
+                            style="@style/Yanwai.Hairline"
+                            android:layout_marginHorizontal="16dp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="12dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical">
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        style="@style/Yanwai.DetailLabel"
+                                        android:text="当地天气" />
+
+                                    <TextView
+                                        android:id="@+id/environmentStatus"
+                                        style="@style/Yanwai.Caption"
+                                        android:layout_marginTop="2dp"
+                                        android:accessibilityLiveRegion="polite" />
+                                </LinearLayout>
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/environmentAction"
+                                    style="@style/Yanwai.Button.TonalPill"
+                                    android:layout_marginStart="8dp"
+                                    android:text="启用" />
+                            </LinearLayout>
+
+                            <TextView
+                                style="@style/Yanwai.Caption"
+                                android:layout_marginTop="8dp"
+                                android:text="言外在前台用大致位置查询附近天气。城市和天气会随回复请求提供给模型；未授权时只附上手机时间。" />
+
+                            <TextView
+                                android:id="@+id/weatherCredit"
+                                style="@style/Yanwai.Caption"
+                                android:layout_width="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:minHeight="36dp"
+                                android:text="天气数据 · Open-Meteo ↗"
+                                android:textColor="@color/brand_primary" />
+                        </LinearLayout>
                     </LinearLayout>
+
                     <include android:id="@+id/roleManager" layout="@layout/role_manager" />
-                    <com.google.android.material.button.MaterialButton android:id="@+id/replyHelp" style="@style/Yanwai.Button.Text" android:text="查看微信使用指南" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/replyHelp"
+                        style="@style/Yanwai.Button.Outline"
+                        android:layout_marginTop="20dp"
+                        android:text="查看微信使用指南" />
                 </LinearLayout>
 
+                <!-- 分析模型 -->
                 <LinearLayout android:id="@+id/analysisModelPanel" style="@style/Yanwai.Page">
                     <TextView style="@style/Yanwai.PageTitle" android:text="分析模型" />
                     <include android:id="@+id/analysisOptions" layout="@layout/analysis_options" />
-                    <LinearLayout android:paddingTop="12dp" android:id="@+id/jevConnection" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="74dp" android:padding="12dp" android:background="@drawable/surface_intent" android:orientation="horizontal" android:gravity="center_vertical">
-                            <TextView android:text="JEV 连接" style="@style/Yanwai.ModelHeading" />
-                            <TextView android:id="@+id/textModelStatus" style="@style/Yanwai.Badge" android:text="先选择渠道，再填写对应的 API Key。" />
+
+                    <LinearLayout
+                        android:id="@+id/jevConnection"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/surface_panel"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                style="@style/Yanwai.ModelHeading"
+                                android:text="JEV 连接" />
+
+                            <TextView
+                                android:id="@+id/textModelStatus"
+                                style="@style/Yanwai.Badge"
+                                android:text="待配置" />
                         </LinearLayout>
-                        <LinearLayout android:id="@+id/jevConfigPanel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-                            <com.google.android.material.textfield.TextInputLayout android:id="@+id/layoutProvider" style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:hint="JEV 渠道">
-                                <com.google.android.material.textfield.MaterialAutoCompleteTextView android:id="@+id/inputProvider" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:inputType="none" android:saveEnabled="false" />
+
+                        <LinearLayout
+                            android:id="@+id/jevConfigPanel"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                            <TextView
+                                style="@style/Yanwai.ConnectionLabel"
+                                android:labelFor="@id/inputProvider"
+                                android:text="JEV 渠道" />
+
+                            <com.google.android.material.textfield.TextInputLayout
+                                android:id="@+id/layoutProvider"
+                                style="@style/Yanwai.TextInputLayout.Dropdown"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                app:hintEnabled="false">
+
+                                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                                    android:id="@+id/inputProvider"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:inputType="none"
+                                    android:minHeight="50dp"
+                                    android:saveEnabled="false"
+                                    android:textColor="@color/text_primary"
+                                    android:textSize="15sp" />
                             </com.google.android.material.textfield.TextInputLayout>
-                            <com.google.android.material.textfield.TextInputLayout android:id="@+id/layoutApiBase" style="@style/Widget.Material3.TextInputLayout.OutlinedBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="API 地址" android:visibility="gone">
-                                <com.google.android.material.textfield.TextInputEditText android:id="@+id/inputApiBase" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:inputType="textUri" android:maxLines="3" android:importantForAutofill="no" android:saveEnabled="false" />
+
+                            <com.google.android.material.textfield.TextInputLayout
+                                android:id="@+id/layoutApiBase"
+                                style="@style/Yanwai.TextInputLayout"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="14dp"
+                                android:hint="API 地址"
+                                android:visibility="gone">
+
+                                <com.google.android.material.textfield.TextInputEditText
+                                    android:id="@+id/inputApiBase"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:importantForAutofill="no"
+                                    android:inputType="textUri"
+                                    android:maxLines="3"
+                                    android:minHeight="50dp"
+                                    android:saveEnabled="false"
+                                    android:textColor="@color/text_primary"
+                                    android:textSize="15sp" />
                             </com.google.android.material.textfield.TextInputLayout>
-                            <com.google.android.material.textfield.TextInputLayout android:id="@+id/layoutApiModel" style="@style/Widget.Material3.TextInputLayout.OutlinedBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="模型 ID（选填）" android:visibility="gone">
-                                <com.google.android.material.textfield.TextInputEditText android:id="@+id/inputApiModel" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:inputType="textVisiblePassword" android:singleLine="true" android:importantForAutofill="no" android:saveEnabled="false" />
+
+                            <com.google.android.material.textfield.TextInputLayout
+                                android:id="@+id/layoutApiModel"
+                                style="@style/Yanwai.TextInputLayout"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="14dp"
+                                android:hint="模型 ID（选填）"
+                                android:visibility="gone">
+
+                                <com.google.android.material.textfield.TextInputEditText
+                                    android:id="@+id/inputApiModel"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:importantForAutofill="no"
+                                    android:inputType="textVisiblePassword"
+                                    android:minHeight="50dp"
+                                    android:saveEnabled="false"
+                                    android:singleLine="true"
+                                    android:textColor="@color/text_primary"
+                                    android:textSize="15sp" />
                             </com.google.android.material.textfield.TextInputLayout>
-                            <com.google.android.material.textfield.TextInputLayout android:id="@+id/layoutApiKey" style="@style/Widget.Material3.TextInputLayout.OutlinedBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="API Key" app:endIconMode="password_toggle">
-                                <com.google.android.material.textfield.TextInputEditText android:id="@+id/inputApiKey" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:inputType="textPassword" android:singleLine="true" android:importantForAutofill="no" android:saveEnabled="false" />
+
+                            <TextView
+                                style="@style/Yanwai.ConnectionLabel"
+                                android:labelFor="@id/inputApiKey"
+                                android:text="API Key" />
+
+                            <com.google.android.material.textfield.TextInputLayout
+                                android:id="@+id/layoutApiKey"
+                                style="@style/Yanwai.TextInputLayout"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                app:endIconMode="password_toggle"
+                                app:hintEnabled="false">
+
+                                <com.google.android.material.textfield.TextInputEditText
+                                    android:id="@+id/inputApiKey"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:hint="请输入你的 API Key"
+                                    android:importantForAutofill="no"
+                                    android:inputType="textPassword"
+                                    android:minHeight="50dp"
+                                    android:saveEnabled="false"
+                                    android:singleLine="true"
+                                    android:textColor="@color/text_primary"
+                                    android:textSize="15sp" />
                             </com.google.android.material.textfield.TextInputLayout>
-                            <com.google.android.material.button.MaterialButton android:id="@+id/buttonProviderHelp" style="@style/Yanwai.Button.Text" android:text="没有 Key？查看获取方法" />
-                            <LinearLayout android:id="@+id/providerHelpPanel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone" android:background="@drawable/status_pill" android:padding="16dp">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/buttonProviderHelp"
+                                style="@style/Yanwai.Button.Text"
+                                android:layout_width="wrap_content"
+                                android:layout_gravity="end"
+                                android:text="没有 Key？查看获取方法" />
+
+                            <LinearLayout
+                                android:id="@+id/providerHelpPanel"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:background="@drawable/surface_tonal"
+                                android:orientation="vertical"
+                                android:padding="14dp"
+                                android:visibility="gone">
+
                                 <TextView android:id="@+id/textProviderGuide" style="@style/Yanwai.Body" />
-                                <com.google.android.material.button.MaterialButton android:id="@+id/buttonGetKey" style="@style/Yanwai.Button.Outline" android:layout_marginTop="12dp" android:text="前往申请 Key ↗" />
-                                <com.google.android.material.button.MaterialButton android:id="@+id/buttonProviderDocs" style="@style/Yanwai.Button.Text" android:text="查看渠道文档 ↗" />
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/buttonGetKey"
+                                    style="@style/Yanwai.Button.Outline"
+                                    android:layout_marginTop="10dp"
+                                    android:text="前往申请 Key ↗" />
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/buttonProviderDocs"
+                                    style="@style/Yanwai.Button.Text"
+                                    android:text="查看渠道文档 ↗" />
                             </LinearLayout>
-                            <com.google.android.material.button.MaterialButton android:id="@+id/buttonTestModel" style="@style/Yanwai.Button" android:layout_marginTop="16dp" android:text="保存并检测连接" />
-                            <com.google.android.material.progressindicator.LinearProgressIndicator android:id="@+id/progressModel" android:layout_width="match_parent" android:layout_height="4dp" android:indeterminate="true" android:visibility="gone" app:trackCornerRadius="2dp" android:contentDescription="正在检测模型连接" />
-                            <TextView android:id="@+id/textTestResult" style="@style/Yanwai.Body" android:layout_marginTop="12dp" android:padding="16dp" android:background="@drawable/status_pill" android:accessibilityLiveRegion="polite" android:visibility="gone" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/buttonTestModel"
+                                style="@style/Yanwai.Button"
+                                android:layout_marginTop="14dp"
+                                android:text="保存并检测连接" />
+
+                            <com.google.android.material.progressindicator.LinearProgressIndicator
+                                android:id="@+id/progressModel"
+                                android:layout_width="match_parent"
+                                android:layout_height="4dp"
+                                android:layout_marginTop="8dp"
+                                android:contentDescription="正在检测模型连接"
+                                android:indeterminate="true"
+                                android:visibility="gone"
+                                app:trackCornerRadius="2dp" />
+
+                            <TextView
+                                android:id="@+id/textTestResult"
+                                style="@style/Yanwai.Body"
+                                android:layout_marginTop="12dp"
+                                android:accessibilityLiveRegion="polite"
+                                android:background="@drawable/status_pill"
+                                android:padding="14dp"
+                                android:visibility="gone" />
                         </LinearLayout>
-                        <TextView style="@style/Yanwai.Caption" android:layout_marginTop="8dp" android:text="检测使用示例消息，可能产生 API 费用。" />
+
+                        <TextView
+                            style="@style/Yanwai.Caption"
+                            android:layout_marginTop="10dp"
+                            android:text="检测使用示例消息，可能产生 API 费用。" />
                     </LinearLayout>
+
                     <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/contextReading" android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:minHeight="56dp" android:saveEnabled="false" android:text="用大语言模型补充解读" />
+                        android:id="@+id/contextReading"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/surface_panel"
+                        android:fontFamily="sans-serif-medium"
+                        android:minHeight="58dp"
+                        android:paddingHorizontal="16dp"
+                        android:saveEnabled="false"
+                        android:text="用大语言模型补充解读" />
+
                     <include android:id="@+id/analysisModelSettings" layout="@layout/analysis_model_settings" />
                 </LinearLayout>
 
+                <!-- 回复模型 -->
                 <LinearLayout android:id="@+id/replyModelPanel" style="@style/Yanwai.Page">
                     <TextView style="@style/Yanwai.PageTitle" android:text="回复模型" />
                     <include android:id="@+id/replySettings" layout="@layout/reply_settings" />
                 </LinearLayout>
 
+                <!-- 模型配置 -->
                 <LinearLayout android:id="@+id/modelSettingsPanel" style="@style/Yanwai.Page">
                     <TextView style="@style/Yanwai.PageTitle" android:text="模型配置" />
-                    <TextView android:id="@+id/openAnalysisModel" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_settings" android:text="分析模型" />
-                    <View style="@style/Yanwai.Hairline" />
-                    <TextView android:id="@+id/openReplyModelShortcut" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_settings" android:text="回复模型" />
+
+                    <TextView
+                        android:id="@+id/openAnalysisModel"
+                        style="@style/Yanwai.MenuRow"
+                        android:layout_marginTop="4dp"
+                        android:drawableStart="@drawable/ic_settings"
+                        android:text="分析模型" />
+
+                    <TextView
+                        android:id="@+id/openReplyModelShortcut"
+                        style="@style/Yanwai.MenuRow"
+                        android:layout_marginTop="10dp"
+                        android:drawableStart="@drawable/ic_settings"
+                        android:text="回复模型" />
                 </LinearLayout>
 
                 <include android:id="@+id/usagePanel" layout="@layout/token_usage_panel" />
 
+                <!-- 更多 -->
                 <LinearLayout android:id="@+id/aboutPanel" style="@style/Yanwai.Page">
-                    <TextView style="@style/Yanwai.PageTitle" android:text="更多" />
+                    <TextView style="@style/Yanwai.PageTitle" android:layout_marginBottom="4dp" android:text="更多" />
+
+                    <TextView style="@style/Yanwai.GroupLabel" android:layout_marginTop="8dp" android:text="配置与数据" />
                     <TextView android:id="@+id/entryDisplay" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_card" android:text="卡片显示" />
-                    <View style="@style/Yanwai.Hairline" />
+                    <TextView android:id="@+id/openModels" style="@style/Yanwai.MenuRow" android:layout_marginTop="8dp" android:drawableStart="@drawable/ic_settings" android:text="模型配置" />
+                    <TextView android:id="@+id/entryUsage" style="@style/Yanwai.MenuRow" android:layout_marginTop="8dp" android:drawableStart="@drawable/ic_usage" android:text="Token 用量" />
+
+                    <TextView style="@style/Yanwai.GroupLabel" android:text="帮助与排查" />
                     <TextView android:id="@+id/entryGuide" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_guide" android:text="使用指南" />
-                    <View style="@style/Yanwai.Hairline" />
-                    <TextView android:id="@+id/openModels" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_settings" android:text="模型配置" />
-                    <View style="@style/Yanwai.Hairline" />
-                    <TextView android:id="@+id/entryUsage" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_usage" android:text="Token 用量" />
-                    <View style="@style/Yanwai.Hairline" />
-                    <TextView android:id="@+id/entryLogs" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_log" android:text="运行日志" />
-                    <View style="@style/Yanwai.Hairline" />
+                    <TextView android:id="@+id/entryLogs" style="@style/Yanwai.MenuRow" android:layout_marginTop="8dp" android:drawableStart="@drawable/ic_log" android:text="运行日志" />
+
+                    <TextView style="@style/Yanwai.GroupLabel" android:text="关于" />
                     <TextView android:id="@+id/entryUpdates" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_updates" android:text="版本与更新" />
-                    <View style="@style/Yanwai.Hairline" />
-                    <TextView android:id="@+id/entryContact" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_contact" android:text="联系作者" />
-                    <View style="@style/Yanwai.Hairline" />
-                    <TextView android:id="@+id/entrySource" style="@style/Yanwai.MenuRow" android:drawableStart="@drawable/ic_source" android:text="开源项目" />
+                    <TextView android:id="@+id/entryContact" style="@style/Yanwai.MenuRow" android:layout_marginTop="8dp" android:drawableStart="@drawable/ic_contact" android:text="联系作者" />
+                    <TextView android:id="@+id/entrySource" style="@style/Yanwai.MenuRow" android:layout_marginTop="8dp" android:drawableStart="@drawable/ic_source" android:text="开源项目" />
                 </LinearLayout>
 
+                <!-- 卡片显示 -->
                 <LinearLayout android:id="@+id/displayPanel" style="@style/Yanwai.Page">
                     <TextView style="@style/Yanwai.PageTitle" android:text="卡片显示" />
-                    <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/showIntent" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:text="显示意图解析" android:saveEnabled="false" />
-                    <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/showConcern" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:text="显示可能在意" android:saveEnabled="false" />
-                    <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/showTone" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:text="显示情绪倾向" android:saveEnabled="false" />
-                    <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/inlineAnalysis" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="60dp" android:text="在对方消息下方显示分析卡片" android:saveEnabled="false" />
-                    <TextView style="@style/Yanwai.Caption" android:text="关闭卡片后，分析结果会在聊天底部短暂提示。长按原消息，选「翻译意图」可再次查看。" />
-                    <TextView android:id="@+id/cardDisplayStatus" style="@style/Yanwai.Caption" android:text="切换立即保存，不重新分析。" android:accessibilityLiveRegion="polite" />
+
+                    <TextView style="@style/Yanwai.GroupLabel" android:layout_marginTop="4dp" android:text="解读内容" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/surface_panel"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="4dp">
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/showIntent"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="56dp"
+                            android:saveEnabled="false"
+                            android:text="显示意图解析" />
+
+                        <View style="@style/Yanwai.Hairline" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/showConcern"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="56dp"
+                            android:saveEnabled="false"
+                            android:text="显示可能在意" />
+
+                        <View style="@style/Yanwai.Hairline" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/showTone"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="56dp"
+                            android:saveEnabled="false"
+                            android:text="显示情绪倾向" />
+                    </LinearLayout>
+
+                    <TextView style="@style/Yanwai.GroupLabel" android:text="展示位置" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/surface_panel"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="16dp"
+                        android:paddingTop="4dp"
+                        android:paddingBottom="14dp">
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/inlineAnalysis"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="56dp"
+                            android:saveEnabled="false"
+                            android:text="在对方消息下方显示分析卡片" />
+
+                        <TextView
+                            style="@style/Yanwai.Caption"
+                            android:layout_marginTop="2dp"
+                            android:text="关闭卡片后，分析结果会在聊天底部短暂提示。长按原消息，选「翻译意图」可再次查看。" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/cardDisplayStatus"
+                        style="@style/Yanwai.Badge"
+                        android:layout_marginTop="14dp"
+                        android:text="切换立即保存，不重新分析。" />
                 </LinearLayout>
 
+                <!-- 使用指南 -->
                 <LinearLayout android:id="@+id/setupGuidePanel" style="@style/Yanwai.Page">
                     <TextView style="@style/Yanwai.PageTitle" android:text="使用指南" />
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:orientation="vertical" android:padding="18dp" android:background="@drawable/surface_intent">
-                        <TextView style="@style/Yanwai.Section" android:layout_marginTop="0dp" android:textSize="19sp" android:text="首次启用" />
-                        <TextView style="@style/Yanwai.Body" android:text="在言外选好功能，配置并检测模型。到 LSPosed 启用言外、勾选微信，再彻底关闭并重新打开微信。" />
+
+                    <LinearLayout style="@style/Yanwai.DetailSection" android:layout_marginTop="4dp">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                            <TextView style="@style/Yanwai.StepBadge" android:text="01" />
+                            <TextView style="@style/Yanwai.Section" android:layout_marginVertical="0dp" android:layout_marginStart="10dp" android:text="首次启用" />
+                        </LinearLayout>
+                        <TextView style="@style/Yanwai.Body" android:layout_marginTop="10dp" android:text="在言外选好功能，配置并检测模型。到 LSPosed 启用言外、勾选微信，再彻底关闭并重新打开微信。" />
                     </LinearLayout>
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:orientation="vertical" android:padding="18dp" android:background="@drawable/surface_reply">
-                        <TextView style="@style/Yanwai.Section" android:layout_marginTop="0dp" android:textSize="19sp" android:text="读懂一条消息" />
-                        <TextView style="@style/Yanwai.Body" android:text="长按对方的消息，选择「翻译意图」。想连续分析时，打开微信「＋」横条左侧的「分析」。每个聊天分别记住开关。" />
+
+                    <LinearLayout style="@style/Yanwai.DetailSection">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                            <TextView style="@style/Yanwai.StepBadge" android:text="02" />
+                            <TextView style="@style/Yanwai.Section" android:layout_marginVertical="0dp" android:layout_marginStart="10dp" android:text="读懂一条消息" />
+                        </LinearLayout>
+                        <TextView style="@style/Yanwai.Body" android:layout_marginTop="10dp" android:text="长按对方的消息，选择「翻译意图」。想连续分析时，打开微信「＋」横条左侧的「分析」。每个聊天分别记住开关。" />
                     </LinearLayout>
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:orientation="vertical" android:padding="18dp" android:background="@drawable/surface_intent">
-                        <TextView style="@style/Yanwai.Section" android:layout_marginTop="0dp" android:textSize="19sp" android:text="拟回复、找话题" />
-                        <TextView style="@style/Yanwai.Body" android:text="展开微信「＋」，点输入框右上方悬浮条里的「帮忙回复」，选择「回复」或「找话题」。生成后，点选想用的一句，复制或填入微信再编辑。也可长按横条左侧「分析」，选择「帮我回 / 上次建议」重开。" />
+
+                    <LinearLayout style="@style/Yanwai.DetailSection">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                            <TextView style="@style/Yanwai.StepBadge" android:text="03" />
+                            <TextView style="@style/Yanwai.Section" android:layout_marginVertical="0dp" android:layout_marginStart="10dp" android:text="拟回复、找话题" />
+                        </LinearLayout>
+                        <TextView style="@style/Yanwai.Body" android:layout_marginTop="10dp" android:text="展开微信「＋」，点输入框右上方悬浮条里的「帮忙回复」，选择「回复」或「找话题」。生成后，点选想用的一句，复制或填入微信再编辑。也可长按横条左侧「分析」，选择「帮我回 / 上次建议」重开。" />
                     </LinearLayout>
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:orientation="vertical" android:padding="18dp" android:background="@drawable/surface_panel">
-                        <TextView style="@style/Yanwai.Section" android:layout_marginTop="0dp" android:textSize="19sp" android:text="参考哪些内容" />
-                        <TextView style="@style/Yanwai.Body" android:text="按实际读到的文字和语音转写生成。语音转写可能联网。私聊可为角色保存经历和偏好，也可单独填写这一次的回复要求。" />
+
+                    <LinearLayout style="@style/Yanwai.DetailSection">
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                            <TextView style="@style/Yanwai.StepBadge" android:text="04" />
+                            <TextView style="@style/Yanwai.Section" android:layout_marginVertical="0dp" android:layout_marginStart="10dp" android:text="参考哪些内容" />
+                        </LinearLayout>
+                        <TextView style="@style/Yanwai.Body" android:layout_marginTop="10dp" android:text="按实际读到的文字和语音转写生成。语音转写可能联网。私聊可为角色保存经历和偏好，也可单独填写这一次的回复要求。" />
                     </LinearLayout>
                 </LinearLayout>
 
+                <!-- 运行日志 -->
                 <LinearLayout android:id="@+id/logsPanel" style="@style/Yanwai.Page">
                     <TextView style="@style/Yanwai.PageTitle" android:text="运行日志" />
                     <TextView style="@style/Yanwai.Body" android:text="遇到问题时，先复现一次，再导出日志。" />
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:gravity="center_vertical">
-                        <com.google.android.material.button.MaterialButton android:id="@+id/buttonExportLog" style="@style/Yanwai.Button" android:layout_width="0dp" android:layout_weight="1.3" android:text="导出日志" />
-                        <com.google.android.material.button.MaterialButton android:id="@+id/buttonRefreshLog" style="@style/Yanwai.Button.Outline" android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="8dp" android:text="刷新" />
-                        <com.google.android.material.button.MaterialButton android:id="@+id/buttonCopyLog" style="@style/Yanwai.Button.Outline" android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="8dp" android:text="复制" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:gravity="center_vertical">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/buttonExportLog"
+                            style="@style/Yanwai.Button"
+                            android:layout_width="0dp"
+                            android:layout_weight="1.3"
+                            android:text="导出日志" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/buttonRefreshLog"
+                            style="@style/Yanwai.Button.Outline"
+                            android:layout_width="0dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:text="刷新" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/buttonCopyLog"
+                            style="@style/Yanwai.Button.Outline"
+                            android:layout_width="0dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:text="复制" />
                     </LinearLayout>
-                    <TextView style="@style/Yanwai.Section" android:text="最近应用记录" android:layout_marginTop="20dp" />
-                    <LinearLayout android:id="@+id/logEntries" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
-                    <com.google.android.material.button.MaterialButton android:id="@+id/buttonDebug" style="@style/Yanwai.Button.Text" android:text="查看详细排查信息" />
-                    <LinearLayout android:id="@+id/debugPanel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
-                        <TextView style="@style/Yanwai.Caption" android:text="桌面页包含本应用日志和微信最近上报的记录。若未收到微信日志，请在微信内长按「分析」或「言外」入口直接导出。" />
-                        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/switchExplore" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:saveEnabled="false" android:text="记录微信适配信息" />
-                        <TextView style="@style/Yanwai.Caption" android:text="排查版本兼容问题时开启，重启微信后生效。" />
-                        <TextView android:id="@+id/textLog" style="@style/Yanwai.Caption" android:textIsSelectable="true" android:fontFamily="monospace" />
+
+                    <TextView style="@style/Yanwai.Section" android:layout_marginTop="20dp" android:text="最近应用记录" />
+
+                    <LinearLayout
+                        android:id="@+id/logEntries"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/surface_panel"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="4dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/buttonDebug"
+                        style="@style/Yanwai.Button.Text"
+                        android:layout_marginTop="12dp"
+                        android:text="查看详细排查信息" />
+
+                    <LinearLayout
+                        android:id="@+id/debugPanel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/surface_panel"
+                        android:orientation="vertical"
+                        android:padding="16dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            style="@style/Yanwai.Caption"
+                            android:text="桌面页包含本应用日志和微信最近上报的记录。若未收到微信日志，请在微信内长按「分析」或「言外」入口直接导出。" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchExplore"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:minHeight="52dp"
+                            android:saveEnabled="false"
+                            android:text="记录微信适配信息" />
+
+                        <TextView
+                            style="@style/Yanwai.Caption"
+                            android:text="排查版本兼容问题时开启，重启微信后生效。" />
+
+                        <TextView
+                            android:id="@+id/textLog"
+                            style="@style/Yanwai.Caption"
+                            android:layout_marginTop="12dp"
+                            android:background="@drawable/surface_tonal"
+                            android:fontFamily="monospace"
+                            android:padding="12dp"
+                            android:textIsSelectable="true" />
                     </LinearLayout>
                 </LinearLayout>
 
+                <!-- 版本与更新 -->
                 <LinearLayout android:id="@+id/updatesPanel" style="@style/Yanwai.Page">
                     <TextView style="@style/Yanwai.PageTitle" android:text="版本与更新" />
-                    <TextView android:id="@+id/textUpdateStatus" style="@style/Yanwai.Body" android:background="@drawable/surface_reply" android:padding="20dp" android:accessibilityLiveRegion="polite" />
-                    <com.google.android.material.button.MaterialButton android:id="@+id/buttonCheckUpdate" style="@style/Yanwai.Button" android:layout_marginTop="16dp" android:text="检查更新" />
-                    <com.google.android.material.button.MaterialButton android:id="@+id/buttonReleasePage" style="@style/Yanwai.Button.Text" android:text="GitHub 发布页 ↗" />
+
+                    <TextView
+                        android:id="@+id/textUpdateStatus"
+                        style="@style/Yanwai.Body"
+                        android:accessibilityLiveRegion="polite"
+                        android:background="@drawable/status_pill"
+                        android:padding="18dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/buttonCheckUpdate"
+                        style="@style/Yanwai.Button"
+                        android:layout_marginTop="16dp"
+                        android:text="检查更新" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/buttonReleasePage"
+                        style="@style/Yanwai.Button.Outline"
+                        android:layout_marginTop="10dp"
+                        android:text="GitHub 发布页 ↗" />
                 </LinearLayout>
 
+                <!-- 联系作者 -->
                 <LinearLayout android:id="@+id/contactPanel" style="@style/Yanwai.Page">
                     <TextView style="@style/Yanwai.PageTitle" android:text="联系作者" />
                     <TextView style="@style/Yanwai.Body" android:text="使用反馈或交流建议，可以添加作者微信。" />
-                    <ImageView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:adjustViewBounds="true" android:maxHeight="280dp" android:scaleType="fitCenter" android:src="@drawable/author_wechat_qr" android:contentDescription="作者微信二维码，微信号 YIRC99" />
-                    <TextView style="@style/Yanwai.Body" android:layout_marginTop="12dp" android:gravity="center" android:text="作者微信：YIRC99" android:textColor="@color/text_primary" android:fontFamily="sans-serif-medium" android:textIsSelectable="true" />
-                    <com.google.android.material.button.MaterialButton android:id="@+id/buttonCopyAuthor" style="@style/Yanwai.Button.Outline" android:layout_width="wrap_content" android:layout_gravity="center_horizontal" android:text="复制作者微信号" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:background="@drawable/surface_panel"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:padding="20dp">
+
+                        <ImageView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:adjustViewBounds="true"
+                            android:contentDescription="作者微信二维码，微信号 YIRC99"
+                            android:maxHeight="260dp"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/author_wechat_qr" />
+
+                        <TextView
+                            style="@style/Yanwai.Body"
+                            android:layout_marginTop="14dp"
+                            android:fontFamily="sans-serif-medium"
+                            android:gravity="center"
+                            android:text="作者微信：YIRC99"
+                            android:textColor="@color/text_primary"
+                            android:textIsSelectable="true"
+                            android:textSize="15sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/buttonCopyAuthor"
+                            style="@style/Yanwai.Button.TonalPill"
+                            android:layout_marginTop="12dp"
+                            android:minHeight="42dp"
+                            android:paddingHorizontal="20dp"
+                            android:text="复制作者微信号" />
+                    </LinearLayout>
                 </LinearLayout>
 
+                <!-- 开源项目 -->
                 <LinearLayout android:id="@+id/sourcePanel" style="@style/Yanwai.Page">
                     <TextView style="@style/Yanwai.PageTitle" android:text="开源项目" />
-                    <LinearLayout style="@style/Yanwai.DetailSection" android:background="@drawable/surface_panel">
+
+                    <LinearLayout style="@style/Yanwai.DetailSection" android:layout_marginTop="4dp">
                         <TextView style="@style/Yanwai.DetailHeading" android:text="言外" />
-                        <TextView style="@style/Yanwai.Body" android:text="应用免费开源，模型费用由所选服务商收取。" />
-                        <com.google.android.material.button.MaterialButton android:id="@+id/buttonOpenSource" style="@style/Yanwai.Button.Outline" android:layout_marginTop="12dp" android:text="查看项目源码 ↗" />
+                        <TextView style="@style/Yanwai.Body" android:layout_marginTop="4dp" android:text="应用免费开源，模型费用由所选服务商收取。" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/buttonOpenSource"
+                            style="@style/Yanwai.Button.Outline"
+                            android:layout_marginTop="14dp"
+                            android:text="查看项目源码 ↗" />
                     </LinearLayout>
+
                     <LinearLayout style="@style/Yanwai.DetailSection" android:background="@drawable/surface_reply">
                         <TextView style="@style/Yanwai.DetailHeading" android:text="狗头军师" />
-                        <TextView style="@style/Yanwai.Body" android:text="回复功能使用 goutoujunshi 的流程和知识资料，按角色选择合适的沟通建议。" />
+                        <TextView style="@style/Yanwai.Body" android:layout_marginTop="4dp" android:text="回复功能使用 goutoujunshi 的流程和知识资料，按角色选择合适的沟通建议。" />
                         <TextView style="@style/Yanwai.Caption" android:layout_marginTop="8dp" android:text="MIT License · Copyright (c) 2026 powerycy" />
-                        <com.google.android.material.button.MaterialButton android:id="@+id/knowledgeSource" style="@style/Yanwai.Button.Outline" android:layout_marginTop="12dp" android:text="查看原项目 ↗" />
-                        <com.google.android.material.button.MaterialButton android:id="@+id/knowledgeLicense" style="@style/Yanwai.Button.Text" android:text="查看开源许可" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/knowledgeSource"
+                            style="@style/Yanwai.Button.Outline"
+                            android:layout_marginTop="14dp"
+                            app:backgroundTint="@color/panel_surface"
+                            android:text="查看原项目 ↗" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/knowledgeLicense"
+                            style="@style/Yanwai.Button.Text"
+                            android:layout_marginTop="4dp"
+                            android:text="查看开源许可" />
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
         </FrameLayout>
     </androidx.core.widget.NestedScrollView>
-    <com.google.android.material.bottomnavigation.BottomNavigationView android:id="@+id/navigation" android:saveEnabled="false" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="80dp" android:background="@color/panel_surface" app:itemIconSize="24dp" app:itemPaddingTop="12dp" app:itemPaddingBottom="12dp" app:itemTextAppearanceActive="@style/Yanwai.NavigationLabel" app:itemTextAppearanceInactive="@style/Yanwai.NavigationLabel" app:itemActiveIndicatorStyle="@style/Yanwai.NavigationIndicator" app:menu="@menu/settings_navigation" app:labelVisibilityMode="labeled" app:itemIconTint="@color/navigation_item" app:itemTextColor="@color/navigation_item" app:itemHorizontalTranslationEnabled="false" />
+
+    <View
+        android:id="@+id/navigationDivider"
+        style="@style/Yanwai.Hairline"
+        android:background="@color/outline_subtle" />
+
+    <com.google.android.material.bottomnavigation.BottomNavigationView
+        android:id="@+id/navigation"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/panel_surface"
+        android:minHeight="64dp"
+        android:saveEnabled="false"
+        app:elevation="0dp"
+        app:itemActiveIndicatorStyle="@style/Yanwai.NavigationIndicator"
+        app:itemHorizontalTranslationEnabled="false"
+        app:itemIconSize="22dp"
+        app:itemIconTint="@color/navigation_item"
+        app:itemPaddingBottom="8dp"
+        app:itemPaddingTop="8dp"
+        app:itemTextAppearanceActive="@style/Yanwai.NavigationLabel"
+        app:itemTextAppearanceInactive="@style/Yanwai.NavigationLabel"
+        app:itemTextColor="@color/navigation_item"
+        app:labelVisibilityMode="labeled"
+        app:menu="@menu/settings_navigation" />
 </LinearLayout>

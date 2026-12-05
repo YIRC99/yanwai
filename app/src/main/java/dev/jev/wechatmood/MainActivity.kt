@@ -81,8 +81,16 @@ class MainActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        listOf(binding.entryAnalysis, binding.entryReply, binding.entryMyVoice, binding.entryMemory, binding.entryTodo)
+        listOf(binding.entryAnalysis, binding.entryReply, binding.entryMyVoice, binding.entryMemory, binding.entryTodo,
+            binding.entryDisplay, binding.openModels, binding.entryUsage, binding.entryGuide, binding.entryLogs,
+            binding.entryUpdates, binding.entryContact, binding.entrySource,
+            binding.openAnalysisModel, binding.openReplyModelShortcut)
             .forEach { it.clipToOutline = true }
+        binding.pageScroll.setOnScrollChangeListener(
+            androidx.core.widget.NestedScrollView.OnScrollChangeListener { _, _, scrollY, _, _ ->
+                updateSubpageToolbarTitle(scrollY)
+            }
+        )
         environmentUi = dev.jev.wechatmood.ui.ReplyEnvironmentUi(this, binding, uiScope)
         usageUi = dev.jev.wechatmood.ui.TokenUsageUi(binding.usagePanel, uiScope, savedInstanceState)
         binding.toolbar.title = getString(R.string.app_title_version, BuildConfig.VERSION_NAME)
@@ -577,6 +585,7 @@ class MainActivity : AppCompatActivity() {
         val atRoot = pageStack.size == 1
         backToHome.isEnabled = !atRoot || id == R.id.aboutPanel
         binding.navigation.visibility = if (atRoot) View.VISIBLE else View.GONE
+        binding.navigationDivider.visibility = if (atRoot) View.VISIBLE else View.GONE
         binding.toolbarMark.visibility = if (atRoot) View.VISIBLE else View.GONE
         binding.toolbar.title = if (atRoot) getString(R.string.app_title_version, BuildConfig.VERSION_NAME) else ""
         binding.toolbar.navigationIcon = if (atRoot) null else androidx.core.content.ContextCompat.getDrawable(this, R.drawable.ic_back)
@@ -587,8 +596,37 @@ class MainActivity : AppCompatActivity() {
             R.id.logsPanel -> refreshLogs()
         }
         binding.pageScroll.post {
-            if (currentPage == id) binding.pageScroll.scrollTo(0, pagePositions[id] ?: 0)
+            if (currentPage == id) {
+                val targetY = pagePositions[id] ?: 0
+                binding.pageScroll.scrollTo(0, targetY)
+                updateSubpageToolbarTitle(targetY)
+            }
         }
+    }
+
+    private fun updateSubpageToolbarTitle(scrollY: Int) {
+        if (pageStack.size == 1) return
+        val threshold = (38 * resources.displayMetrics.density).toInt()
+        val desired = if (scrollY > threshold) pageTitleFor(currentPage) else ""
+        if (binding.toolbar.title?.toString().orEmpty() != desired) {
+            binding.toolbar.title = desired
+        }
+    }
+
+    private fun pageTitleFor(id: Int): String = when (id) {
+        R.id.emotionPanel -> "意图分析"
+        R.id.replyPanel -> "帮忙回复"
+        R.id.analysisModelPanel -> "分析模型"
+        R.id.replyModelPanel -> "回复模型"
+        R.id.modelSettingsPanel -> "模型配置"
+        R.id.usagePanel -> "Token 用量"
+        R.id.displayPanel -> "卡片显示"
+        R.id.setupGuidePanel -> "使用指南"
+        R.id.logsPanel -> "运行日志"
+        R.id.updatesPanel -> "版本与更新"
+        R.id.contactPanel -> "联系作者"
+        R.id.sourcePanel -> "开源项目"
+        else -> ""
     }
 
     private fun bindDisplaySettings() {

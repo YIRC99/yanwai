@@ -158,7 +158,11 @@ class PendingMessagesDialog : DialogFragment(), SharedPreferences.OnSharedPrefer
 
     override fun onStart() {
         super.onStart()
-        (dialog as? androidx.appcompat.app.AlertDialog)?.listView?.setItemsCanFocus(true)
+        (dialog as? androidx.appcompat.app.AlertDialog)?.listView?.apply {
+            setItemsCanFocus(true)
+            divider = null
+            dividerHeight = 0
+        }
         MemoryStorage.prefs(requireContext()).registerOnSharedPreferenceChangeListener(this)
         load()
     }

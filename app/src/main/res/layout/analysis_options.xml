@@ -1,18 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/surface_panel"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        style="@style/Yanwai.ConnectionLabel"
+        android:layout_marginTop="0dp"
+        android:labelFor="@id/analysisChoice"
+        android:text="使用哪个模型" />
+
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/analysisChoiceLayout"
-        style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
-        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"
-        android:hint="使用哪个模型">
+        style="@style/Yanwai.TextInputLayout.Dropdown"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:hintEnabled="false">
+
         <com.google.android.material.textfield.MaterialAutoCompleteTextView
-            android:id="@+id/analysisChoice" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="56dp" android:inputType="none" android:saveEnabled="false" />
+            android:id="@+id/analysisChoice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="none"
+            android:minHeight="50dp"
+            android:saveEnabled="false"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp" />
     </com.google.android.material.textfield.TextInputLayout>
-    <TextView android:id="@+id/modelHint" style="@style/Yanwai.Body" android:layout_marginTop="8dp" />
-    <com.google.android.material.button.MaterialButton android:id="@+id/configureReply" style="@style/Yanwai.Button.Outline"
-        android:text="编辑回复模型" android:layout_marginTop="12dp" android:visibility="gone" />
-    <TextView android:id="@+id/intentStatus" style="@style/Yanwai.Caption"
-        android:accessibilityLiveRegion="polite" android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/modelHint"
+        style="@style/Yanwai.Caption"
+        android:layout_marginTop="8dp" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/configureReply"
+        style="@style/Yanwai.Button.Outline"
+        android:layout_marginTop="12dp"
+        android:text="编辑回复模型"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/intentStatus"
+        style="@style/Yanwai.Caption"
+        android:layout_marginTop="8dp"
+        android:accessibilityLiveRegion="polite"
+        android:visibility="gone" />
 </LinearLayout>

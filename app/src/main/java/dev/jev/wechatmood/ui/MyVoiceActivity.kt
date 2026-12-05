@@ -22,6 +22,7 @@ import dev.jev.wechatmood.core.MyVoiceTasks
 import dev.jev.wechatmood.core.ReplyEnvironment
 import dev.jev.wechatmood.R
 import dev.jev.wechatmood.databinding.ActivityMyVoiceBinding
+import dev.jev.wechatmood.databinding.VoiceLessonRowBinding
 import dev.jev.wechatmood.reply.*
 import kotlinx.coroutines.*
 
@@ -112,6 +113,11 @@ class MyVoiceActivity : AppCompatActivity() {
             ui.styleEditor.setSelection(saved.getInt("cursorStart").coerceIn(0, end), saved.getInt("cursorEnd").coerceIn(0, end))
         }
         ui.edit.setOnClickListener { openEditor(currentText()) }
+        ui.cancelEdit.setOnClickListener {
+            edits.remove(key)
+            draftOrigins.remove(key)
+            closeEditor()
+        }
         ui.save.setOnClickListener { act {
             val text = ui.styleEditor.text.toString().trim()
             require(text.isNotEmpty()) { "请填写口吻说明" }
@@ -130,14 +136,23 @@ class MyVoiceActivity : AppCompatActivity() {
             override fun getItem(position: Int) = lessons[position]
             override fun getItemId(position: Int) = position.toLong()
             override fun getView(position: Int, recycled: View?, parent: android.view.ViewGroup): View {
-                val row = recycled ?: layoutInflater.inflate(android.R.layout.simple_list_item_2, parent, false)
+                val row = recycled?.let(VoiceLessonRowBinding::bind)
+                    ?: VoiceLessonRowBinding.inflate(layoutInflater, parent, false)
+                row.card.clipToOutline = true
                 val entry = getItem(position)
-                val status = when { entry.pending -> "待完成"; entry.error.isNotEmpty() -> "失败"; else -> "已完成" }
-                row.findViewById<android.widget.TextView>(android.R.id.text1).text = dates.format(Date(entry.created)) + " · " + status
-                row.findViewById<android.widget.TextView>(android.R.id.text2).text = if (entry.autoUntil > 0)
+                val (status, fg, bg) = when {
+                    entry.pending -> Triple("待完成", R.color.status_warning, R.color.status_warning_bg)
+                    entry.error.isNotEmpty() -> Triple("失败", R.color.status_error, R.color.status_error_bg)
+                    else -> Triple("已完成", R.color.status_success, R.color.status_success_bg)
+                }
+                row.statusBadge.text = status
+                row.statusBadge.setTextColor(getColor(fg))
+                row.statusBadge.backgroundTintList = getColorStateList(bg)
+                row.time.text = dates.format(Date(entry.created))
+                row.detail.text = if (entry.autoUntil > 0)
                     "自动 · 80 条本人发言 · " + entry.model
                 else "手动 · 实读 " + entry.count + " / " + entry.limit + " 条 · " + entry.model
-                return row
+                return row.root
             }
         }
         ui.history.setOnItemClickListener { _, _, position, _ ->
@@ -196,7 +211,7 @@ class MyVoiceActivity : AppCompatActivity() {
             state.putInt("cursorEnd", ui.styleEditor.selectionEnd)
         }
         state.putInt("tab", tab)
-        state.putString("incoming", ui.incoming.text.toString())
+        state.putString("incoming", ui.incoming.text?.toString().orEmpty())
         edits[key]?.let { state.putString("edit", it) }
         super.onSaveInstanceState(state)
     }
@@ -234,7 +249,7 @@ class MyVoiceActivity : AppCompatActivity() {
         ui.example.text = ""
         ui.example.isVisible = false
         ui.previewChoices.removeAllViews()
-        ui.preview.isEnabled = key.isNotBlank() && ui.incoming.text.isNotBlank() && currentText().isNotBlank()
+        ui.preview.isEnabled = key.isNotBlank() && !ui.incoming.text.isNullOrBlank() && currentText().isNotBlank()
     }
 
     private fun render() {
@@ -257,7 +272,9 @@ class MyVoiceActivity : AppCompatActivity() {
         leaveEditor.isEnabled = editing
         ui.accounts.isVisible = keys.size > 1 && !editing
         ui.more.isVisible = key.isNotEmpty() && !editing
-        ui.tabs.isVisible = !editing && key.isNotEmpty()
+        val showTabs = !editing && key.isNotEmpty()
+        ui.tabs.isVisible = showTabs
+        ui.tabsDivider.isVisible = showTabs
         ui.editor.isVisible = editing
         ui.overview.isVisible = !editing && (key.isEmpty() || tab == 0)
         ui.trial.isVisible = !editing && key.isNotEmpty() && tab == 2
@@ -269,30 +286,34 @@ class MyVoiceActivity : AppCompatActivity() {
         }
         ui.status.isVisible = key.isEmpty()
         ui.status.text = "在微信私聊中使用随聊天积累或帮忙回复后，可为该账号编辑通用口吻。"
+        ui.styleCard.isVisible = key.isNotBlank()
         val label = when {
             edits.containsKey(key) -> "编辑中的口吻"
             voice.draft.isNotBlank() -> "待采用的口吻"
             voice.active.isNotBlank() -> "生效口吻"
             else -> "尚未生成口吻"
         }
-        ui.words.isVisible = voice.phrases.isNotEmpty()
-        ui.wordsTitle.isVisible = voice.phrases.isNotEmpty()
+        val hasWords = voice.phrases.isNotEmpty()
+        ui.wordsCard.isVisible = hasWords
+        ui.words.isVisible = hasWords
+        ui.wordsTitle.isVisible = hasWords
         ui.fixedStyle.isVisible = voice.explicitStyle.isNotEmpty() && voice.explicitStyle != voice.active
         ui.fixedStyle.text = "手动指定（优先使用）\n" + voice.explicitStyle
         ui.words.text = voice.vocabulary()
         ui.styleTitle.text = label
         ui.styleTitle.isVisible = key.isNotBlank()
-        ui.currentStyle.text = text
+        ui.currentStyle.text = text.ifBlank { "还没有通用口吻，点下方「编辑口吻」可直接填写。" }
         ui.edit.isVisible = key.isNotBlank()
-        ui.trialLabel.text = "试回使用：" + label
-        ui.preview.isEnabled = previewJob?.isActive != true && text.isNotBlank() && ui.incoming.text.isNotBlank()
+        ui.trialLabel.text = "试回使用：$label"
+        ui.preview.isEnabled = previewJob?.isActive != true && text.isNotBlank() && !ui.incoming.text.isNullOrBlank()
     }
+
     private fun preview() = act {
         val style = currentText().trim()
         val account = key
         val config = MyVoiceTasks.settings(this)
         check(config.isConfigured) { "请先配置回复模型" }
-        val message = ui.incoming.text.toString().trim()
+        val message = ui.incoming.text?.toString()?.trim().orEmpty()
         val prompt = shown.writingStyle(style)
         require(message.isNotEmpty() && style.isNotEmpty()) { "请填写来信并准备口吻" }
         hideKeyboard()
@@ -309,7 +330,7 @@ class MyVoiceActivity : AppCompatActivity() {
                 if (key == account && shown.writingStyle(currentText().trim()) == prompt) showPreview(reply)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { if (key == account) ui.example.text = e.message ?: "试回失败" }
-            finally { if (isActive) ui.preview.isEnabled = currentText().isNotBlank() && ui.incoming.text.isNotBlank() }
+            finally { if (isActive) ui.preview.isEnabled = currentText().isNotBlank() && !ui.incoming.text.isNullOrBlank() }
         }
     }
 
@@ -323,19 +344,19 @@ class MyVoiceActivity : AppCompatActivity() {
             list.addView(TextView(this).apply {
                 text = "回复 ${index + 1} · ${bubbles.size} 条"
                 setTextColor(getColor(R.color.text_secondary))
-                textSize = 13f
-                setPadding(0, dp(14), 0, dp(4))
+                textSize = 12f
+                setPadding(dp(2), dp(14), 0, dp(6))
             })
             for (bubble in bubbles) {
                 val message = TextView(this).apply {
                     text = bubble
-                    textSize = 16f
+                    textSize = 15f
                     setTextColor(getColor(R.color.text_primary))
-                    setBackgroundResource(R.drawable.surface_panel)
-                    setPadding(dp(12), dp(8), dp(12), dp(8))
+                    setBackgroundResource(R.drawable.pending_bubble_own)
+                    setPadding(dp(14), dp(10), dp(14), dp(10))
                     setTextIsSelectable(true)
                 }
-                list.addView(message, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) })
+                list.addView(message, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
             }
         }
     }

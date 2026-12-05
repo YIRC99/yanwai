@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Yanwai.DetailRow" parent="Yanwai.Entry">
-        <item name="android:minHeight">64dp</item>
+        <item name="android:minHeight">62dp</item>
         <item name="android:orientation">horizontal</item>
         <item name="android:gravity">center_vertical</item>
         <item name="android:paddingHorizontal">16dp</item>
         <item name="android:paddingVertical">12dp</item>
     </style>
     <style name="Yanwai.DetailLabel" parent="Yanwai.Body">
-        <item name="android:textSize">17sp</item>
+        <item name="android:textSize">15sp</item>
         <item name="android:textColor">@color/text_primary</item>
         <item name="android:fontFamily">sans-serif-medium</item>
     </style>
@@ -17,25 +17,28 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:orientation">vertical</item>
         <item name="android:padding">16dp</item>
-        <item name="android:layout_marginTop">16dp</item>
-        <item name="android:background">@drawable/status_pill</item>
+        <item name="android:layout_marginTop">12dp</item>
+        <item name="android:background">@drawable/surface_panel</item>
     </style>
     <style name="Yanwai.DetailHeading" parent="Yanwai.Section">
         <item name="android:layout_marginTop">0dp</item>
         <item name="android:layout_marginBottom">4dp</item>
+        <item name="android:textSize">17sp</item>
         <item name="android:fontFamily">serif</item>
         <item name="android:textStyle">bold</item>
     </style>
     <style name="Yanwai.DetailArrow" parent="">
-        <item name="android:layout_width">22dp</item>
-        <item name="android:layout_height">22dp</item>
+        <item name="android:layout_width">18dp</item>
+        <item name="android:layout_height">18dp</item>
         <item name="android:layout_marginStart">8dp</item>
         <item name="android:src">@drawable/ic_chevron</item>
+        <item name="android:tint">@color/text_secondary</item>
+        <item name="android:alpha">0.75</item>
         <item name="android:importantForAccessibility">no</item>
     </style>
     <style name="Yanwai.ConnectionLabel" parent="Yanwai.DetailLabel">
-        <item name="android:layout_marginTop">20dp</item>
+        <item name="android:layout_marginTop">16dp</item>
         <item name="android:layout_marginBottom">6dp</item>
-        <item name="android:textSize">15sp</item>
+        <item name="android:textSize">14sp</item>
     </style>
 </resources>

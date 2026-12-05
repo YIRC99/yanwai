@@ -46,7 +46,10 @@ internal class UsageVisuals(private val view: TokenUsagePanelBinding, private va
             for (i in 0 until view.bars.childCount) {
                 view.bars.getChildAt(i).apply {
                     isSelected = i == index
-                    setBackgroundColor(ctx.getColor(if (isSelected) R.color.status_neutral_bg else R.color.panel_surface))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(10).toFloat()
+                        setColor(ctx.getColor(if (isSelected) R.color.surface_container_low else R.color.panel_surface))
+                    }
                 }
             }
             view.pointDetail.text = describe(point)
@@ -170,21 +173,22 @@ private class BarGlyph(context: Context, private val point: UsagePoint, private 
         super.onDraw(canvas)
         val bottom = height - 3 * density
         val plot = bottom - 6 * density
-        paint.color = context.getColor(R.color.outline_subtle)
+        paint.color = context.getColor(R.color.outline_soft)
         for (i in 0..2) {
             val y = bottom - i * plot / 2
             canvas.drawLine(0f, y, width.toFloat(), y, paint)
         }
         if (max <= 0L) return
         val bar = minOf(width * .21f, 12 * density)
-        val gap = bar * .15f
+        val gap = bar * .18f
         val start = (width - (3 * bar + 2 * gap)) / 2
+        val radius = 3f * density
         listOf(point.input, point.output, point.cached).forEachIndexed { index, n ->
             if (n != null && n > 0) {
                 val left = start + index * (bar + gap)
-                val h = (plot * (n.toDouble() / max)).toFloat().coerceAtLeast(1f)
+                val h = (plot * (n.toDouble() / max)).toFloat().coerceAtLeast(2f * density)
                 paint.color = colors[index]
-                canvas.drawRoundRect(left, bottom - h, left + bar, bottom, density, density, paint)
+                canvas.drawRoundRect(left, bottom - h, left + bar, bottom, radius, radius, paint)
             }
         }
     }

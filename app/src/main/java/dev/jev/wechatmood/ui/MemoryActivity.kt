@@ -1,6 +1,7 @@
 package dev.jev.wechatmood.ui
 
 import android.content.SharedPreferences
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.text.InputFilter
 import android.view.View
@@ -8,7 +9,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.BaseAdapter
-import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
@@ -19,6 +20,9 @@ import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import dev.jev.wechatmood.R
 import dev.jev.wechatmood.databinding.ActivityMemoryBinding
 import dev.jev.wechatmood.databinding.ConversationLearningHeaderBinding
 import dev.jev.wechatmood.databinding.ConversationLearningRowBinding
@@ -38,8 +42,9 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
     companion object {
         const val SHOW_PROFILE = "show_contact_profile"
     }
-    private val showProfile by lazy { intent.getBooleanExtra(SHOW_PROFILE, false) }
-    private val track by lazy { if (showProfile) LearningTrack.PROFILE else LearningTrack.STYLE }
+    private val initialProfile by lazy { intent.getBooleanExtra(SHOW_PROFILE, false) }
+    private var showProfile = false
+    private val track get() = if (showProfile) LearningTrack.PROFILE else LearningTrack.STYLE
     private lateinit var ui: ActivityMemoryBinding
     private lateinit var header: ConversationLearningHeaderBinding
     private var allContacts = emptyList<MemoryStorage.Contact>()
@@ -55,10 +60,15 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
     private var contactQuery = ""
     private var factQuery = ""
     private var syncingSearch = false
+    private var syncingTrackToggle = false
     private var refresh: Job? = null
     private val dates = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
     private val leaveContact = object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() { selected = null; render() }
+        override fun handleOnBackPressed() {
+            selected = null
+            showProfile = initialProfile
+            render()
+        }
     }
     private val rows = object : BaseAdapter() {
         override fun getCount() = if (current == null) contacts.size else facts.size
@@ -67,10 +77,15 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val row = convertView?.let(ConversationLearningRowBinding::bind)
                 ?: ConversationLearningRowBinding.inflate(layoutInflater, parent, false)
+            row.card.clipToOutline = true
             row.initial.isVisible = current == null
             if (current == null) {
+                row.topicBadge.isVisible = false
                 val person = contacts[position]
                 row.initial.text = person.label.take(person.label.offsetByCodePoints(0, 1))
+                val warm = position % 2 == 1
+                row.initial.backgroundTintList = ColorStateList.valueOf(getColor(if (warm) R.color.reply_surface else R.color.intent_surface))
+                row.initial.setTextColor(getColor(if (warm) R.color.reply_ink else R.color.brand_primary))
                 row.label.text = person.label
                 val progress = person.status.ifBlank {
                     when {
@@ -85,8 +100,10 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
                 row.subtitle.text = "${if (person.group) "群聊" else "私聊"} · 账号 ${person.account} · $progress"
             } else {
                 val fact = facts[position]
+                row.topicBadge.isVisible = fact.topic.isNotBlank()
+                row.topicBadge.text = fact.topic
                 row.label.text = fact.text
-                row.subtitle.text = fact.topic + " · " + dates.format(Date(fact.time)) + if (fact.manual) " · 已纠正" else ""
+                row.subtitle.text = dates.format(Date(fact.time)) + if (fact.manual) " · 已纠正" else ""
             }
             return row.root
         }
@@ -103,6 +120,7 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             WindowInsetsCompat.CONSUMED
         }
         selected = state?.getString("contact")
+        showProfile = state?.getBoolean("show_profile", initialProfile) ?: initialProfile
         onBackPressedDispatcher.addCallback(this, leaveContact)
         ui.back.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
         header = ConversationLearningHeaderBinding.inflate(layoutInflater, ui.list, false)
@@ -123,19 +141,22 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
                 true
             } else false
         }
+        header.trackToggle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (syncingTrackToggle || !isChecked) return@addOnButtonCheckedListener
+            val wantProfile = checkedId == R.id.trackProfile
+            if (wantProfile != showProfile) {
+                hideKeyboard()
+                showProfile = wantProfile
+                render()
+            }
+        }
         header.enabledSwitch.setOnClickListener {
             val enable = !MemoryStorage.enabled(this)
             header.enabledSwitch.isChecked = !enable
-            MaterialAlertDialogBuilder(this)
-                .setTitle(if (enable) "开启随聊天积累？" else "关闭随聊天积累？")
-                .setMessage(if (enable) "开启后，在微信私聊或群聊页面看到的新消息会按「用户档案」和「口吻」分别计数整理。"
-                    else "待整理消息将清除，已有口吻和档案仍保留。")
-                .setNegativeButton("取消", null).setPositiveButton(if (enable) "开启" else "关闭积累") { _, _ ->
-                    change {
-                        MemoryStorage.enable(this, enable)
-                        dev.jev.wechatmood.core.SettingsProvider.save(this) {}
-                    }
-                }.show()
+            confirmGlobalAccumulation(enable)
+        }
+        header.enableGlobalCapture.setOnClickListener {
+            confirmGlobalAccumulation(true)
         }
         ui.list.setOnItemClickListener { _, _, index, _ ->
             val position = index - ui.list.headerViewsCount
@@ -168,6 +189,19 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
         header.editOwnStyle.setOnClickListener(editOwn)
         header.ownStyle.setOnClickListener(editOwn)
         header.deleteOwnStyle.setOnClickListener { current?.let { deleteStyle(it) } }
+    }
+
+    private fun confirmGlobalAccumulation(enable: Boolean) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(if (enable) "开启随聊天积累？" else "关闭随聊天积累？")
+            .setMessage(if (enable) "开启后，在微信私聊或群聊页面看到的新消息会按「用户档案」和「口吻」分别计数整理。"
+                else "待整理消息将清除，已有口吻和档案仍保留。")
+            .setNegativeButton("取消", null).setPositiveButton(if (enable) "开启" else "关闭积累") { _, _ ->
+                change {
+                    MemoryStorage.enable(this, enable)
+                    dev.jev.wechatmood.core.SettingsProvider.save(this) {}
+                }
+            }.show()
     }
 
     private var draggingThreshold = false
@@ -235,6 +269,7 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
     override fun onSaveInstanceState(state: Bundle) {
         super.onSaveInstanceState(state)
         state.putString("contact", selected)
+        state.putBoolean("show_profile", showProfile)
     }
     override fun onSharedPreferenceChanged(prefs: SharedPreferences, key: String?) = render()
 
@@ -282,7 +317,10 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             allContacts = withContext(Dispatchers.IO) { MemoryStorage.contacts(this@MemoryActivity, track) }
             val contact = allContacts.find { it.key == selected }
             current = contact
-            if (contact == null) selected = null
+            if (contact == null) {
+                selected = null
+                showProfile = initialProfile
+            }
             leaveContact.isEnabled = contact != null
             ui.title.text = contact?.label ?: if (showProfile) "用户档案" else "口吻"
             ui.rename.isVisible = contact != null || !showProfile
@@ -302,15 +340,25 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             header.profile.isVisible = contact != null
             header.styles.isVisible = !showProfile
             header.settings.isVisible = contact == null
+            header.thresholdLabel.text = if (showProfile) "档案积累" else "口吻积累"
             val enabled = MemoryStorage.enabled(this@MemoryActivity)
             header.enabledSwitch.isChecked = enabled
             val threshold = ContactLearning.threshold(this@MemoryActivity, track)
-            if (!draggingThreshold) header.thresholdSlider.value = threshold.toFloat()
+            if (!draggingThreshold) {
+                header.thresholdSlider.value = threshold.toFloat()
+                header.thresholdValue.text = "$threshold 条"
+            }
             if (contact != null) {
+                syncingTrackToggle = true
+                header.trackToggle.check(if (showProfile) R.id.trackProfile else R.id.trackStyle)
+                syncingTrackToggle = false
                 header.account.text = "${if (contact.group) "群聊" else "私聊"} · 微信账号 ${contact.account}"
                 header.contactCapture.isChecked = enabled && contact.captureEnabled
                 header.contactCapture.isEnabled = enabled
-                header.captureStatus.isVisible = !enabled || !contact.captureEnabled
+                val showCaptureHint = !enabled || !contact.captureEnabled
+                header.captureHintRow.isVisible = showCaptureHint
+                header.captureStatus.isVisible = showCaptureHint
+                header.enableGlobalCapture.isVisible = !enabled
                 header.captureStatus.text = when {
                     !enabled -> "随聊天积累已关闭"
                     !contact.captureEnabled -> "此会话记录已关闭"
@@ -378,27 +426,52 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
             }.setNegativeButton("关闭", null).show()
     }
 
-    private fun editStyle(contact: MemoryStorage.Contact) {
+    private fun buildOutlinedInput(value: String, hintText: String, limit: Int, multiLine: Boolean): Pair<FrameLayout, TextInputEditText> {
         val dp = resources.displayMetrics.density
         val padH = (20 * dp).toInt()
-        val padV = (12 * dp).toInt()
-        val input = EditText(this).apply {
-            filters = arrayOf(InputFilter.LengthFilter(600))
-            minLines = 3
-            maxLines = 8
-            isSingleLine = false
-            hint = "写下你在这段聊天里的句长、标点习惯、常用词或语气"
-            setText(contact.ownStyle)
+        val padTop = (12 * dp).toInt()
+        val layout = TextInputLayout(this, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
+            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+            setBoxCornerRadii(12 * dp, 12 * dp, 12 * dp, 12 * dp)
+            boxBackgroundColor = getColor(R.color.panel_surface)
+            setBoxStrokeColorStateList(getColorStateList(R.color.input_box_stroke))
+            isHintEnabled = false
+        }
+        val input = TextInputEditText(layout.context).apply {
+            filters = arrayOf(InputFilter.LengthFilter(limit))
+            hint = hintText
+            textSize = 15f
+            setTextColor(getColor(R.color.text_primary))
+            if (multiLine) {
+                minLines = 3
+                maxLines = 8
+                isSingleLine = false
+                gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            } else {
+                isSingleLine = true
+            }
+            setText(value)
             setSelection(length())
         }
-        val box = android.widget.FrameLayout(this).apply {
-            setPadding(padH, padV, padH, 0)
-            addView(input)
+        layout.addView(input, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val box = FrameLayout(this).apply {
+            setPadding(padH, padTop, padH, 0)
+            addView(layout, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
+        return box to input
+    }
+
+    private fun editStyle(contact: MemoryStorage.Contact) {
+        val (box, input) = buildOutlinedInput(
+            value = contact.ownStyle,
+            hintText = "写下你在这段聊天里的句长、标点习惯、常用词或语气",
+            limit = 600,
+            multiLine = true,
+        )
         MaterialAlertDialogBuilder(this).setTitle("编辑我的表达").setView(box)
             .setNegativeButton("取消", null)
             .setPositiveButton("保存") { _, _ ->
-                val next = input.text.toString().trim().takeIf { it.isNotEmpty() }
+                val next = input.text?.toString()?.trim().orEmpty().takeIf { it.isNotEmpty() }
                 change { MemoryStorage.updateStyle(this, contact.key, next) }
             }.show()
     }
@@ -413,13 +486,15 @@ class MemoryActivity : AppCompatActivity(), SharedPreferences.OnSharedPreference
     }
 
     private fun edit(title: String, value: String, limit: Int, save: (String) -> Unit) {
-        val input = EditText(this).apply {
-            filters = arrayOf(InputFilter.LengthFilter(limit))
-            setText(value); setSelection(length())
-        }
-        MaterialAlertDialogBuilder(this).setTitle(title).setView(input)
+        val (box, input) = buildOutlinedInput(
+            value = value,
+            hintText = title,
+            limit = limit,
+            multiLine = false,
+        )
+        MaterialAlertDialogBuilder(this).setTitle(title).setView(box)
             .setNegativeButton("取消", null).setPositiveButton("保存") { _, _ ->
-                input.text.toString().trim().takeIf { it.isNotEmpty() }?.let(save)
+                input.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let(save)
             }.show()
     }
 }

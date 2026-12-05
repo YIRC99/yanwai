@@ -1,14 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="brand_primary">#235A49</color>
+    <color name="brand_primary_soft">#2E6E5A</color>
     <color name="usage_output">#94612C</color>
     <color name="usage_cache">#496E9B</color>
     <color name="brand_on_primary">#FFFFFC</color>
+
     <color name="page_background">#FAFAF6</color>
     <color name="panel_surface">#FFFFFC</color>
+    <color name="surface_container_lowest">#FFFFFC</color>
+    <color name="surface_container_low">#F5F5EF</color>
+    <color name="surface_container">#EFEFE8</color>
+    <color name="surface_container_high">#FFFFFC</color>
+    <color name="surface_container_highest">#E6EAE2</color>
+
     <color name="text_primary">#202C28</color>
     <color name="text_secondary">#54615A</color>
-    <color name="outline_subtle">#D8DED5</color>
+    <color name="outline_subtle">#DCE2D9</color>
+    <color name="outline_soft">#E9EEE6</color>
+    <color name="control_outline">#778379</color>
+    <color name="switch_track_unchecked">#DCE2D9</color>
+
     <color name="status_neutral">#526058</color>
     <color name="status_neutral_bg">#ECF0EA</color>
     <color name="status_success">#256647</color>
@@ -19,8 +31,16 @@
     <color name="status_error_bg">#F8E6E5</color>
     <color name="status_info">#31625F</color>
     <color name="status_info_bg">#E1EFEB</color>
-    <color name="intent_surface">#DFEDE5</color>
-    <color name="reply_surface">#F0ECD9</color>
+
+    <color name="intent_surface">#E4EFE8</color>
+    <color name="intent_border">#CFE0D5</color>
+    <color name="reply_surface">#F2EFE1</color>
+    <color name="reply_border">#E3DEC8</color>
     <color name="reply_ink">#62603A</color>
-    <color name="control_outline">#778379</color>
+    <color name="voice_surface">#E3EFEF</color>
+    <color name="voice_border">#CEE0E0</color>
+    <color name="memory_surface">#F3EBE4</color>
+    <color name="memory_border">#E4D7CC</color>
+    <color name="todo_surface">#E8EFF2</color>
+    <color name="todo_border">#D3E0E6</color>
 </resources>

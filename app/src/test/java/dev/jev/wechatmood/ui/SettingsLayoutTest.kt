@@ -149,4 +149,42 @@ class SettingsLayoutTest {
             assertEquals(1, elements("activity_main").count { it.getAttribute("android:id") == "@+id/$id" })
         }
     }
+
+    @Test fun themeOverridesMaterial3SurfaceContainersAndDialogTheme() {
+        val items = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            .parse(File("src/main/res/values/themes.xml"))
+            .getElementsByTagName("item")
+        val names = (0 until items.length).map { (items.item(it) as Element).getAttribute("name") }.toSet()
+        listOf(
+            "colorSurfaceContainerLow",
+            "colorSurfaceContainer",
+            "colorSurfaceContainerHigh",
+            "materialAlertDialogTheme",
+            "materialSwitchStyle",
+            "sliderStyle",
+        ).forEach { attr ->
+            assertTrue("Missing botanical theme override for $attr", attr in names)
+        }
+    }
+
+    @Test fun contactDetailAndTodoProvideQuickSwitchingAndFilteringControls() {
+        val memoryHeader = elements("conversation_learning_header")
+            .associateBy { it.getAttribute("android:id").substringAfterLast("/") }
+        listOf("trackToggle", "trackStyle", "trackProfile", "enableGlobalCapture").forEach { id ->
+            assertTrue("Missing contact detail control $id", memoryHeader.containsKey(id))
+        }
+        val todoHeader = elements("todo_header")
+            .associateBy { it.getAttribute("android:id").substringAfterLast("/") }
+        listOf("filterGroup", "filterAll", "filterPending", "filterScheduled", "filterDismissed").forEach { id ->
+            assertTrue("Missing todo filter control $id", todoHeader.containsKey(id))
+        }
+        val editorNodes = elements("activity_reply_role_editor")
+            .associateBy { it.getAttribute("android:id").substringAfterLast("/") }
+        val scroll = editorNodes.getValue("editorScroll")
+        var parent = editorNodes.getValue("back").parentNode
+        while (parent != null) {
+            assertNotSame("Back button must remain anchored outside editorScroll", scroll, parent)
+            parent = parent.parentNode
+        }
+    }
 }
