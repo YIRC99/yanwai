@@ -44,7 +44,7 @@ data class ReplyAmbient(val city: String = "", val locatedAt: Long = 0, val weat
     }
 
     fun toEvidence(now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): JSONObject {
-        val local = now.atZone(zone)
+        val local = now.atZone(zone).truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
         val valid = fresh(now.toEpochMilli())
         return JSONObject().put("local_time", local.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
             .put("timezone", zone.id).put("weekday", local.format(DateTimeFormatter.ofPattern("EEEE", Locale.CHINA)))

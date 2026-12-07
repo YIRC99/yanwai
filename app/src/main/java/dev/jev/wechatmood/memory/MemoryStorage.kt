@@ -153,14 +153,24 @@ object MemoryStorage {
         val args = requireNotNull(extras)
         val talker = args.getString("talker")
         val row = row(ctx, key(uid, account, talker)) ?: return Bundle()
-        val relevant = MemoryTurn.relevant(book(row).facts.values, args.getString("search").orEmpty().take(4096), args.getLong("at"))
-        val samples = row.optJSONArray("ownSamples")?.let { arr ->
-            (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }
-        }.orEmpty()
+        val at = args.getLong("at")
+        val includeStyle = args.getBoolean("includeStyle", true)
+        val allEligible = book(row).facts.values.filter { it.time <= at }
+        val selected = if (allEligible.size <= MemoryTurn.STABLE_FACT_LIMIT) {
+            allEligible.sortedWith(compareBy({ it.speaker }, { it.topic.trim().lowercase() }, { it.messageId }))
+        } else {
+            MemoryTurn.relevant(allEligible, args.getString("search").orEmpty().take(4096), at)
+                .sortedWith(compareBy({ it.speaker }, { it.topic.trim().lowercase() }, { it.messageId }))
+        }
+        val samples = if (includeStyle) {
+            row.optJSONArray("ownSamples")?.let { arr ->
+                (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }
+            }.orEmpty()
+        } else emptyList()
         return Bundle().apply {
             putBoolean("enabled", true)
-            putString("facts", JSONArray(relevant.map { it.json() }).toString())
-            putString("ownStyle", row.optString("ownStyle"))
+            putString("facts", JSONArray(selected.map { it.json() }).toString())
+            putString("ownStyle", if (includeStyle) row.optString("ownStyle") else "")
             putStringArrayList("ownSamples", ArrayList(samples))
         }
     }
@@ -177,15 +187,16 @@ class HostMemory private constructor(val turn: MemoryTurn) {
                 MemoryMessage(it.messageId, it.createdAt, it.speaker, it.text)
             } + if (input.quoted == null && (input.voice == null || input.voiceState == dev.jev.wechatmood.voice.VoiceState.READY)) listOf(
                 MemoryMessage(input.messageId, input.createdAt, input.speaker, input.text)) else emptyList()
-            return open(host ?: return null, input.accountScope, input.talker, sources)
+            return open(host ?: return null, input.accountScope, input.talker, sources, includeStyle = false)
         }
         fun reply(ctx: Context, account: String?, page: ReplyContext): HostMemory? = open(ctx, account, page.talker,
             page.messages.filter {
                 (it.voice == null || it.voiceState == dev.jev.wechatmood.voice.VoiceState.READY) && !it.text.startsWith("【引用")
             }.map {
                 MemoryMessage(it.id, it.time, it.speaker, it.text)
-            })
-        private fun open(ctx: Context, account: String?, talker: String, messages: List<MemoryMessage>): HostMemory? {
+            }, includeStyle = true)
+        private fun open(ctx: Context, account: String?, talker: String, messages: List<MemoryMessage>,
+            includeStyle: Boolean): HostMemory? {
             val isGroup = talker.endsWith("@chatroom")
             if (!isGroup && ReplyContactKey.of(account, talker) == null) return null
             if (isGroup && (account == null || !account.matches(Regex("[a-f0-9]{64}")))) return null
@@ -198,11 +209,13 @@ class HostMemory private constructor(val turn: MemoryTurn) {
                     putString("talker", talker)
                     putString("search", MemoryTurn.searchText(sources))
                     putLong("at", sources.maxOf { it.time })
+                    putBoolean("includeStyle", includeStyle)
                 })
                 if (data?.getBoolean("enabled") != true) return null
                 val facts = JSONArray(data.getString("facts")).objects().map(MemoryFact::read)
-                val ownSamples = data.getStringArrayList("ownSamples").orEmpty()
-                HostMemory(MemoryTurn(facts, emptyList(), ownStyle = data.getString("ownStyle").orEmpty(),
+                val ownSamples = if (includeStyle) data.getStringArrayList("ownSamples").orEmpty() else emptyList()
+                HostMemory(MemoryTurn(facts, emptyList(),
+                    ownStyle = if (includeStyle) data.getString("ownStyle").orEmpty() else "",
                     ownSamples = ownSamples))
             }.onFailure { MoodLog.w("MEMORY_READ_FAILED " + it.javaClass.simpleName) }.getOrNull()
         }

@@ -177,7 +177,7 @@ class ConversationMemoryTest {
         assertNull(ReplyContactKey.of(null, "friend"))
     }
 
-    @Test fun decorateInjectsOwnStyleAndRealSamplesIntoSystemPrompt() {
+    @Test fun decorateInjectsOwnStyleAndRealSamplesIntoUserPrefixWithoutMutatingSystemPrompt() {
         val turn = MemoryTurn(
             known = listOf(fact),
             examined = emptyList(),
@@ -186,11 +186,15 @@ class ConversationMemoryTest {
         )
         val config = ReplySettings.fromInput("https://example.com", "test", "model")
         val payload = ReplyProtocol.payload(config, ReplyContext("friend", listOf(ReplyMessage(1, "对方", 1000, "吃了吗"))), "", "", "")
+        val originalSystem = payload.getJSONArray("messages").getJSONObject(0).getString("content")
         turn.decorate(payload)
         val system = payload.getJSONArray("messages").getJSONObject(0).getString("content")
-        assertTrue(system.contains("每条 5-12 字"))
-        assertTrue(system.contains("与通用口吻冲突时一律以此为准"))
-        assertTrue(system.contains("确实 这玩意挺离谱的"))
+        val user = JSONObject(payload.getJSONArray("messages").getJSONObject(1).getString("content"))
+        assertEquals(originalSystem, system)
+        assertTrue(system.contains("与通用口吻冲突时一律以专属口吻为准"))
+        val style = user.getJSONObject("conversation_style")
+        assertTrue(style.getString("my_style").contains("每条 5-12 字"))
+        assertTrue(style.getJSONArray("my_samples").toString().contains("确实 这玩意挺离谱的"))
         assertTrue(MemoryTurn.isGoodStyleSample("确实 这玩意挺离谱的"))
         assertFalse(MemoryTurn.isGoodStyleSample("哈哈哈哈"))
         assertFalse(MemoryTurn.isGoodStyleSample("我的手机号是13812345678"))

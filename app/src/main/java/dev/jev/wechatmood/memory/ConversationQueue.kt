@@ -151,12 +151,16 @@ internal data class ConversationQueue(val cursor: Long = 0, val pending: List<Co
             supplement = late, receipts = updated)
     }
 
-    fun flush() = copy(flushUntil = cursor, retryAt = 0)
+    fun flush() = copy(flushUntil = cursor, failures = 0, retryAt = 0)
+
+    val paused: Boolean get() = failures >= MAX_AUTO_FAILURES
 
     fun hasWork(threshold: Int = MIN_THRESHOLD) = pending.size >= threshold || (flushUntil > 0 &&
         (pending.firstOrNull()?.sent?.id?.let { it <= flushUntil } == true || supplement.isNotEmpty()))
 
-    fun ready(now: Long, threshold: Int = MIN_THRESHOLD) = now >= retryAt && hasWork(threshold)
+    fun hasAutoWork(threshold: Int = MIN_THRESHOLD) = !paused && hasWork(threshold)
+
+    fun ready(now: Long, threshold: Int = MIN_THRESHOLD) = !paused && now >= retryAt && hasWork(threshold)
 
     fun started(threshold: Int = MIN_THRESHOLD) = copy(flushUntil = if (flushUntil > 0) flushUntil else pending.getOrNull(threshold - 1)?.sent?.id ?: 0,
         status = "正在整理")
@@ -195,7 +199,12 @@ internal data class ConversationQueue(val cursor: Long = 0, val pending: List<Co
     }
 
     fun failed(now: Long, reason: String): ConversationQueue {
-        val attempts = (failures + 1).coerceAtMost(7)
+        val attempts = (failures + 1).coerceAtMost(MAX_AUTO_FAILURES)
+        if (attempts >= MAX_AUTO_FAILURES) {
+            val pausedReason = if (reason.contains("已暂停自动重试")) reason
+            else "${reason.ifBlank { "整理失败" }}（已暂停自动重试，请点立即整理）"
+            return copy(failures = attempts, retryAt = Long.MAX_VALUE, status = pausedReason)
+        }
         val delay = (60_000L shl (attempts - 1)).coerceAtMost(3_600_000L)
         return copy(failures = attempts, retryAt = now + delay, status = reason)
     }
@@ -228,6 +237,7 @@ internal data class ConversationQueue(val cursor: Long = 0, val pending: List<Co
         const val MIN_THRESHOLD = 20
         const val MAX_THRESHOLD = 200
         const val THRESHOLD_STEP = 10
+        const val MAX_AUTO_FAILURES = 4
         private fun readReceipts(row: JSONObject): Map<Long, Long> {
             val result = mutableMapOf<Long, Long>()
             val data = row.optJSONArray("receipts")

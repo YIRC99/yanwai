@@ -74,6 +74,7 @@ class VoiceEvidenceTest {
         assertTrue(instruction(page).contains("30 个字"))
         val personalized = page.copy(personalStyle = "谈到安排时通常先给理由，再说明时间")
         assertFalse(instruction(personalized).contains("30 个字"))
-        assertEquals(personalized.personalStyle, ReplyProtocol.evidence(personalized, "", "").getString("personal_style"))
+        assertTrue(instruction(personalized).contains(personalized.personalStyle))
+        assertFalse(ReplyProtocol.evidence(personalized, "", "").has("personal_style"))
     }
 }

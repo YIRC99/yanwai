@@ -18,27 +18,90 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
     .connectTimeout(15, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS)
     .readTimeout(90, TimeUnit.SECONDS).callTimeout(120, TimeUnit.SECONDS).build(),
     private val memory: dev.jev.wechatmood.memory.MemoryTurn? = null,
-    private val recordUsage: (String, TokenUsage) -> Unit = UsageScope.app("模型检测").recorder()) {
+    private val recordUsage: (String, TokenUsage) -> Unit = UsageScope.app("模型检测").recorder(),
+    private val sessionCache: ReplyConversationCache? = null) {
     suspend fun generate(settings: ReplySettings, context: ReplyContext, draft: String, direction: String,
         knowledge: String, previous: String = "", focusMessageId: Long? = null,
         relationship: ReplyRelationship = ReplyRelationship.UNSPECIFIED, customRelationship: String = "",
         onPartial: ((String) -> Unit)? = null): ReplySuggestion {
         check(settings.isConfigured) { "请先在言外的「回复建议」中保存地址、API Key 和模型名" }
+        val cache = sessionCache
+        val key = cache?.keyFor(settings, "reply", context, relationship, customRelationship, memory)
+        val continuation = if (cache != null && key != null) {
+            cache.tryContinuation(key, settings, context, stream = true, maxTokens = 1200, buildFollowUp = { added ->
+                ReplyProtocol.followUpUserContent(added, context, draft, direction, knowledge, focusMessageId)
+            })
+        } else null
+        if (continuation != null && cache != null && key != null) {
+            try {
+                var assistantContent = ""
+                val result = request(settings, continuation.payload, { body ->
+                    val parsed = ReplyProtocol.parse(body)
+                    assistantContent = runCatching { ReplyProtocol.responseObject(body).toString() }.getOrDefault("")
+                    parsed
+                }, onPartial = onPartial, decorateMemory = false)
+                cache.recordContinuation(key, continuation, assistantContent)
+                return result
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                cache.invalidate(key)
+            }
+        }
         val payload = ReplyProtocol.payload(settings, context, draft, direction, knowledge, previous, focusMessageId,
             relationship, customRelationship, stream = true)
-        return request(settings, payload, ReplyProtocol::parse, onPartial)
+        var assistantContent = ""
+        val result = request(settings, payload, { body ->
+            val parsed = ReplyProtocol.parse(body)
+            assistantContent = runCatching { ReplyProtocol.responseObject(body).toString() }.getOrDefault("")
+            parsed
+        }, onPartial = onPartial)
+        if (cache != null && key != null) cache.recordInitial(key, payload, context, assistantContent)
+        return result
     }
 
     suspend fun findTopics(settings: ReplySettings, context: ReplyContext, draft: String, notes: String,
         knowledge: String, relationship: ReplyRelationship, time: TopicTimeContext,
         previous: List<TopicSuggestion> = emptyList(), customRelationship: String = ""): List<TopicSuggestion> {
         check(settings.isConfigured) { "请先配置回复模型" }
-        return request(settings, TopicProtocol.payload(settings, context, draft, notes, knowledge, relationship, time, previous, customRelationship), TopicProtocol::parse)
+        val cache = sessionCache
+        val key = cache?.keyFor(settings, "topics", context, relationship, customRelationship, memory)
+        val continuation = if (cache != null && key != null) {
+            cache.tryContinuation(key, settings, context, stream = false, maxTokens = 1400, buildFollowUp = { added ->
+                TopicProtocol.followUpUserContent(added, context, draft, notes, knowledge, time)
+            })
+        } else null
+        if (continuation != null && cache != null && key != null) {
+            try {
+                var assistantContent = ""
+                val result = request(settings, continuation.payload, { body ->
+                    val parsed = TopicProtocol.parse(body)
+                    assistantContent = runCatching { ReplyProtocol.responseObject(body).toString() }.getOrDefault("")
+                    parsed
+                }, decorateMemory = false)
+                cache.recordContinuation(key, continuation, assistantContent)
+                return result
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                cache.invalidate(key)
+            }
+        }
+        val payload = TopicProtocol.payload(settings, context, draft, notes, knowledge, relationship, time, previous, customRelationship)
+        var assistantContent = ""
+        val result = request(settings, payload, { body ->
+            val parsed = TopicProtocol.parse(body)
+            assistantContent = runCatching { ReplyProtocol.responseObject(body).toString() }.getOrDefault("")
+            parsed
+        })
+        if (cache != null && key != null) cache.recordInitial(key, payload, context, assistantContent)
+        return result
     }
 
     internal suspend fun <T> request(settings: ReplySettings, payload: JSONObject, parse: (String) -> T,
-        onPartial: ((String) -> Unit)? = null, onImagesSkipped: (() -> Unit)? = null): T {
-        memory?.decorate(payload)
+        onPartial: ((String) -> Unit)? = null, onImagesSkipped: (() -> Unit)? = null,
+        retryOnTruncated: Boolean = true, decorateMemory: Boolean = true): T {
+        if (decorateMemory) memory?.decorate(payload)
         var current = if (payload.optBoolean("stream")) JSONObject(payload.toString())
             .put("stream_options", JSONObject().put("include_usage", true)) else payload
         var raisedOutputLimit = false
@@ -50,7 +113,7 @@ class ReplyHttpClient(private val client: Call.Factory = HttpClients.shared.newB
                     failure.rejectsStreamOptions && current.has("stream_options") -> {
                         current = JSONObject(current.toString()).apply { remove("stream_options") }
                     }
-                    failure.kind == ReplyFailureKind.TRUNCATED && !raisedOutputLimit -> {
+                    failure.kind == ReplyFailureKind.TRUNCATED && retryOnTruncated && !raisedOutputLimit -> {
                         raisedOutputLimit = true
                         current = JSONObject(current.toString()).put("max_tokens", maxOf(2400, current.optInt("max_tokens") * 2))
                     }

@@ -108,7 +108,10 @@ class ReplyProtocolTest {
         assertEquals("好", examples.getJSONObject(1).getJSONArray("my_bubbles").getString(0))
         assertFalse(examples.toString().contains("引用里的"))
         assertFalse(examples.toString().contains("模型写的"))
-        assertEquals("喜欢短句", input.getString("personal_style"))
+        // Personal style is sent once in system prompt to avoid duplicate input tokens in user JSON.
+        assertFalse(input.has("personal_style"))
+        assertTrue(ReplyProtocol.payload(settings, page, "", "", "")
+            .getJSONArray("messages").getJSONObject(0).getString("content").contains("喜欢短句"))
     }
 
     @Test fun `http carries selected relationship and returns individual messages`() = runBlocking {
@@ -122,7 +125,7 @@ class ReplyProtocolTest {
             val input = JSONObject(messages.getJSONObject(1).getString("content"))
             assertEquals("younger_sibling", input.getJSONObject("relationship").getString("id"))
             assertEquals("弟弟妹妹", input.getJSONObject("relationship").getString("label"))
-            assertTrue(messages.getJSONObject(0).getString("content").contains(ReplyRelationship.YOUNGER_SIBLING.guidance))
+            assertEquals(ReplyRelationship.YOUNGER_SIBLING.guidance, input.getJSONObject("relationship").getString("guidance"))
         }
     }
 
@@ -146,8 +149,10 @@ class ReplyProtocolTest {
         val styled = context.copy(personalStyle = "句末不加句号，常说确实")
         val payload = ReplyProtocol.payload(settings, styled, "", "", "可选话术参考")
         val system = payload.getJSONArray("messages").getJSONObject(0).getString("content")
+        val user = JSONObject(payload.getJSONArray("messages").getJSONObject(1).getString("content"))
         assertTrue(system.contains("句末不加句号，常说确实"))
-        assertTrue(system.contains("可选沟通思路参考"))
+        assertFalse(user.has("personal_style"))
+        assertEquals("可选话术参考", user.getString("reference_knowledge"))
         assertEquals(0.7, payload.getDouble("temperature"), 0.001)
     }
 

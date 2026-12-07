@@ -13,6 +13,7 @@ object SignalAnalyzer {
     private class Stage(@Volatile var text: String) {
         @Volatile var emotion: Mood? = null
     }
+    internal val sessions = AnalysisSessionStore()
     private val stages = ConcurrentHashMap<String, Stage>()
     private val queue = AnalysisQueue(scope, ModulePrefs::canAnalyze, { input ->
         ModulePrefs.requestReload()
@@ -33,9 +34,9 @@ object SignalAnalyzer {
     fun partialMood(key: String): Mood? = stages[key]?.emotion
     fun reconcile(visibleKeys: Set<String>, talker: String?) =
         if (talker == null) queue.cancelAll() else queue.reconcile(visibleKeys, talker)
-    fun cancelConversation(talker: String) = queue.cancelConversation(talker)
+    fun cancelConversation(talker: String) { queue.cancelConversation(talker); sessions.invalidateConversation(talker) }
     fun cancelAll() = queue.cancelAll()
-    fun resetSettings() { queue.resetSettings(); stages.clear() }
+    fun resetSettings() { queue.resetSettings(); stages.clear(); sessions.clear() }
 
     fun submit(input: AnalysisInput, stillVisible: () -> Boolean = { true }): String? {
         if (!ModulePrefs.canAnalyze(input)) return null
@@ -83,13 +84,20 @@ object SignalAnalyzer {
             val usage = dev.jev.wechatmood.usage.UsageScope.host(input.accountScope.takeIf { verifiedAccount },
                 prepared.talker, "意图分析").recorder()
             val jev = JevHttpClient(recordUsage = usage)
-            val interpreter = dev.jev.wechatmood.reply.ReplyHttpClient(memory = turn, recordUsage = usage)
+            val interpreter = dev.jev.wechatmood.reply.ReplyHttpClient(recordUsage = usage)
+            val isLlmEmotion = snapshot.emotion.source == EmotionSource.LLM
+            val route = if (isLlmEmotion) "llm_emotion" else "intent"
+            val systemPrompt = if (isLlmEmotion) LlmEmotionProtocol.SYSTEM_PROMPT else IntentProtocol.SYSTEM_PROMPT
             val mood = AnalysisRouter.analyze(prepared, snapshot,
                 { payload ->
                     payload.optJSONObject("state")?.let { turn?.addContext(it) }
                     jev.exchangeSuspending(payload, settings)
                 },
-                { config, payload -> interpreter.request(config, payload, parse = { it }) }, ::active,
+                { config, _ ->
+                    exchangeWithSession(prepared, config, route, systemPrompt, turn) { cfg, payload ->
+                        interpreter.request(cfg, payload, parse = { it }, decorateMemory = false)
+                    }
+                }, ::active,
                 { emotion ->
                     stage.text = emotion.detail.substringAfter('\n') + "\n智能分析中…"
                     stage.emotion = emotion.copy(detail = emotion.detail + "\n智能分析中…")
@@ -116,6 +124,37 @@ object SignalAnalyzer {
             throw IllegalStateException(if (input.voice != null) "语音转写过长或分析返回不完整，本次不显示判断" else "模型返回不完整，本次不显示判断")
         } finally {
             stages.remove(input.key, stage)
+        }
+    }
+
+    internal suspend fun exchangeWithSession(
+        input: AnalysisInput,
+        config: dev.jev.wechatmood.reply.ReplySettings,
+        route: String,
+        systemPrompt: String,
+        memory: dev.jev.wechatmood.memory.MemoryTurn?,
+        send: suspend (dev.jev.wechatmood.reply.ReplySettings, org.json.JSONObject) -> String,
+    ): String {
+        val key = sessions.keyFor(config, route, input, memory)
+        val firstAttempt = sessions.prepare(key, input, config, systemPrompt, memory)
+        fun validate(body: String) {
+            if (route == "llm_emotion") LlmEmotionProtocol.parse(body) else IntentProtocol.parse(body)
+        }
+        return try {
+            val body = send(config, firstAttempt.payload)
+            validate(body)
+            sessions.commit(firstAttempt, body)
+            body
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!firstAttempt.isContinuation) throw e
+            sessions.invalidate(key)
+            val fallback = sessions.prepare(key, input, config, systemPrompt, memory, allowContinuation = false)
+            val body = send(config, fallback.payload)
+            validate(body)
+            sessions.commit(fallback, body)
+            body
         }
     }
 

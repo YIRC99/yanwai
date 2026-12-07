@@ -19,13 +19,19 @@ internal data class ContactModelRequest(val batch: ContactBatch, val messages: L
             track: LearningTrack? = null,
             imageLoader: (String) -> String? = { null }): ContactModelRequest {
             val known = if (track == LearningTrack.STYLE) emptyList() else {
-                val relevant = MemoryTurn.relevant(facts, candidates.messages())
-                val ordered = (relevant + facts.sortedByDescending { it.time }).distinctBy { it.key }
-                var left = 2000
-                ordered.filter { fact ->
-                    val size = fact.json().toString().length
+                val chosen = if (facts.size <= MemoryTurn.STABLE_FACT_LIMIT) {
+                    facts
+                } else {
+                    val relevant = MemoryTurn.relevant(facts, candidates.messages())
+                    (relevant + facts.sortedByDescending { it.time }).distinctBy { it.key }.take(MemoryTurn.STABLE_FACT_LIMIT)
+                }
+                val stable = chosen.sortedWith(compareBy({ it.speaker }, { it.topic.trim().lowercase() }, { it.messageId }))
+                var left = 2400
+                stable.filter { fact ->
+                    // Compact wire format drops raw quote, so estimate by topic + text + metadata.
+                    val size = fact.topic.length + fact.text.length + 48
                     if (size > left) false else { left -= size; true }
-                }.take(12)
+                }
             }
             val images = mutableMapOf<String, String?>()
             fun load(token: String): String? {

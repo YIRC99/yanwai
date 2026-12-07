@@ -58,8 +58,9 @@ class MyVoiceTest {
     @Test fun replyUsesSavedStyleAndLearningRequestContainsOnlyChosenWords() {
         val config = ReplySettings.fromInput("https://example.com", "key", "model")
         val page = ReplyContext("contact", listOf(ReplyMessage(1, "对方", 0, "周五去吗")))
-        val input = ReplyProtocol.evidence(page.copy(personalStyle = "习惯用短句"), "", "")
-        assertEquals("习惯用短句", input.getString("personal_style"))
+        val payload = ReplyProtocol.payload(config, page.copy(personalStyle = "习惯用短句"), "", "", "")
+        assertTrue(payload.getJSONArray("messages").getJSONObject(0).getString("content").contains("习惯用短句"))
+        assertFalse(org.json.JSONObject(payload.getJSONArray("messages").getJSONObject(1).getString("content")).has("personal_style"))
         assertFalse(ReplyProtocol.evidence(page, "", "").has("personal_style"))
         val messages = MyVoice.request(config, listOf("好呀")).getJSONArray("messages")
         val data = org.json.JSONObject(messages.getJSONObject(1).getString("content"))

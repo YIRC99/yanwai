@@ -66,10 +66,16 @@ internal object VoiceStylePrompt {
     }
 
     fun request(config: ReplySettings, turns: List<LessonTurn>, prior: String, conversation: Boolean): JSONObject {
-        val input = JSONObject().put("conversation", JSONArray(turns.map { it.encode() })).put("prior_style", prior)
-            .put("observations", observations(turns, conversation)).put("ordered_dialogue", conversation)
-        return JSONObject().put("model", config.model).put("max_tokens", 1200).put("stream", false)
-            .put("messages", JSONArray().put(JSONObject().put("role", "system").put("content", instruction))
-                .put(JSONObject().put("role", "user").put("content", input.toString())))
+        val input = dev.jev.wechatmood.core.OrderedJson()
+            .put("prior_style", prior)
+            .put("ordered_dialogue", conversation)
+            .put("observations", observations(turns, conversation))
+            .put("conversation", JSONArray(turns.map { it.encode() }))
+        return dev.jev.wechatmood.analysis.AnalysisThinking.apply(
+            config,
+            JSONObject().put("model", config.model).put("max_tokens", 1200).put("stream", false)
+                .put("messages", JSONArray().put(JSONObject().put("role", "system").put("content", instruction))
+                    .put(JSONObject().put("role", "user").put("content", input.toString()))),
+        )
     }
 }

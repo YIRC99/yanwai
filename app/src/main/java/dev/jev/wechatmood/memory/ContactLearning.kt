@@ -76,7 +76,7 @@ object ContactLearning {
                 if (!key.startsWith("book.") || value !is String) return@any false
                 val row = JSONObject(value)
                 LearningTrack.entries.any { track ->
-                    ConversationQueue.read(row.optJSONObject(track.queueField)).hasWork(threshold(ctx, track))
+                    ConversationQueue.read(row.optJSONObject(track.queueField)).hasAutoWork(threshold(ctx, track))
                 }
             }
             if (!more) ContactRecoveryJob.disarm(ctx)
@@ -177,7 +177,7 @@ object ContactLearning {
     }
 
     private fun save(ctx: Context, key: String, row: JSONObject, track: LearningTrack, queue: ConversationQueue) {
-        if (queue.hasWork(threshold(ctx, track))) ContactRecoveryJob.arm(ctx)
+        if (queue.hasAutoWork(threshold(ctx, track))) ContactRecoveryJob.arm(ctx)
         MemoryStorage.save(ctx, key, row.put(track.queueField, queue.json()))
     }
 
@@ -185,7 +185,7 @@ object ContactLearning {
 
     private fun startIfReady(ctx: Context, key: String, track: LearningTrack, since: Long, queue: ConversationQueue) {
         val limit = threshold(ctx, track)
-        if (queue.hasWork(limit)) ContactRecoveryJob.arm(ctx)
+        if (queue.hasAutoWork(limit)) ContactRecoveryJob.arm(ctx)
         val id = jobKey(key, track)
         if (!queue.ready(System.currentTimeMillis(), limit) || jobs.containsKey(id)) return
         val job = worker.launch(start = CoroutineStart.LAZY) {
@@ -246,22 +246,39 @@ object ContactLearning {
                     val capabilityKey = "image_unsupported." + AnalysisCacheKey.digest(config.endpoint, config.model, config.apiKey)
                     val prefs = MemoryStorage.prefs(ctx)
                     val skipImages = track == LearningTrack.STYLE || prefs.getBoolean(capabilityKey, false)
-                    val request = ContactModelRequest.prepare(config, task.batch, task.known, task.own,
-                        includeImages = !skipImages, track = track) { token -> MemoryImages.dataUri(ctx, key, token) }
-                    skippedImages = track == LearningTrack.PROFILE && skipImages && request.batch.messages().any { it.image != null }
-                    val insights = if (request.messages.isEmpty()) BatchInsights(emptyList(), "") else {
-                        val usage = dev.jev.wechatmood.usage.UsageScope.chat(key, task.talker, task.contactName,
-                            if (track == LearningTrack.PROFILE) "档案整理" else "口吻学习")
-                        ReplyHttpClient(recordUsage = usage.recorder()).request(config, request.payload, { body ->
-                            ConversationBatchProtocol.parse(body, request.messages, request.batch.authoredOwn, task.known, track = track)
-                        }, onImagesSkipped = {
-                            if (track == LearningTrack.PROFILE) {
-                                skippedImages = true
-                                prefs.edit().putBoolean(capabilityKey, true).apply()
+                    val usage = dev.jev.wechatmood.usage.UsageScope.chat(key, task.talker, task.contactName,
+                        if (track == LearningTrack.PROFILE) "档案整理" else "口吻学习")
+                    var candidate = task.batch
+                    var splitsLeft = 2
+                    var solved: Pair<ContactBatch, BatchInsights>? = null
+                    while (solved == null) {
+                        val request = ContactModelRequest.prepare(config, candidate, task.known, task.own,
+                            includeImages = !skipImages, track = track) { token -> MemoryImages.dataUri(ctx, key, token) }
+                        skippedImages = track == LearningTrack.PROFILE && skipImages && request.batch.messages().any { it.image != null }
+                        try {
+                            val insights = if (request.messages.isEmpty()) BatchInsights(emptyList(), "") else {
+                                ReplyHttpClient(recordUsage = usage.recorder()).request(config, request.payload, { body ->
+                                    ConversationBatchProtocol.parse(body, request.messages, request.batch.authoredOwn, task.known, track = track)
+                                }, onImagesSkipped = {
+                                    if (track == LearningTrack.PROFILE) {
+                                        skippedImages = true
+                                        prefs.edit().putBoolean(capabilityKey, true).apply()
+                                    }
+                                }, retryOnTruncated = false)
                             }
-                        })
+                            solved = request.batch to insights
+                        } catch (truncated: ReplyRequestFailure) {
+                            if (truncated.kind == ReplyFailureKind.TRUNCATED && splitsLeft > 0 && request.batch.samples.size > 4) {
+                                splitsLeft--
+                                val half = (request.batch.samples.size / 2).coerceAtLeast(4)
+                                candidate = ContactBatch(request.batch.samples.take(half), request.batch.supplements)
+                                MoodLog.w("CONTACT_LEARNING_SPLIT_BATCH from=${request.batch.samples.size} to=$half")
+                            } else {
+                                throw truncated
+                            }
+                        }
                     }
-                    request.batch to insights
+                    solved
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -293,6 +310,7 @@ object ContactLearning {
                 if (track == LearningTrack.PROFILE) {
                     val book = MemoryStorage.book(row)
                     book.apply(insights.changes, insights.changes.map { it.fact.messageId }.distinct())
+                    book.compact(now, isGroup = task.talker.endsWith("@chatroom"))
                     row.put("book", book.json())
                     skippedInRun = skippedInRun || skippedImages
                     row.put(track.noticeField, if (skippedInRun) "当前模型不支持图片，已跳过本批图片。文字会继续整理。"

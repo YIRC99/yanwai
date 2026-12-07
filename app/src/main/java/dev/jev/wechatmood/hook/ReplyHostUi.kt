@@ -51,10 +51,16 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
     private class WeatherReturn(val activity: java.lang.ref.WeakReference<Activity>,
         val source: java.lang.ref.WeakReference<ReplyHostUi>, val talker: String, val account: String,
         val focusId: Long?, val image: String?, val generation: String)
-    private companion object { var weatherReturn: WeatherReturn? = null }
+    private companion object {
+        var weatherReturn: WeatherReturn? = null
+        val conversationCache = ReplyConversationCache()
+    }
 
     fun update(currentTalker: String?) {
         if (dialog != null && savingRoleWindow !== dialog && drawerRolesRevision != ModulePrefs.analysisSettings()?.rolesRevision) hide()
+        if (ownerEpoch?.let { it != ReplyDatabaseHistory.pendingAccountScope() } == true) {
+            conversationCache.clear()
+        }
         if (talker != currentTalker || ownerEpoch?.let { it != ReplyDatabaseHistory.pendingAccountScope() } == true) {
             hide(); talker = currentTalker
         }
@@ -948,7 +954,7 @@ class ReplyHostUi(private val activity: Activity, createAnalysisControl: () -> V
                     if (beforeSend.endpoint != config.endpoint || beforeSend.model != config.model || beforeSend.apiKey != config.apiKey) {
                         state.text = "配置已改变，请重试"; return@launch
                     }
-                    val client = ReplyHttpClient(memory = memory?.turn, recordUsage = usage)
+                    val client = ReplyHttpClient(memory = memory?.turn, recordUsage = usage, sessionCache = conversationCache)
                     val topics = if (findTopics) client.findTopics(config, writingContext, baselineDraft, notes, knowledge, relationship,
                         requireNotNull(time), previousTopics, customRelationship) else null
                     // 流式：第一条候选写完整就先显示在状态栏，不必等 3–5 条全部生成。

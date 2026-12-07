@@ -1,5 +1,6 @@
 package dev.jev.wechatmood.memory
 
+import dev.jev.wechatmood.core.OrderedJson
 import dev.jev.wechatmood.reply.ReplyProtocol
 import dev.jev.wechatmood.reply.ReplySettings
 import dev.jev.wechatmood.todo.TodoDraft
@@ -41,7 +42,7 @@ message_source="voice_transcript" 表示微信语音转文字结果，可能存�
   - 近期打算与目标：明确计划、正在推进的事情及最新进度
   - 双方约定（subject="shared"）：一方提议且另一方明确确认的见面、事项安排
 - 结合上下文理解口语、情绪表达和省略主语的话（例如“刚分”“我们分手了”“还没搬呢”“最近打算换工作”）。保留意向、否定和时间限定，不要把打算写成已完成。
-- 同一主题有新进展或状态变化时，沿用已有记录的 topic 覆盖更新；明确取消或不再成立时，用 op="forget" 沿用原 topic。
+- 同一主题或相近主题有新进展或状态变化时，必须沿用已有记录的 topic 覆盖更新，不要换近义词另起新条目；明确取消、不再成立或已过期的短期安排，用 op="forget" 沿用原 topic 清理。
 - 不记录：纯寒暄附和（如“哈哈”“好的”“晚安”）、明显与对方无关的他人八卦、以及隐私敏感信息（密码、验证码、手机号、微信号）。没有变化时返回 []。
 
 3. memory_changes 每项格式：
@@ -79,7 +80,7 @@ message_source="voice_transcript" 表示微信语音转文字结果，可能存�
   - 近期打算与目标：明确计划、正在推进的事情及最新进度
   - 双方约定（subject="shared"）：一方提议且另一方明确确认的见面、事项安排
 - 结合上下文理解口语、情绪表达和省略主语的话（例如“刚分”“我们分手了”“还没搬呢”“最近打算换工作”）。保留意向、否定和时间限定，不要把打算写成已完成。
-- 同一主题有新进展或状态变化时，沿用已有记录的 topic 覆盖更新；明确取消或不再成立时，用 op="forget" 沿用原 topic。
+- 同一主题或相近主题有新进展或状态变化时，必须沿用已有记录的 topic 覆盖更新，不要换近义词另起新条目；明确取消、不再成立或已过期的短期安排，用 op="forget" 沿用原 topic 清理。
 - 不记录：纯寒暄附和（如“哈哈”“好的”“晚安”）、明显与对方无关的他人八卦、以及隐私敏感信息（密码、验证码、手机号、微信号）。没有变化时返回 []。
 
 2. memory_changes 每项格式：
@@ -92,16 +93,20 @@ message_source="voice_transcript" 表示微信语音转文字结果，可能存�
 - 每项格式：{"id":消息id,"title":"简短待办标题（2-20字，如帮大胡找项目资料）","detail":"具体事项说明（不超过80字）","quote":"原话片段","due_at":"ISO-8601日期时间或空字符串（按 current_time 推算；无法确定时间留空）","due_hint":"时间线索如明晚前（没有留空）"}。
 - 没有待办时返回 [] 或省略。"""
 
+    private fun currentMinuteTime(): String = java.time.OffsetDateTime.now()
+        .truncatedTo(java.time.temporal.ChronoUnit.MINUTES).toString()
+
     fun request(config: ReplySettings, messages: List<MemoryMessage>, authoredOwn: Set<Long>,
         known: List<MemoryFact>, ownStyle: String,
         track: LearningTrack? = null,
         imageData: (String) -> String = { error("缺少待整理图片") }): JSONObject {
         val pictures = if (track == LearningTrack.STYLE) emptyList() else messages.filter { it.image != null }
         val group = isGroup(messages)
-        val evidence = JSONObject()
-            .put("current_time", java.time.OffsetDateTime.now().toString())
-            .put("messages", JSONArray(messages.map { msg ->
-            JSONObject().put("id", msg.id).put("speaker", msg.speaker).put("text", msg.text).put("complete", msg.complete)
+        val injectedKnown = if (track == LearningTrack.STYLE) emptyList() else known
+        val injectedStyle = if (track == LearningTrack.PROFILE) "" else ownStyle
+        val evidence = MemoryTurn(injectedKnown, emptyList(), ownStyle = injectedStyle).contextPrefixJson()
+        evidence.put("messages", messages.map { msg ->
+            OrderedJson().put("id", msg.id).put("speaker", msg.speaker).put("text", msg.text).put("complete", msg.complete)
                 .put("time", ReplyProtocol.formatTime(msg.time)).put("authored", msg.image == null && !msg.voice && msg.id in authoredOwn)
                 .apply {
                     if (msg.previousId > 0) put("previous_id", msg.previousId)
@@ -110,12 +115,10 @@ message_source="voice_transcript" 表示微信语音转文字结果，可能存�
                         msg.voice -> put("message_source", "voice_transcript")
                     }
                 }
-        }))
-        val injectedKnown = if (track == LearningTrack.STYLE) emptyList() else known
-        val injectedStyle = if (track == LearningTrack.PROFILE) "" else ownStyle
-        MemoryTurn(injectedKnown, emptyList(), ownStyle = injectedStyle).addContext(evidence)
+        })
+        if (pictures.isNotEmpty()) evidence.put("image_message_ids", pictures.map { it.id })
+        if (track != LearningTrack.STYLE) evidence.put("current_time", currentMinuteTime())
         val content: Any = if (pictures.isEmpty()) evidence.toString() else {
-            evidence.put("image_message_ids", JSONArray(pictures.map { it.id }))
             JSONArray().put(JSONObject().put("type", "text").put("text", evidence.toString())).apply {
                 for (pic in pictures) put(JSONObject().put("type", "image_url")
                     .put("image_url", JSONObject().put("url", imageData(checkNotNull(pic.image)))))
@@ -136,9 +139,12 @@ message_source="voice_transcript" 表示微信语音转文字结果，可能存�
                 if (pictures.isNotEmpty()) append(IMAGE_GUIDANCE)
             }
         }
-        return JSONObject().put("model", config.model).put("temperature", 0.2).put("max_tokens", 2400)
-            .put("messages", JSONArray().put(JSONObject().put("role", "system").put("content", prompt))
-                .put(JSONObject().put("role", "user").put("content", content)))
+        return dev.jev.wechatmood.analysis.AnalysisThinking.apply(
+            config,
+            JSONObject().put("model", config.model).put("temperature", 0.2).put("max_tokens", 2400)
+                .put("messages", JSONArray().put(JSONObject().put("role", "system").put("content", prompt))
+                    .put(JSONObject().put("role", "user").put("content", content))),
+        )
     }
 
     fun parse(body: String, messages: List<MemoryMessage>, authoredOwn: Set<Long>, known: List<MemoryFact>,
